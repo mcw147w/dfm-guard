@@ -1,0 +1,50 @@
+# 嘉立创板厂 / SMT 产线工艺边界 —— DFM 预检阈值
+#
+# 依据来源：
+#   板厂工艺参数页  https://www.jlc.com/portal/vtechnology.html
+#   SMT 工艺能力     https://www.jlcsmt.com/
+# 抓取日期：2026-12-08
+#
+# 全部外置，换板厂只改本文件，不动代码。
+# 单位统一 mm。数值为"默认保守值"，量产前请以板厂最新工艺文件为准。
+
+manufacturer: JLC
+version: "2026.12"
+source_url: "https://www.jlc.com/portal/vtechnology.html"
+
+# ---- 常规双面/多层板 ----
+min_pad_to_pad_mm: 0.15          # 同层异网焊盘最小间距（外层）
+min_via_to_pad_mm: 0.20          # 过孔到焊盘最小间距
+min_annular_ring_mm: 0.13        # 过孔最小环宽
+min_drill_to_copper_mm: 0.20     # 孔壁到铜最小距离
+min_soldermask_bridge_mm: 0.10   # 阻焊桥最小宽度
+min_trace_width_mm: 0.10         # 最小线宽
+min_board_edge_margin_mm: 0.30   # 铜/孔到板边最小距离
+max_trace_width_mm: 6.00
+
+# ---- 钢网 / SMT ----
+paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
+paste_aperture_ratio_max: 1.10   # 上限
+min_component_spacing_mm: 0.20
+
+# ---- 拼板 ----
+min_panel_spacing_mm: 1.60       # 拼板间距下限（铣槽拼板）
+
+# ---- V-CUT ----
+vcut_min_tab_mm: 3.00            # V-CUT 连接筋最小宽度
+vcut_clearance_mm: 0.50          # 器件/铜到 V-CUT 线最小距离
+vcut_enabled_default: false
+
+# ---- 严重级映射（哪一类规则算 fatal / cost / delay）----
+severity:
+  clearance_pad_pad: fatal
+  via_annular_ring: fatal
+  drill_to_copper: fatal
+  soldermask_bridge: fatal
+  board_edge_margin: fatal
+  via_to_pad: fatal
+  paste_aperture: cost
+  silk_on_pad: cost
+  trace_width: cost
+  panel_spacing: cost
+  vcut_margin: cost

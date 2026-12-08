@@ -1,0 +1,294 @@
+"""dfm-guard 命令行入口。
+
+用法：
+  dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
+  dfm-guard scan --geometry ... --apply --out out/case1
+  dfm-guard run case1_clearance --apply --out out/case1
+  dfm-guard ci --geometry ... --out out/ci
+  dfm-guard rules
+  dfm-guard explain clearance_pad_pad
+  dfm-guard doctor
+  dfm-guard version
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .config import ConfigError, load_config
+from .extractor import ExtractError, LcedaCli, load_geometry
+from .pipeline import run_with_fixes
+from .reporter import write_fix_run, write_html, write_json
+from .scanner import available_rules, scan
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="dfm-guard",
+        description="嘉立创产线工艺边界的板级可制造性（DFM）预检",
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    # ---- scan ----
+    s = sub.add_parser("scan", help="扫描工程并生成违例清单与报告")
+    src = s.add_mutually_exclusive_group(required=True)
+    src.add_argument("--geometry", metavar="JSON", help="离线几何快照（extracted.json）")
+    src.add_argument("--project", metavar="EPRJ3", help=".eprj3 工程路径（需装桌面客户端）")
+    s.add_argument("--config", default=None, help="工艺配置文件（默认 config/jlc_default.yaml）")
+    s.add_argument("--out", default="out", help="输出目录（默认 out/）")
+    s.add_argument("--only", default=None, help="只跑这些规则，逗号分隔")
+    s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
+    s.add_argument("--no-fix", action="store_true", help="不生成修复方案")
+    s.add_argument("--apply", action="store_true", help="应用可自动修复项并复验（before/after）")
+    s.add_argument("--json", action="store_true", help="把机器可读结果打印到 stdout")
+    s.add_argument("--quiet", action="store_true", help="不打印摘要")
+    s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
+
+    # ---- run（案例快捷方式）----
+    r = sub.add_parser("run", help="跑一个内置案例：run <case> [--apply]")
+    r.add_argument("case", help="case 名称或路径，如 case1_clearance")
+    r.add_argument("--config", default=None)
+    r.add_argument("--out", default=None, help="默认 out/<case>")
+    r.add_argument("--only", default=None)
+    r.add_argument("--skip", default=None)
+    r.add_argument("--no-fix", action="store_true")
+    r.add_argument("--apply", action="store_true")
+    r.add_argument("--json", action="store_true")
+    r.add_argument("--quiet", action="store_true")
+
+    # ---- ci ----
+    c = sub.add_parser("ci", help="CI 门禁：有 fatal 时返回 1")
+    csrc = c.add_mutually_exclusive_group(required=True)
+    csrc.add_argument("--geometry", metavar="JSON")
+    csrc.add_argument("--project", metavar="EPRJ3")
+    c.add_argument("--config", default=None)
+    c.add_argument("--out", default="out/ci")
+    c.add_argument("--only", default=None)
+    c.add_argument("--skip", default=None)
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--exe", default=None)
+
+    # ---- rules / explain ----
+    sub.add_parser("rules", help="列出全部已注册规则")
+    e = sub.add_parser("explain", help="解释一条规则")
+    e.add_argument("rule_id")
+
+    # ---- doctor / version ----
+    d = sub.add_parser("doctor", help="环境自检（CLI 是否可用）")
+    d.add_argument("--exe", default=None)
+    sub.add_parser("version", help="打印版本")
+
+    return p
+
+
+def _split(s: str | None) -> list[str] | None:
+    if not s:
+        return None
+    return [x.strip() for x in s.split(",") if x.strip()]
+
+
+def _print_scan(result, json_path: Path, html_path: Path, quiet: bool, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        return
+    if quiet:
+        return
+    s = result.by_severity()
+    print(f"几何  : {result.geometry_stats}")
+    print(f"违例  : 共 {len(result.violations)} 条 "
+          f"(致命 {s['fatal']} / 加价 {s['cost']} / 拖延 {s['delay']})")
+    print(f"修复  : {len(result.fixes)} 条方案")
+    print(f"耗时  : {result.elapsed_ms} ms")
+    print(f"输出  : {json_path}")
+    print(f"        {html_path}")
+    if result.fatal_count:
+        print(f"\n⚠ 存在 {result.fatal_count} 条致命违例，不建议直接下单。")
+    elif result.violations:
+        print(f"\n可下单，但有 {len(result.violations)} 条加价/拖延项待确认。")
+    else:
+        print("\n✅ 未发现违例，可直接下单。")
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if getattr(args, "apply", False):
+        run = run_with_fixes(
+            geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip)
+        )
+        paths = write_fix_run(run, out_dir)
+        if getattr(args, "json", False):
+            print(json.dumps(
+                {
+                    "summary": run.summary(),
+                    "before": run.before.to_dict(),
+                    "after": run.after.to_dict(),
+                },
+                ensure_ascii=False, indent=2,
+            ))
+        elif not getattr(args, "quiet", False):
+            s = run.summary()
+            print(f"修复前: 共 {s['before']['total']} 条 "
+                  f"(致命 {s['before']['fatal']} / 加价 {s['before']['cost']} / 拖延 {s['before']['delay']})")
+            print(f"已应用: {s['applied']} 条；转人工: {s['skipped']} 条")
+            print(f"已解决: {s['resolved']} 条；新增回归: {s['regressions']} 条")
+            print(f"修复后: 共 {s['after']['total']} 条 "
+                  f"(致命 {s['after']['fatal']} / 加价 {s['after']['cost']} / 拖延 {s['after']['delay']})")
+            print(f"输出  : {paths['html']}")
+            print(f"        {paths['before_json']}")
+            print(f"        {paths['after_json']}")
+            print(f"        {paths['fix_plan']}")
+            if run.clean:
+                print("\n✅ 修复后无致命违例，可进入下单前人工复核。")
+            else:
+                print(f"\n⚠ 仍有 {run.after.fatal_count} 条致命违例，需人工处理。")
+        return 1 if run.after.fatal_count else 0
+
+    result = scan(
+        geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip),
+        with_fixes=not args.no_fix,
+    )
+    json_path = write_json(result, out_dir / "violations.json")
+    html_path = write_html(result, out_dir / "report.html")
+    _print_scan(result, json_path, html_path, args.quiet, getattr(args, "json", False))
+    return result.exit_code()
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    root = Path(__file__).resolve().parents[2]
+    case_path = Path(args.case)
+    if case_path.exists():
+        base = case_path
+        name = case_path.name
+    else:
+        base = root / "cases" / args.case
+        name = args.case
+    snapshot = base / "extracted.json" if base.is_dir() else base
+    if not snapshot.exists():
+        print(f"[案例不存在] {snapshot}", file=sys.stderr)
+        print("可用案例：", file=sys.stderr)
+        for p in sorted((root / "cases").glob("*/extracted.json")):
+            print(f"  - {p.parent.name}", file=sys.stderr)
+        return 2
+    ns = argparse.Namespace(
+        geometry=str(snapshot), project=None, config=args.config,
+        out=args.out or str(root / "out" / name),
+        only=args.only, skip=args.skip, no_fix=args.no_fix, apply=args.apply,
+        json=args.json, quiet=args.quiet, exe=None,
+    )
+    if not ns.quiet:
+        print(f"案例: {name}")
+    return cmd_scan(ns)
+
+
+def cmd_ci(args: argparse.Namespace) -> int:
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+    result = scan(geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip))
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = write_json(result, out_dir / "violations.json")
+    html_path = write_html(result, out_dir / "report.html")
+    if args.json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        s = result.by_severity()
+        print(f"CI: total={len(result.violations)} fatal={s['fatal']} "
+              f"cost={s['cost']} delay={s['delay']}")
+        print(f"report: {html_path}")
+        print(f"json:   {json_path}")
+    return result.exit_code()
+
+
+def cmd_rules(_: argparse.Namespace) -> int:
+    rules = available_rules()
+    print(f"已注册规则 {len(rules)} 条\n")
+    for r in rules:
+        print(f"  {r['id']:<22} [{r['default_severity']:<5}] {r['name']}")
+        print(f"    依据: {r['basis']}")
+    return 0
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    for r in available_rules():
+        if r["id"] == args.rule_id:
+            print(f"{r['id']} · {r['name']}")
+            print(f"默认严重级: {r['default_severity']}")
+            print(f"检查内容  : {r['description']}")
+            print(f"工艺依据  : {r['basis']}")
+            return 0
+    print(f"未知规则: {args.rule_id}", file=sys.stderr)
+    print("可用规则: " + ", ".join(r["id"] for r in available_rules()), file=sys.stderr)
+    return 2
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    try:
+        cli = LcedaCli(exe=args.exe)
+    except ExtractError as exc:
+        print(f"[未就绪] {exc}", file=sys.stderr)
+        return 3
+    print(f"CLI 可执行: {cli.exe}")
+    try:
+        info = cli.doctor()
+        print("doctor   :", json.dumps(info, ensure_ascii=False)[:500])
+    except ExtractError as exc:
+        print(f"doctor 失败: {exc}", file=sys.stderr)
+        return 4
+    print("\n环境就绪，可以跑 --project 模式。")
+    return 0
+
+
+def cmd_version(_: argparse.Namespace) -> int:
+    print(f"dfm-guard {__version__}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    # Windows 控制台默认可能是 GBK；统一用 UTF-8，避免中文报告/摘要乱码。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:  # pragma: no cover - 非 TTY/特殊流
+            pass
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    handler = {
+        "scan": cmd_scan,
+        "run": cmd_run,
+        "ci": cmd_ci,
+        "rules": cmd_rules,
+        "explain": cmd_explain,
+        "doctor": cmd_doctor,
+        "version": cmd_version,
+    }[args.cmd]
+    return handler(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,20 @@
+{
+  "case": "case2_mask",
+  "description": "四层板，人工埋入 3 类缺陷：阻焊桥 / 钢网开窗比 / 丝印压焊盘",
+  "expected_total": 3,
+  "expected_fatal": 1,
+  "expected_cost": 2,
+  "expected_delay": 0,
+  "expected_rules": [
+    "soldermask_bridge",
+    "paste_aperture",
+    "silk_on_pad"
+  ],
+  "expected_after_apply": {
+    "total": 1,
+    "fatal": 0,
+    "applied": 2,
+    "skipped": 1,
+    "regressions": 0
+  }
+}

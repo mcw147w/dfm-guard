@@ -1,0 +1,433 @@
+"""几何提取器：.eprj3 工程 -> Geometry。
+
+两级策略（对应方案中的风险兜底）：
+  Level 1  lceda-pro CLI 的 Source API（需要装了嘉立创EDA专业版桌面客户端）
+  Level 2  离线 JSON 快照（extracted.json）—— 单测、CI、无客户端环境可用
+
+两级的产物完全一致，规则引擎不关心数据从哪来。
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from .models import Board, Geometry, Pad, Point, Silkscreen, Track, Via
+
+
+class ExtractError(RuntimeError):
+    pass
+
+
+# --------------------------------------------------------------------------
+# Level 1: lceda-pro CLI
+# --------------------------------------------------------------------------
+class LcedaCli:
+    """嘉立创EDA专业版 CLI 的薄封装。
+
+    命令发现策略：一切以本机 `--help` 为准，不假设命令名。
+    见 https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md
+    """
+
+    CANDIDATES = ("lceda-pro", "easyeda-pro")
+
+    def __init__(self, exe: str | None = None, timeout: int = 120) -> None:
+        self.exe = exe or self._detect()
+        self.timeout = timeout
+
+    @classmethod
+    def _detect(cls) -> str:
+        for name in cls.CANDIDATES:
+            path = shutil.which(name)
+            if path:
+                return path
+        raise ExtractError(
+            "未找到 lceda-pro / easyeda-pro。\n"
+            "请安装嘉立创EDA专业版桌面客户端 v4.1.118+（浏览器版没有 CLI）：\n"
+            "  https://lceda.cn/page/download\n"
+            "或使用离线快照：--geometry path/to/extracted.json"
+        )
+
+    def available(self) -> bool:
+        try:
+            self._detect()
+            return True
+        except ExtractError:
+            return False
+
+    def run(self, *args: str) -> dict[str, Any]:
+        cmd = [self.exe, *args]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True,
+                timeout=self.timeout, encoding="utf-8", errors="replace",
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ExtractError(f"CLI 超时（{self.timeout}s）: {' '.join(cmd)}") from exc
+        except OSError as exc:
+            raise ExtractError(f"CLI 无法执行: {exc}") from exc
+
+        if proc.returncode != 0:
+            raise ExtractError(
+                f"CLI 返回 {proc.returncode}: {' '.join(cmd)}\n"
+                f"stderr: {proc.stderr.strip()[:800]}"
+            )
+        out = proc.stdout.strip()
+        if not out:
+            return {"ok": True, "raw": ""}
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError:
+            return {"ok": True, "raw": out}
+
+    def doctor(self) -> dict[str, Any]:
+        return _unwrap(self.run("doctor"))
+
+    def open_project(self, project: Path) -> str:
+        """打开工程，返回 session id。"""
+        payload = _unwrap(self.run("open", "--path", str(project)))
+        sid = _find_session_id(payload)
+        if sid is None:
+            raise ExtractError(f"open 未返回 session id: {str(payload)[:400]}")
+        return sid
+
+    def invoke(self, session: str, code: str, timeout_ms: int = 120_000) -> Any:
+        """在编辑器内执行 JS，返回 value。"""
+        payload = self.run(
+            "invoke", "--session", str(session), "--code", code,
+            "--ext-uuid", "eda", "--timeout", str(timeout_ms),
+        )
+        return _unwrap(payload)
+
+    def close_session(self, session: str | None = None) -> dict[str, Any]:
+        args = ["session", "close"]
+        if session:
+            args += ["--session", str(session)]
+        args.append("--destroy")
+        return _unwrap(self.run(*args))
+
+
+# --------------------------------------------------------------------------
+# 归一化：把各种来源的 dict 转成 Geometry
+# --------------------------------------------------------------------------
+def from_dict(data: dict[str, Any]) -> Geometry:
+    """从归一化 JSON 构造 Geometry。
+
+    接受的最小结构：
+    {
+      "board": {"width":..,"height":..,"layer_stack":[..],"is_panel":..,"vcut_enabled":..},
+      "pads":  [{"id","net","x","y","w","h","shape","rot","layer","is_smd","paste"}],
+      "vias":  [{"id","net","x","y","drill","pad"}],
+      "tracks":[{"id","net","width","pts":[[x,y],..],"layer"}],
+      "silks": [{"id","x","y","w","h","layer"}],
+      "nets":  {"GND": 12, ...}
+    }
+    """
+    b = data.get("board") or {}
+    try:
+        board = Board(
+            width=float(b["width"]),
+            height=float(b["height"]),
+            layer_stack=list(b.get("layer_stack") or ["L1", "L4"]),
+            is_panel=bool(b.get("is_panel", False)),
+            vcut_enabled=bool(b.get("vcut_enabled", False)),
+            outline=[Point(float(pt[0]), float(pt[1])) for pt in b["outline"]]
+            if b.get("outline") else None,
+        )
+    except KeyError as exc:
+        raise ExtractError(f"board 缺少必需字段: {exc}") from exc
+
+    # 可选扩展（拼板 / V-CUT 规则用）
+    for attr in ("unit_spacing", "vcut_lines", "vcut_tab_widths"):
+        if attr in b:
+            setattr(board, attr, b[attr])
+
+    pads = [
+        Pad(
+            id=str(p["id"]), net=str(p.get("net", "")),
+            x=float(p["x"]), y=float(p["y"]),
+            w=float(p["w"]), h=float(p["h"]),
+            shape=str(p.get("shape", "rect")),
+            rot=float(p.get("rot", 0.0)),
+            layer=str(p.get("layer", "top")),
+            is_smd=bool(p.get("is_smd", True)),
+            paste=bool(p.get("paste", True)),
+            points=[Point(float(pt[0]), float(pt[1])) for pt in p["points"]]
+            if p.get("points") else None,
+            paste_ratio=float(p["paste_ratio"]) if "paste_ratio" in p else None,
+        )
+        for p in (data.get("pads") or [])
+    ]
+
+    vias = [
+        Via(
+            id=str(v["id"]), net=str(v.get("net", "")),
+            x=float(v["x"]), y=float(v["y"]),
+            drill=float(v["drill"]), pad=float(v["pad"]),
+        )
+        for v in (data.get("vias") or [])
+    ]
+
+    tracks = [
+        Track(
+            id=str(t["id"]), net=str(t.get("net", "")),
+            width=float(t["width"]),
+            pts=[Point(float(pt[0]), float(pt[1])) for pt in t["pts"]],
+            layer=str(t.get("layer", "top")),
+        )
+        for t in (data.get("tracks") or [])
+    ]
+
+    silks = [
+        Silkscreen(
+            id=str(s["id"]),
+            x=float(s["x"]), y=float(s["y"]),
+            w=float(s["w"]), h=float(s["h"]),
+            layer=str(s.get("layer", "top_silk")),
+            pts=[Point(float(pt[0]), float(pt[1])) for pt in s["pts"]]
+            if s.get("pts") else None,
+            stroke=float(s.get("stroke", 0.20)),
+        )
+        for s in (data.get("silks") or [])
+    ]
+
+    nets = {str(k): int(v) for k, v in (data.get("nets") or {}).items()}
+
+    return Geometry(board=board, pads=pads, vias=vias,
+                    tracks=tracks, silks=silks, nets=nets)
+
+
+def from_json_file(path: str | Path) -> Geometry:
+    p = Path(path)
+    if not p.exists():
+        raise ExtractError(f"几何快照不存在: {p}")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ExtractError(f"几何快照不是合法 JSON: {p}\n{exc}") from exc
+    return from_dict(data)
+
+
+# 真实提取脚本：在编辑器内执行，返回原始 mil 数据。
+_EXTRACT_JS = r"""
+const boardInfo = await eda.dmt_Board.getCurrentBoardInfo();
+const pads = await eda.pcb_PrimitivePad.getAll();
+const vias = await eda.pcb_PrimitiveVia.getAll();
+const lines = await eda.pcb_PrimitiveLine.getAll();
+const safe = (fn, fallback = null) => {
+  try { return fn(); } catch (e) { return fallback; }
+};
+return {
+  unit: "mil",
+  board: boardInfo,
+  pads: pads.map(p => ({
+    id: safe(() => p.getState_PrimitiveId()),
+    net: safe(() => p.getState_Net()),
+    x: safe(() => p.getState_X()),
+    y: safe(() => p.getState_Y()),
+    rot: safe(() => p.getState_Rotation()),
+    pad: safe(() => p.getState_Pad()),
+    layer: safe(() => p.getState_Layer()),
+    hole: safe(() => p.getState_Hole()),
+    padNumber: safe(() => p.getState_PadNumber()),
+  })),
+  vias: vias.map(v => ({
+    id: safe(() => v.getState_PrimitiveId()),
+    net: safe(() => v.getState_Net()),
+    x: safe(() => v.getState_X()),
+    y: safe(() => v.getState_Y()),
+    drill: safe(() => v.getState_HoleDiameter()),
+    pad: safe(() => v.getState_Diameter()),
+  })),
+  lines: lines.map(l => ({
+    id: safe(() => l.getState_PrimitiveId()),
+    net: safe(() => l.getState_Net()),
+    layer: safe(() => l.getState_Layer()),
+    x1: safe(() => l.getState_StartX()),
+    y1: safe(() => l.getState_StartY()),
+    x2: safe(() => l.getState_EndX()),
+    y2: safe(() => l.getState_EndY()),
+    width: safe(() => l.getState_LineWidth()),
+  })),
+};
+"""
+
+
+def _unwrap(payload: Any) -> Any:
+    if isinstance(payload, dict) and "value" in payload:
+        return payload["value"]
+    return payload
+
+
+def _find_session_id(payload: Any) -> str | None:
+    if isinstance(payload, (str, int)):
+        return str(payload)
+    if isinstance(payload, dict):
+        for key in ("sessionId", "session_id", "session", "id"):
+            if key in payload and payload[key] is not None:
+                return str(payload[key])
+        for v in payload.values():
+            sid = _find_session_id(v)
+            if sid is not None:
+                return sid
+    return None
+
+
+def _pick_number(d: Any, keys: tuple[str, ...], default: float = 0.0) -> float:
+    if not isinstance(d, dict):
+        return default
+    for k in keys:
+        if k in d and isinstance(d[k], (int, float)):
+            return float(d[k])
+    return default
+
+
+def _bbox_of_raw(data: dict[str, Any]) -> tuple[float, float]:
+    """板框兜底：用焊盘/过孔/走线的包围盒 + 2mm 边距。"""
+    xs: list[float] = []
+    ys: list[float] = []
+    mil = 0.0254
+    for p in data.get("pads", []):
+        if isinstance(p.get("x"), (int, float)) and isinstance(p.get("y"), (int, float)):
+            xs.append(float(p["x"]) * mil)
+            ys.append(float(p["y"]) * mil)
+    for v in data.get("vias", []):
+        if isinstance(v.get("x"), (int, float)) and isinstance(v.get("y"), (int, float)):
+            xs.append(float(v["x"]) * mil)
+            ys.append(float(v["y"]) * mil)
+    for l in data.get("lines", []):
+        for kx, ky in (("x1", "y1"), ("x2", "y2")):
+            if isinstance(l.get(kx), (int, float)) and isinstance(l.get(ky), (int, float)):
+                xs.append(float(l[kx]) * mil)
+                ys.append(float(l[ky]) * mil)
+    if not xs or not ys:
+        return 50.0, 40.0
+    return max(xs) + 2.0, max(ys) + 2.0
+
+
+def _parse_pad_shape(raw: Any) -> tuple[str, float, float, list[Point] | None]:
+    """把 getState_Pad() 的返回值转成 (shape, w, h, points)。单位 mil。"""
+    if isinstance(raw, dict):
+        shape = str(raw.get("shape") or raw.get("type") or "rect").lower()
+        w = _pick_number(raw, ("w", "width", "x", "diameter"), 24.0)
+        h = _pick_number(raw, ("h", "height", "y", "diameter"), 24.0)
+        pts = raw.get("points")
+        points = [Point(float(p[0]), float(p[1])) for p in pts] if pts else None
+        return ("circle" if shape in ("ellipse", "circle") and abs(w - h) < 1e-6 else shape, w, h, points)
+    if isinstance(raw, (list, tuple)) and raw:
+        tag = str(raw[0]).upper()
+        if tag in ("ELLIPSE", "CIRCLE") and len(raw) >= 3:
+            w, h = float(raw[1]), float(raw[2])
+            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None)
+        if tag in ("RECT", "RECTANGLE") and len(raw) >= 3:
+            return ("rect", float(raw[1]), float(raw[2]), None)
+        if tag in ("POLYGON",) and len(raw) >= 2 and isinstance(raw[1], (list, tuple)):
+            pts = [Point(float(p[0]), float(p[1])) for p in raw[1]]
+            xs, ys = [p.x for p in pts], [p.y for p in pts]
+            return ("polygon", max(xs) - min(xs), max(ys) - min(ys), pts)
+    return ("rect", 24.0, 24.0, None)
+
+
+def from_lceda_payload(data: dict[str, Any]) -> Geometry:
+    """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry。"""
+    mil = 0.0254
+    board_raw = data.get("board") or {}
+    bw = _pick_number(board_raw, ("width", "boardWidth", "w", "x")) * mil
+    bh = _pick_number(board_raw, ("height", "boardHeight", "h", "y")) * mil
+    if bw <= 0 or bh <= 0:
+        bw, bh = _bbox_of_raw(data)
+
+    pads: list[Pad] = []
+    for raw in data.get("pads", []):
+        shape, w, h, pts = _parse_pad_shape(raw.get("pad"))
+        pads.append(Pad(
+            id=str(raw.get("id") or f"P{len(pads)}"),
+            net=str(raw.get("net") or ""),
+            x=float(raw.get("x") or 0.0) * mil,
+            y=float(raw.get("y") or 0.0) * mil,
+            w=w * mil, h=h * mil,
+            shape=shape, rot=float(raw.get("rot") or 0.0),
+            layer=str(raw.get("layer") if raw.get("layer") is not None else "top"),
+            points=[Point(p.x * mil, p.y * mil) for p in pts] if pts else None,
+        ))
+
+    vias: list[Via] = []
+    for raw in data.get("vias", []):
+        vias.append(Via(
+            id=str(raw.get("id") or f"V{len(vias)}"),
+            net=str(raw.get("net") or ""),
+            x=float(raw.get("x") or 0.0) * mil,
+            y=float(raw.get("y") or 0.0) * mil,
+            drill=float(raw.get("drill") or 0.0) * mil,
+            pad=float(raw.get("pad") or 0.0) * mil,
+        ))
+
+    tracks: list[Track] = []
+    for raw in data.get("lines", []):
+        x1, y1 = float(raw.get("x1") or 0.0) * mil, float(raw.get("y1") or 0.0) * mil
+        x2, y2 = float(raw.get("x2") or 0.0) * mil, float(raw.get("y2") or 0.0) * mil
+        if abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9:
+            continue
+        tracks.append(Track(
+            id=str(raw.get("id") or f"T{len(tracks)}"),
+            net=str(raw.get("net") or ""),
+            width=float(raw.get("width") or 0.0) * mil,
+            pts=[Point(x1, y1), Point(x2, y2)],
+            layer=str(raw.get("layer") if raw.get("layer") is not None else "top"),
+        ))
+
+    return Geometry(
+        board=Board(width=bw, height=bh, layer_stack=["L1", "L4"]),
+        pads=pads, vias=vias, tracks=tracks, silks=[], nets={},
+    )
+
+
+def from_project(project: str | Path, cli: LcedaCli | None = None) -> Geometry:
+    """从 .eprj3 工程提取几何（Level 1：lceda-pro invoke + eda.* API）。"""
+    p = Path(project)
+    if not p.exists():
+        raise ExtractError(f"工程路径不存在: {p}")
+
+    cli = cli or LcedaCli()
+    try:
+        doctor = cli.doctor()
+    except ExtractError as exc:
+        raise ExtractError(
+            f"CLI 自检失败，无法连接编辑器。\n{exc}\n"
+            "请先打开嘉立创EDA专业版，或运行 `lceda-pro open`。"
+        ) from exc
+
+    connected = doctor.get("connected") if isinstance(doctor, dict) else None
+    if connected is False:
+        raise ExtractError(
+            "CLI 报告 connected:false。请先打开嘉立创EDA专业版客户端后重试。"
+        )
+
+    sid = cli.open_project(p)
+    try:
+        payload = cli.invoke(sid, _EXTRACT_JS)
+    finally:
+        try:
+            cli.close_session(sid)
+        except ExtractError:
+            pass
+
+    if not isinstance(payload, dict) or "pads" not in payload:
+        raise ExtractError(f"CLI 返回结构不含 pads 字段: {str(payload)[:400]}")
+    return from_lceda_payload(payload)
+
+
+def load_geometry(
+    project: str | Path | None = None,
+    snapshot: str | Path | None = None,
+    exe: str | None = None,
+) -> Geometry:
+    """统一入口：优先离线快照，其次 CLI。"""
+    if snapshot:
+        return from_json_file(snapshot)
+    if project:
+        return from_project(project, LcedaCli(exe=exe) if exe else None)
+    raise ExtractError("必须提供 --project 或 --geometry 之一")

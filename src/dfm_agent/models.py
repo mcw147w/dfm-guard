@@ -1,0 +1,364 @@
+"""数据模型：几何中间表示 + 违例 + 修复动作。
+
+设计原则：
+  1. 所有几何量单位统一 mm，坐标原点为板框左下角。
+  2. 每个对象带稳定 ID，违例与修复都引用 ID，保证可追溯。
+  3. 不依赖 lceda-pro，可离线单测（extractor 负责从 CLI 填充）。
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Iterable
+
+
+# --------------------------------------------------------------------------
+# 严重级
+# --------------------------------------------------------------------------
+class Severity(str, Enum):
+    MORTAL = "fatal"   # 会报废 / 被板厂拒单
+    COST = "cost"      # 能做但加价 / 良率下降
+    DELAY = "delay"    # 需人工确认，拖工期
+
+    @classmethod
+    def parse(cls, raw: str) -> "Severity":
+        v = str(raw).strip().lower()
+        if v in ("fatal", "mortal", "critical"):
+            return cls.MORTAL
+        if v in ("cost", "warning", "warn"):
+            return cls.COST
+        if v in ("delay", "info"):
+            return cls.DELAY
+        raise ValueError(f"未知严重级: {raw!r}")
+
+
+# --------------------------------------------------------------------------
+# 几何基元
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Point:
+    x: float
+    y: float
+
+    def dist(self, other: "Point") -> float:
+        return math.hypot(self.x - other.x, self.y - other.y)
+
+
+@dataclass
+class Pad:
+    """焊盘。x/y 为焊盘中心，w/h 为尺寸，rot 为旋转角（度）。"""
+    id: str
+    net: str
+    x: float
+    y: float
+    w: float
+    h: float
+    shape: str = "rect"      # rect | circle | obround | polygon
+    rot: float = 0.0
+    layer: str = "top"       # top | bottom | inner1 ...
+    is_smd: bool = True
+    paste: bool = True       # 是否有钢网开窗
+    points: list[Point] | None = None   # polygon 形状的顶点（相对板坐标）
+    paste_ratio: float | None = None    # 钢网开窗比；None = 未提供，跳过该项
+
+
+@dataclass
+class Via:
+    """过孔。drill 为成品孔径，pad 为外径。"""
+    id: str
+    net: str
+    x: float
+    y: float
+    drill: float
+    pad: float
+
+    @property
+    def annular_ring(self) -> float:
+        return (self.pad - self.drill) / 2.0
+
+
+@dataclass
+class Track:
+    """走线。pts 为折线顶点序列。"""
+    id: str
+    net: str
+    width: float
+    pts: list[Point]
+    layer: str = "top"
+
+
+@dataclass
+class Silkscreen:
+    """丝印图元。默认用矩形；有 pts 时按折线（stroke 为线宽）。"""
+    id: str
+    x: float
+    y: float
+    w: float
+    h: float
+    layer: str = "top_silk"
+    pts: list[Point] | None = None
+    stroke: float = 0.20
+
+
+@dataclass
+class Board:
+    """板框 + 叠层。"""
+    width: float
+    height: float
+    layer_stack: list[str] = field(default_factory=lambda: ["L1", "L4"])
+    is_panel: bool = False       # 是否为拼板
+    vcut_enabled: bool = False
+    outline: list[Point] | None = None   # 非矩形板框（预留；当前按矩形处理）
+
+    @property
+    def area(self) -> float:
+        return self.width * self.height
+
+
+@dataclass
+class Geometry:
+    """一次提取的完整几何快照。"""
+    board: Board
+    pads: list[Pad] = field(default_factory=list)
+    vias: list[Via] = field(default_factory=list)
+    tracks: list[Track] = field(default_factory=list)
+    silks: list[Silkscreen] = field(default_factory=list)
+    nets: dict[str, int] = field(default_factory=dict)
+
+    def pads_on(self, layer: str) -> list[Pad]:
+        return [p for p in self.pads if p.layer == layer]
+
+    def stats(self) -> dict[str, int]:
+        return {
+            "pads": len(self.pads),
+            "vias": len(self.vias),
+            "tracks": len(self.tracks),
+            "silks": len(self.silks),
+            "nets": len(self.nets),
+        }
+
+
+# --------------------------------------------------------------------------
+# 违例
+# --------------------------------------------------------------------------
+@dataclass
+class Violation:
+    rule_id: str
+    severity: Severity
+    message: str
+    objects: list[str]                    # 涉事对象 ID
+    location: Point | None = None         # 热点坐标（做热区图用）
+    measured: float | None = None         # 实测值
+    limit: float | None = None            # 工艺限值
+    basis: str = ""                       # 工艺依据（可追溯，写进报告）
+    fix_hint: str = ""                    # 人可读修复方向
+
+    @property
+    def vid(self) -> str:
+        """稳定 ID，便于修复与报告对照。"""
+        key = f"{self.rule_id}::{'|'.join(sorted(self.objects))}"
+        return f"V{abs(hash(key)) % 100000:05d}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.vid,
+            "rule": self.rule_id,
+            "severity": self.severity.value,
+            "message": self.message,
+            "objects": list(self.objects),
+            "location": {"x": round(self.location.x, 3), "y": round(self.location.y, 3)}
+            if self.location else None,
+            "measured": round(self.measured, 4) if self.measured is not None else None,
+            "limit": round(self.limit, 4) if self.limit is not None else None,
+            "basis": self.basis,
+            "fix_hint": self.fix_hint,
+        }
+
+
+# --------------------------------------------------------------------------
+# 修复动作
+# --------------------------------------------------------------------------
+class FixAction(str, Enum):
+    MOVE_PAD = "move_pad"
+    RESIZE_VIA = "resize_via"
+    WIDEN_TRACE = "widen_trace"
+    NARROW_TRACE = "narrow_trace"
+    SHIFT_SILK = "shift_silk"
+    ADJUST_PASTE = "adjust_paste"
+    MOVE_COMPONENT = "move_component"
+    INCREASE_PANEL_SPACING = "increase_panel_spacing"
+    MANUAL = "manual"                  # 无法自动修，交人工
+
+
+@dataclass
+class Fix:
+    violation_id: str
+    action: FixAction
+    target: str
+    params: dict[str, float] = field(default_factory=dict)
+    expect: str = ""                   # 修复后预期（写进对比表）
+    confidence: float = 1.0            # 1.0 = 确定可自动修
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "violation_id": self.violation_id,
+            "action": self.action.value,
+            "target": self.target,
+            "params": {k: round(v, 4) for k, v in self.params.items()},
+            "expect": self.expect,
+            "confidence": round(self.confidence, 2),
+        }
+
+
+# --------------------------------------------------------------------------
+# 结果汇总
+# --------------------------------------------------------------------------
+@dataclass
+class ScanResult:
+    geometry_stats: dict[str, int]
+    violations: list[Violation] = field(default_factory=list)
+    fixes: list[Fix] = field(default_factory=list)
+    elapsed_ms: int = 0
+    config_used: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def fatal_count(self) -> int:
+        return sum(1 for v in self.violations if v.severity is Severity.MORTAL)
+
+    @property
+    def cost_count(self) -> int:
+        return sum(1 for v in self.violations if v.severity is Severity.COST)
+
+    @property
+    def delay_count(self) -> int:
+        return sum(1 for v in self.violations if v.severity is Severity.DELAY)
+
+    def by_severity(self) -> dict[str, int]:
+        return {
+            "fatal": self.fatal_count,
+            "cost": self.cost_count,
+            "delay": self.delay_count,
+        }
+
+    def by_rule(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for v in self.violations:
+            out[v.rule_id] = out.get(v.rule_id, 0) + 1
+        return out
+
+    def exit_code(self) -> int:
+        """0 = 干净；1 = 有 fatal。CI 直接用。"""
+        return 1 if self.fatal_count else 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "geometry": self.geometry_stats,
+            "summary": {
+                "total": len(self.violations),
+                **self.by_severity(),
+                "by_rule": self.by_rule(),
+                "elapsed_ms": self.elapsed_ms,
+            },
+            "violations": [v.to_dict() for v in self.violations],
+            "fixes": [f.to_dict() for f in self.fixes],
+            "config": {
+                "manufacturer": self.config_used.get("manufacturer"),
+                "version": self.config_used.get("version"),
+                "source_url": self.config_used.get("source_url"),
+            },
+        }
+
+
+# --------------------------------------------------------------------------
+# 几何工具函数（规则共用）
+# --------------------------------------------------------------------------
+def _rotated_extent(w: float, h: float, rot: float) -> tuple[float, float]:
+    """矩形绕中心旋转后的轴对齐包围盒尺寸。"""
+    if not rot:
+        return w, h
+    rad = math.radians(rot)
+    c, s = abs(math.cos(rad)), abs(math.sin(rad))
+    return w * c + h * s, w * s + h * c
+
+
+def pad_aabb(pad: Pad) -> tuple[float, float, float, float]:
+    """焊盘轴对齐包围盒 -> (x0, y0, x1, y1)。"""
+    if pad.shape == "circle":
+        r = pad.w / 2.0
+        return pad.x - r, pad.y - r, pad.x + r, pad.y + r
+    ew, eh = _rotated_extent(pad.w, pad.h, pad.rot)
+    return pad.x - ew / 2, pad.y - eh / 2, pad.x + ew / 2, pad.y + eh / 2
+
+
+def aabb_distance(a: tuple[float, float, float, float],
+                  b: tuple[float, float, float, float]) -> float:
+    """两个 AABB 的最小间距；重叠返回 0。"""
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    dx = max(0.0, max(bx0 - ax1, ax0 - bx1))
+    dy = max(0.0, max(by0 - ay1, ay0 - by1))
+    return math.hypot(dx, dy)
+
+
+def aabb_overlap(a: tuple[float, float, float, float],
+                 b: tuple[float, float, float, float]) -> bool:
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    return not (ax1 <= bx0 or bx1 <= ax0 or ay1 <= by0 or by1 <= ay0)
+
+
+def point_to_aabb(p: Point, box: tuple[float, float, float, float]) -> float:
+    """点到 AABB 的距离；点在框内返回 0。"""
+    x0, y0, x1, y1 = box
+    dx = max(x0 - p.x, 0.0, p.x - x1)
+    dy = max(y0 - p.y, 0.0, p.y - y1)
+    return math.hypot(dx, dy)
+
+
+def segment_to_aabb(p1: Point, p2: Point,
+                    box: tuple[float, float, float, float]) -> float:
+    """线段到 AABB 的最小距离。粗采样，够用且可预测。"""
+    if point_to_aabb(p1, box) == 0.0 or point_to_aabb(p2, box) == 0.0:
+        return 0.0
+    # 与框边相交则距离为 0
+    if _segment_intersects_aabb(p1, p2, box):
+        return 0.0
+    n = 24
+    best = float("inf")
+    for i in range(n + 1):
+        t = i / n
+        pt = Point(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t)
+        best = min(best, point_to_aabb(pt, box))
+    return best
+
+
+def _segment_intersects_aabb(p1: Point, p2: Point,
+                             box: tuple[float, float, float, float]) -> bool:
+    x0, y0, x1, y1 = box
+    # 端点在框内
+    for p in (p1, p2):
+        if x0 <= p.x <= x1 and y0 <= p.y <= y1:
+            return True
+
+    def seg_intersect(a: Point, b: Point, c: Point, d: Point) -> bool:
+        def cross(o: Point, u: Point, v: Point) -> float:
+            return (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x)
+        d1, d2 = cross(c, d, a), cross(c, d, b)
+        d3, d4 = cross(a, b, c), cross(a, b, d)
+        return ((d1 > 0) != (d2 > 0)) and ((d3 > 0) != (d4 > 0))
+
+    corners = [Point(x0, y0), Point(x1, y0), Point(x1, y1), Point(x0, y1)]
+    for i in range(4):
+        if seg_intersect(p1, p2, corners[i], corners[(i + 1) % 4]):
+            return True
+    return False
+
+
+def track_aabb(track: Track) -> tuple[float, float, float, float]:
+    """走线（含线宽）的包围盒。"""
+    xs = [p.x for p in track.pts]
+    ys = [p.y for p in track.pts]
+    hw = track.width / 2.0
+    return min(xs) - hw, min(ys) - hw, max(xs) + hw, max(ys) + hw

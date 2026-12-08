@@ -1,0 +1,68 @@
+"""扫描编排：几何 -> 规则 -> 违例 -> 修复方案。"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Iterable
+
+from . import rules as _rules  # noqa: F401  触发规则注册
+from .config import load_config
+from .fixer import generate_fixes
+from .models import Geometry, ScanResult, Violation
+from .rules.base import registry as rule_registry
+
+
+def scan(
+    geo: Geometry,
+    cfg: dict[str, Any] | None = None,
+    config_path: str | None = None,
+    only: Iterable[str] | None = None,
+    skip: Iterable[str] | None = None,
+    with_fixes: bool = True,
+) -> ScanResult:
+    """对一份几何快照执行全量规则扫描。
+
+    Args:
+        geo: 几何快照
+        cfg: 已载入的配置；与 config_path 二选一
+        config_path: 配置文件路径
+        only: 只跑这些规则 ID
+        skip: 跳过这些规则 ID
+        with_fixes: 是否生成修复方案
+    """
+    if cfg is None:
+        cfg = load_config(config_path)
+
+    started = time.perf_counter()
+    violations = rule_registry.run(geo, cfg, only=only, skip=skip)
+
+    # 稳定排序：fatal 优先，然后按规则 ID、对象
+    sev_order = {"fatal": 0, "cost": 1, "delay": 2}
+    violations.sort(key=lambda v: (sev_order[v.severity.value], v.rule_id, v.objects))
+
+    fixes = generate_fixes(violations, geo, cfg) if with_fixes else []
+    elapsed = int((time.perf_counter() - started) * 1000)
+
+    return ScanResult(
+        geometry_stats=geo.stats(),
+        violations=violations,
+        fixes=fixes,
+        elapsed_ms=elapsed,
+        config_used=cfg,
+    )
+
+
+def available_rules() -> list[dict[str, str]]:
+    """列出全部已注册规则，供 CLI / 文档使用。"""
+    out = []
+    for r in rule_registry.all():
+        out.append(
+            {
+                "id": r.id,
+                "name": r.name,
+                "default_severity": r.default_severity.value,
+                "basis": r.basis,
+                "description": r.description,
+            }
+        )
+    return out

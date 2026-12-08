@@ -1,0 +1,25 @@
+{
+  "case": "case1_clearance",
+  "description": "双层小板，人工埋入 4 类缺陷：焊盘间距 / 阻焊桥 / 过孔环宽 / 线宽",
+  "expected_total": 4,
+  "expected_fatal": 3,
+  "expected_cost": 1,
+  "expected_delay": 0,
+  "expected_rules": [
+    "clearance_pad_pad",
+    "soldermask_bridge",
+    "via_annular_ring",
+    "trace_width"
+  ],
+  "expected_must_exclude": [
+    "panel_spacing",
+    "vcut_margin"
+  ],
+  "expected_after_apply": {
+    "total": 0,
+    "fatal": 0,
+    "applied": 4,
+    "skipped": 0,
+    "regressions": 0
+  }
+}

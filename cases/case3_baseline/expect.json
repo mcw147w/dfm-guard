@@ -1,0 +1,16 @@
+{
+  "case": "case3_baseline",
+  "description": "合规板，用于验证【不误报】",
+  "expected_total": 0,
+  "expected_fatal": 0,
+  "expected_cost": 0,
+  "expected_delay": 0,
+  "expected_rules": [],
+  "expected_after_apply": {
+    "total": 0,
+    "fatal": 0,
+    "applied": 0,
+    "skipped": 0,
+    "regressions": 0
+  }
+}

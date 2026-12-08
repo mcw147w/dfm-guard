@@ -1,0 +1,41 @@
+"""过孔环宽规则。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..models import Geometry, Point, Severity, Violation
+from .base import Rule, register
+
+
+@register
+class ViaAnnularRing(Rule):
+    id = "via_annular_ring"
+    name = "过孔环宽"
+    default_severity = Severity.MORTAL
+    basis = "嘉立创板厂工艺：过孔最小单边环宽 0.13 mm"
+    description = "环宽 =（外径 - 孔径）/ 2，不足会导致孔壁破环/断铜。"
+
+    def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
+        limit = float(cfg["min_annular_ring_mm"])
+        out: list[Violation] = []
+        for via in geo.vias:
+            ring = via.annular_ring
+            if ring >= limit:
+                continue
+            out.append(
+                self.violate(
+                    f"过孔 {via.id} 环宽 {ring:.3f} mm < 下限 {limit:.3f} mm"
+                    f"（外径 {via.pad:.3f} / 孔径 {via.drill:.3f}）",
+                    [via.id],
+                    cfg,
+                    location=Point(via.x, via.y),
+                    measured=ring,
+                    limit=limit,
+                    fix_hint=(
+                        f"将 {via.id} 外径扩至 {via.drill + 2 * limit:.3f} mm，"
+                        f"或孔径缩至 {via.pad - 2 * limit:.3f} mm"
+                    ),
+                )
+            )
+        return out
