@@ -1,11 +1,26 @@
 {
   "case": "case3_baseline",
-  "description": "合规板，用于验证【不误报】",
+  "description": "合规板 50x40 mm（L1/L4），5 焊盘 / 3 过孔 / 4 走线 / 2 丝印 / 4 网络。用于验证【不误报】——所有间距均满足工艺下限，预期 0 违例。这个案例比前两个更难通过：检出缺陷容易，不误报难",
   "expected_total": 0,
   "expected_fatal": 0,
   "expected_cost": 0,
   "expected_delay": 0,
   "expected_rules": [],
+  "expected_must_include": [],
+  "expected_must_exclude": [
+    "clearance_pad_pad",
+    "via_to_pad",
+    "drill_to_copper",
+    "via_annular_ring",
+    "soldermask_bridge",
+    "board_edge_margin",
+    "paste_aperture",
+    "silk_on_pad",
+    "trace_width",
+    "panel_spacing",
+    "vcut_margin"
+  ],
+  "injected": [],
   "expected_after_apply": {
     "total": 0,
     "fatal": 0,

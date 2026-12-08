@@ -18,6 +18,7 @@ REQUIRED_KEYS = (
     "min_annular_ring_mm",
     "min_drill_to_copper_mm",
     "min_soldermask_bridge_mm",
+    "soldermask_expansion_mm",
     "min_trace_width_mm",
     "min_board_edge_margin_mm",
     "paste_aperture_ratio_min",

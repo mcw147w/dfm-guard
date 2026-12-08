@@ -29,14 +29,15 @@ class SoldermaskBridge(Rule):
     basis = "嘉立创板厂工艺：焊盘间阻焊桥最小 0.10 mm（绿油桥）"
     description = (
         "相邻焊盘的阻焊开窗之间若剩不下阻焊桥，过锡会连桥。"
-        "按开窗尺寸 = 焊盘 + 单边 0.05 mm 估算（常规开窗补偿）。"
+        "开窗尺寸按 焊盘 + soldermask_expansion_mm 单边补偿估算。"
     )
 
-    MASK_EXPANSION = 0.05  # 单边开窗补偿 mm
+    #: 兜底值；实际以 config 的 soldermask_expansion_mm 为准
+    MASK_EXPANSION = 0.05
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_soldermask_bridge_mm"])
-        exp = self.MASK_EXPANSION
+        exp = float(cfg.get("soldermask_expansion_mm", self.MASK_EXPANSION))
         out: list[Violation] = []
 
         by_layer: dict[str, list] = {}

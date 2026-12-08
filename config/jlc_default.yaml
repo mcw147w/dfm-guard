@@ -18,6 +18,7 @@ min_via_to_pad_mm: 0.20          # 过孔到焊盘最小间距
 min_annular_ring_mm: 0.13        # 过孔最小环宽
 min_drill_to_copper_mm: 0.20     # 孔壁到铜最小距离
 min_soldermask_bridge_mm: 0.10   # 阻焊桥最小宽度
+soldermask_expansion_mm: 0.05    # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
 min_trace_width_mm: 0.10         # 最小线宽
 min_board_edge_margin_mm: 0.30   # 铜/孔到板边最小距离
 max_trace_width_mm: 6.00

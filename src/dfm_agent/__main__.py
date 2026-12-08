@@ -260,6 +260,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except ExtractError as exc:
         print(f"doctor 失败: {exc}", file=sys.stderr)
         return 4
+
+    # 编辑器端点未连上时不能谎称就绪：--project 模式会直接失败
+    if isinstance(info, dict) and info.get("connected") is False:
+        print(
+            "\n[未就绪] CLI 找到了，但编辑器端点未连上（connected=false）。\n"
+            "  请先打开嘉立创EDA专业版客户端，或运行 `lceda-pro open` 后再试。\n"
+            "  当前可用替代：--geometry 离线快照模式（不需要编辑器）。",
+            file=sys.stderr,
+        )
+        return 5
+
     print("\n环境就绪，可以跑 --project 模式。")
     return 0
 

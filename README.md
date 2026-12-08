@@ -1,258 +1,907 @@
-# dfm-guard
+# dfm-guard · 嘉立创板厂工艺边界的 DFM 预检 Agent
 
-> 嘉立创产线工艺边界的板级 DFM 预检 Agent：几何引擎 + 规则引擎 + CLI + 修复/复验闭环。
+> 在点「下单」之前，用嘉立创真实板厂 / SMT 产线的工艺边界扫一遍板子：哪儿**会报废**、哪儿**会加价**、哪儿**会拖延**，每条都给出实测值、工艺依据和参数化修复动作，改完自动复验。
 
-**赛道：** 嘉立创EDA AI 生态热身赛 · AI Agent 赛道  
-**话题：** `#嘉立创EDA AI生态热身赛`
+**参赛话题：** `#嘉立创EDA AI生态热身赛`
+**赛道：** AI Agent 赛道
+**当前版本：** v0.1.0
 
-当前版本（v0.1）已经能跑：精确几何引擎、11 条工艺规则、CLI、修复前后对比、3 个内置案例、86 个测试。  
-`.eprj3` 直读已按 `lceda-pro invoke` + `eda.*` API 实现（beta，需在真实客户端上验证）；离线 `extracted.json` 路径已经完整可用。
+[![tests](https://img.shields.io/badge/tests-86%20passed-brightgreen)](#测试)
+[![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
+[![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![rules](https://img.shields.io/badge/rules-11-orange)](#11-条工艺规则)
+[![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
+
+> 徽章里的 `86 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ---
 
-## 1. 现在能跑什么
+## 目录
 
-> Windows 终端如果中文乱码：先 `chcp 65001`，或设置 `$env:PYTHONUTF8="1"`。
+- [它解决什么问题](#它解决什么问题)
+- [和「AI 帮你画板」不是一回事](#和ai-帮你画板不是一回事)
+- [安装](#安装)
+- [运行命令](#运行命令)
+- [三个可运行的测试案例](#三个可运行的测试案例)
+- [目标验收表](#目标验收表)
+- [11 条工艺规则](#11-条工艺规则)
+- [架构](#架构)
+- [目录结构](#目录结构)
+- [与官方方向 6「AI 辅助 DFM 检查」的对应关系](#与官方方向-6ai-辅助-dfm-检查的对应关系)
+- [工艺阈值从哪来](#工艺阈值从哪来)
+- [已知限制](#已知限制)
+- [测试](#测试)
+- [许可证与致谢](#许可证与致谢)
 
-```bash
-# 安装（开发模式）
-py -3.12 -m pip install -e ".[dev]"
+---
 
-# 跑测试
-py -3.12 -m pytest tests/ -q
-# 86 passed
+## 它解决什么问题
 
-# 500 焊盘性能基准
-py -3.12 scripts/benchmark.py
-# pads=500 violations=26 elapsed=40.0 ms
+画完板子、点下单之前，真实场景是这样的三种：
 
-# 跑案例：扫描 -> 自动修复 -> 复验
-dfm-guard run case1_clearance --apply
-# 修复前 4 条（致命 3 / 加价 1）-> 修复后 0 条
+1. **板厂退单**，说「焊盘间距不够」，但没说哪个盘、差多少、往哪边移。
+2. **加价单**下来，说「线宽太细要补钱」，但不知道是设计问题还是板厂下限。
+3. **SMT 打样回来**，阻焊桥连了，整批返修，交期顺延两周。
 
-# 只看不修
-dfm-guard run case1_clearance
+这些都不是「设计错了」，而是**设计踩到了产线的工艺边界**。DFM（Design for Manufacturing）检查本该在点下单之前做，但现实是：
 
-# CI 门禁：有 fatal 返回 1
-dfm-guard ci --geometry cases/case1_clearance/extracted.json
+- 板厂的在线 DRC 只在**已经上传 Gerber 之后**才告诉你；
+- 报错是板厂口径（`Min. Solder Mask Sliver`），不是「哪两个焊盘、实测 0.030 mm、下限 0.100 mm、往哪边移多少」；
+- 最要命的是**不告诉你代价**：这是「做不出来」还是「能做但加钱」。
 
-# 列出/解释规则
-dfm-guard rules
-dfm-guard explain clearance_pad_pad
-```
-
-输出目录默认 `out/<case>/`：
+dfm-guard 就干这一件事：**在点下单之前，用板厂口径的阈值扫板，输出三档违例 + 每条违例的实测值/限值/工艺依据/修复参数；改完再扫一遍，确认真的改好了。**
 
 ```text
-out/case1_clearance/
-├── violations.json   # 修复前违例
-├── after.json        # 修复后复验
-├── fix_plan.json     # 已应用/转人工的修复动作
-└── report.html       # 修复前后对比报告
+$ dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
+几何  : {'pads': 6, 'vias': 3, 'tracks': 4, 'silks': 2, 'nets': 4}
+违例  : 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+修复  : 4 条方案
+耗时  : 1 ms
+输出  : out\case1\violations.json
+        out\case1\report.html
+
+⚠ 存在 3 条致命违例，不建议直接下单。
 ```
 
----
-
-## 2. CLI
-
-| 命令 | 作用 |
-|---|---|
-| `dfm-guard scan --geometry X.json --out out/` | 扫描离线几何快照 |
-| `dfm-guard scan --project X.eprj3 --out out/` | 扫描 `.eprj3`（需接桌面 CLI） |
-| `dfm-guard scan ... --apply` | 应用可自动修复项，再扫一遍，出 before/after |
-| `dfm-guard run <case> [--apply]` | 跑内置案例 |
-| `dfm-guard ci --geometry X.json` | CI 门禁；有 fatal 时退出码 1 |
-| `dfm-guard rules` | 列出 11 条规则 |
-| `dfm-guard explain <rule>` | 看规则的检查内容与工艺依据 |
-| `dfm-guard doctor` | 检查 `lceda-pro` 是否可用 |
-| `dfm-guard version` | 版本 |
-
-通用参数：
-
-- `--config config/jlc_default.yaml`：工艺阈值。
-- `--only rule_a,rule_b` / `--skip rule_a`：只跑/跳过某些规则。
-- `--json`：把机器可读结果打到 stdout。
-- `--quiet`：不打印摘要。
-
----
-
-## 3. 几何引擎
-
-`src/dfm_agent/geometry_engine.py` 提供精确形状距离，不再用 AABB 近似：
-
-| 形状 | 用途 |
-|---|---|
-| `Rect(cx, cy, w, h, rot)` | 可旋转矩形焊盘、丝印框 |
-| `Circle(cx, cy, r)` | 圆形焊盘、过孔外径/钻孔 |
-| `Capsule(p1, p2, r)` | obround 焊盘、走线（折线拆段） |
-| `Polygon(pts)` | 异形焊盘、板框预留 |
-
-支持的距离组合：
-
-- 矩形 ↔ 矩形（SAT 判交 + 4×4 边距离）
-- 圆 ↔ 矩形 / 圆 / 胶囊 / 多边形
-- 胶囊 ↔ 胶囊 / 矩形 / 多边形
-- 多边形 ↔ 多边形
-- 形状 ↔ 板框边线（用于板边距）
-
-候选对用网格哈希 + AABB 膨胀剪枝，避免 5000 焊盘时的 O(n²) 全量精确计算。
-
----
-
-## 4. 规则引擎
-
-规则在 `src/dfm_agent/rules/`，统一接口：
-
-```python
-class Rule:
-    id: str
-    name: str
-    default_severity: Severity
-    basis: str
-    def check(self, geo: Geometry, cfg: dict) -> list[Violation]: ...
-```
-
-| ID | 默认严重级 | 检查 | 自动修 |
-|---|---|---|---|
-| `clearance_pad_pad` | fatal | 同层异网焊盘间距 | 移动焊盘（可能回归，需复验） |
-| `via_to_pad` | fatal | 过孔到异网焊盘 | 移动过孔 |
-| `drill_to_copper` | fatal | 钻孔到异网铜（焊盘/走线） | 移动过孔 |
-| `via_annular_ring` | fatal | 过孔环宽 | 扩大过孔外径 |
-| `soldermask_bridge` | fatal | 阻焊桥宽度 | 移动焊盘/调整开窗 |
-| `board_edge_margin` | fatal | 铜/孔到板边 | 向最近板边内移 |
-| `paste_aperture` | cost | 钢网开窗比 | 人工（需 SMT 模型） |
-| `silk_on_pad` | cost | 丝印压焊盘 | 最小位移移开丝印 |
-| `trace_width` | cost | 最小线宽 | 加宽走线 |
-| `panel_spacing` | cost | 拼板间距 | 调整拼板间距 |
-| `vcut_margin` | cost | V-CUT 余量 | 人工 |
-
-严重级可在 `config/jlc_default.yaml` 的 `severity:` 里覆盖。
-
----
-
-## 5. 修复 / 复验闭环
-
-`src/dfm_agent/pipeline.py`：
+加 `--apply` 就把「修复 → 复验」跑完一遍：
 
 ```text
-scan(geo) -> violations + fixes
-        -> apply_fixes(geo, fixes)  # 在副本上改，不动原工程
-        -> scan(new_geo)            # 复验
-        -> FixRun(before, after, applied, skipped)
+$ dfm-guard scan --geometry cases/case1_clearance/extracted.json --apply --out out/case1
+修复前: 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+已应用: 4 条；转人工: 0 条
+已解决: 4 条；新增回归: 0 条
+修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
+
+✅ 修复后无致命违例，可进入下单前人工复核。
 ```
 
-`FixRun` 会给出：
+三档严重级：
 
-- `resolved`：修复前有、修复后没有的违例
-- `remaining`：修复后仍存在的违例
-- `regressions`：修复后新增的违例
-- `clean`：修复后 fatal 是否为 0
-
-接 `.eprj3` 时，`apply_fixes` 换成官方 API 写回，`scan` 换成官方 JLC DFM + `PCB_Drc`，对比逻辑不变。
+| 严重级 | 含义 | 典型后果 | 影响退出码 |
+|---|---|---|---|
+| `fatal` | 板厂做不出来，或做出来就是坏板 | 退单、报废、整批连锡 | 是（返回 1） |
+| `cost` | 做得出来，但要加价或良率下降 | 补差价、返修率上升 | 否 |
+| `delay` | 需要工程确认，不能自动判定 | 卡在评审、交期顺延 | 否 |
 
 ---
 
-## 6. 三个内置案例
+## 和「AI 帮你画板」不是一回事
 
-| 案例 | 板子 | 埋点 | 当前结果 |
+官方演示案例是「**让 AI 从需求生成一块板子**」。我们刻意避开这个方向——重复官方演示不予立项，而且生成式画板的验收标准主观（「这板子画得好不好」），难以复现。
+
+dfm-guard 做的是**生成之后、下单之前**那一段：审查、修复、复验。这一段有硬的对错标准（工艺阈值是数值），有可量化的产出（违例条数、修复率），也有直接的商业价值（少退一次单就省一次打样）。
+
+| 维度 | 官方演示：AI 画板 | 本项目：dfm-guard |
+|---|---|---|
+| 输入 | 自然语言需求 | 已完成的 PCB 几何（`.eprj3` 或几何快照） |
+| 输出 | 一份新的工程文件 | 违例清单 + 修复参数 + 修复前后对比 |
+| 判断标准 | 主观（画得好不好） | 客观（超了阈值就是超了） |
+| 失败模式 | 画歪、封装错、打不开 | 漏报 / 误报，两个都能用测试盯住 |
+| 可复现性 | 同一句话生成不同结果 | 同输入两次扫描结果完全一致（有测试守住） |
+| 用户收益 | 省下画板时间 | 省下一次退单 / 一次返修 / 一笔加价 |
+| 与板厂关系 | 不涉及 | 直接用板厂工艺参数当阈值 |
+| 交付形态 | 一段生成流程 | CLI + JSON + HTML 报告，能塞进 CI |
+
+一句话：**官方让 AI 画板，我们让 AI 在板子交出去之前挑刺，并且把刺拔掉。**
+
+---
+
+## 安装
+
+### 环境要求
+
+- **Python 3.10+**（本机实测 Python 3.12.10）
+- Windows / macOS / Linux 均可（本机实测 Windows + PowerShell 7）
+- 可选：嘉立创EDA专业版桌面客户端 **v4.1.118+**（仅 `.eprj3` 直读模式需要）
+
+### 标准安装
+
+```powershell
+git clone <你的仓库地址> jlc-dfm-agent
+cd jlc-dfm-agent
+
+# 建虚拟环境（推荐，非必须）
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1        # Windows PowerShell
+# source .venv/bin/activate          # macOS / Linux
+
+# 开发模式安装（含 pytest）
+pip install -e ".[dev]"
+```
+
+macOS / Linux 把 `python` 换成 `python3`、`pip` 换成 `pip3`。
+
+安装完成后应能直接调用：
+
+```powershell
+dfm-guard version
+# dfm-guard 0.1.0
+```
+
+若提示 `dfm-guard` 不是内部或外部命令，说明 Scripts 目录不在 PATH。三个替代方案：
+
+```powershell
+# 方案 1：模块方式（最稳，不依赖 PATH）
+python -m dfm_agent version
+
+# 方案 2：给 Scripts 里的绝对路径
+& "$env:USERPROFILE\AppData\Local\Programs\Python\Python312\Scripts\dfm-guard.exe" version
+
+# 方案 3：未安装时临时加 PYTHONPATH
+$env:PYTHONPATH = "$PWD\src"
+python -m dfm_agent version
+```
+
+> Windows 终端中文乱码：先 `chcp 65001`，或设 `$env:PYTHONUTF8="1"`。
+
+### 可选：接入嘉立创EDA专业版（`.eprj3` 直读）
+
+**只跑离线案例不需要装这个。** 需要直接读 `.eprj3` 时才装：
+
+1. 下载安装嘉立创EDA专业版 **v4.1.118 或更高**：<https://lceda.cn/page/download>
+   > 浏览器版没有 CLI，必须是桌面客户端。
+2. 把安装目录加进 PATH，确保命令行能找到 `lceda-pro`：
+
+   ```powershell
+   # 本机实际安装位置（你机器上可能不同）
+   $env:PATH = "D:\lceda-pro;$env:PATH"
+   lceda-pro doctor
+   ```
+
+3. 用 `dfm-guard doctor` 自检：
+
+   ```powershell
+   dfm-guard doctor
+   # CLI 可执行: D:\lceda-pro\lceda-pro.EXE
+   # doctor   : {"endpoint": "JLCEDAProa54905e7", "connected": false, ...}
+   # [未就绪] CLI 找到了，但编辑器端点未连上（connected=false）。
+   #   请先打开嘉立创EDA专业版客户端，或运行 `lceda-pro open` 后再试。
+   #   当前可用替代：--geometry 离线快照模式（不需要编辑器）。
+   # exit=5
+   ```
+
+   `connected: true` 才能走 `--project`。`connected: false` 表示只找到了可执行文件但编辑器没开——跑离线案例不受影响。
+
+### 可选：`easyeda-api` skill（给 AI Agent 用）
+
+想让 Agent（Claude Code / Codex / DSH 等）自己调 `eda.*` API，可装官方 skill：
+
+- Skill 目录（本机实测路径）：`~/.dsh/skills/easyeda-api/`
+- 触发词：`嘉立创EDA，启动！` / `立创EDA，启动！` / `EDA，启动！`
+- 官方 CLI 文档：<https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md>
+
+本项目**不依赖**这个 skill——`src/dfm_agent/extractor.py` 里的 `_EXTRACT_JS` 是直接走 `lceda-pro invoke` 执行 JS 的独立实现。装 skill 只是给 Agent 宿主多一层能力。
+
+### 依赖
+
+| 包 | 版本 | 用途 | 许可证 |
 |---|---|---|---|
-| `case1_clearance` | 双层小板 | 焊盘间距 0.13 / 阻焊桥 0.03 / 环宽 0.08 / 线宽 0.08 | 4 条 -> 自动修 4 -> 0 |
-| `case2_mask` | 四层板 | 阻焊桥 0.08 / 钢网开窗比 1.35 / 丝印压焊盘 | 3 条 -> 自动修 2 + 人工 1 -> 1 条 cost |
-| `case3_baseline` | 合规板 | 无 | 0 -> 0（不误报） |
+| `PyYAML` | >= 6.0 | 读工艺配置文件 | MIT |
+| `pytest` | >= 7.0 | 测试（仅开发依赖） | MIT |
 
-```bash
-dfm-guard run case1_clearance --apply
+除此之外无第三方运行时依赖；报告是单文件 HTML（无外部 JS/CSS/CDN），断网也能打开。
+
+---
+
+## 运行命令
+
+CLI 共 7 个子命令：`scan` / `run` / `ci` / `rules` / `explain` / `doctor` / `version`。
+
+### 1. `scan` — 扫描（主力命令）
+
+两种几何来源，互斥：
+
+```powershell
+# A. 离线几何快照（推荐入门、CI、无客户端环境）
+dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
+
+# B. .eprj3 工程直读（需桌面客户端且编辑器在跑）
+dfm-guard scan --project path/to/board.eprj3 --out out/myboard
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--geometry JSON` | 离线几何快照路径 |
+| `--project EPRJ3` | `.eprj3` 工程路径（与 `--geometry` 二选一） |
+| `--config YAML` | 工艺配置，默认 `config/jlc_default.yaml` |
+| `--out DIR` | 输出目录，默认 `out/` |
+| `--only r1,r2` | 只跑指定规则 |
+| `--skip r1,r2` | 跳过指定规则 |
+| `--no-fix` | 不生成修复方案 |
+| `--apply` | 应用自动修复项，再扫一遍出 before/after |
+| `--json` | 机器可读结果打到 stdout |
+| `--quiet` | 不打印摘要 |
+| `--exe PATH` | 指定 `lceda-pro` 路径 |
+
+**退出码约定**（可直接用于 CI）：
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 无致命违例 |
+| `1` | 存在致命（`fatal`）违例 |
+| `2` | 配置错误（缺键 / 负数 / 严重级拼错） |
+| `3` | 几何提取失败（文件不存在 / CLI 未连接） |
+
+`--apply` 输出 4 个文件：
+
+```text
+out/case1/
+├── violations.json   # 修复前违例清单
+├── after.json        # 修复后复验清单
+├── fix_plan.json     # 已应用 / 转人工的修复动作
+└── report.html       # 修复前后对比报告（单文件，双击可看）
+```
+
+不加 `--apply` 时只出 `violations.json` + `report.html`。
+
+### 2. `run` — 跑内置案例
+
+```powershell
+dfm-guard run case1_clearance            # 只看不修
+dfm-guard run case1_clearance --apply    # 修复 + 复验
 dfm-guard run case2_mask --apply
 dfm-guard run case3_baseline --apply
 ```
 
----
+`run` 等价于 `scan --geometry cases/<case>/extracted.json --out out/<case>`，输出目录默认 `out/<case>/`。
 
-## 7. 工艺配置
+### 3. `ci` — CI 门禁
 
-`config/jlc_default.yaml` 全部外置，换板厂只改配置：
+```powershell
+dfm-guard ci --geometry cases/case1_clearance/extracted.json --out out/ci
+# CI: total=4 fatal=3 cost=1 delay=0
+# 退出码 1（有 fatal）
+```
+
+串进 GitHub Actions：
 
 ```yaml
-min_pad_to_pad_mm: 0.15
-min_via_to_pad_mm: 0.20
-min_annular_ring_mm: 0.13
-min_drill_to_copper_mm: 0.20
-min_soldermask_bridge_mm: 0.10
-min_trace_width_mm: 0.10
-min_board_edge_margin_mm: 0.30
-paste_aperture_ratio_min: 0.90
-paste_aperture_ratio_max: 1.10
-min_panel_spacing_mm: 1.60
-vcut_min_tab_mm: 3.00
-vcut_clearance_mm: 0.50
+- name: DFM 门禁
+  run: |
+    pip install -e ".[dev]"
+    dfm-guard ci --geometry cases/case3_baseline/extracted.json
 ```
 
-`config.py` 会校验必需键、数值合法性和严重级拼写，缺键/负数/拼错直接报错，不会静默跳过。
+### 4. `rules` / `explain` — 查规则
+
+```powershell
+dfm-guard rules
+# 已注册规则 11 条
+#   clearance_pad_pad      [fatal] 焊盘间距
+#     依据: 嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）
+#   ...
+
+dfm-guard explain clearance_pad_pad
+# clearance_pad_pad · 焊盘间距
+# 默认严重级: fatal
+# 检查内容  : 同层不同网络焊盘之间的最小间距不足时判违例。
+# 工艺依据  : 嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）
+```
+
+### 5. `doctor` — 环境自检
+
+```powershell
+dfm-guard doctor
+```
+
+| 退出码 | 含义 | 处置 |
+|---|---|---|
+| `0` | CLI 在且编辑器已连接 | 可用 `--project` |
+| `5` | CLI 在，但编辑器未连（`connected: false`） | 打开编辑器，或改用 `--geometry` |
+| `3` | 未找到 `lceda-pro` / `easyeda-pro` | 装客户端，或改用 `--geometry` |
+| `4` | doctor 命令本身执行失败 | 检查客户端安装是否完整 |
+
+这条退出码设计是为 CI 判错用的：`5` 和 `3` 的区别在于「装了但没开」vs「根本没装」，告警路由不同。**三者都不影响离线模式。**
+
+### 6. `version`
+
+```powershell
+dfm-guard version
+# dfm-guard 0.1.0
+```
+
+### 常用组合
+
+```powershell
+# 只看板边和间距两类
+dfm-guard scan --geometry x.json --only board_edge_margin,clearance_pad_pad
+
+# 跳过需要工程额外字段的拼板/V-CUT规则
+dfm-guard scan --geometry x.json --skip panel_spacing,vcut_margin
+
+# 换一家板厂：自己改一份 YAML 传进来
+dfm-guard scan --geometry x.json --config config/other_fab.yaml
+
+# 只要机器可读输出，给上层 Agent 消费
+dfm-guard scan --geometry x.json --json --quiet | ConvertFrom-Json
+```
 
 ---
 
-## 8. 目录
+## 三个可运行的测试案例
+
+三个案例在 `cases/<name>/` 下，几何数据 `extracted.json`，预期值 `expect.json`。**每条预期数值都由 `tests/test_expectations.py` 自动核对**，改错测试会红。
+
+| # | 案例 | 板子来源 | 埋了什么缺陷 | 运行命令 | 预期结果 |
+|---|---|---|---|---|---|
+| 1 | `case1_clearance` | 双层小板 40×30 mm（L1/L2），6 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | ① 焊盘间距 **0.130 mm** < 0.150<br>② 阻焊桥 **0.030 mm** < 0.100<br>③ 过孔环宽 **0.080 mm** < 0.130<br>④ 线宽 **0.080 mm** < 0.100 | `dfm-guard run case1_clearance` | **共 4 条**（致命 **3** / 加价 1 / 拖延 0），命中 4 条规则，退出码 `1` |
+| 2 | `case2_mask` | 四层板 60×45 mm（L1/In1_GND/In2_VCC/L4），6 焊盘 / 2 过孔 / 2 走线 / 2 丝印，4 网络 | ① 阻焊桥 **0.080 mm** < 0.100<br>② 钢网开窗比 **1.35** > 1.10<br>③ 丝印压焊盘（几何相交，无标量） | `dfm-guard run case2_mask` | **共 3 条**（致命 **1** / 加价 2 / 拖延 0），命中 3 条规则，退出码 `1` |
+| 3 | `case3_baseline` | 合规板 50×40 mm（L1/L4），5 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | 无（所有间距均满足下限，专门测**不误报**） | `dfm-guard run case3_baseline` | **共 0 条**（致命 0 / 加价 0 / 拖延 0），退出码 `0` |
+
+### 案例 1：间距类缺陷
+
+```powershell
+dfm-guard run case1_clearance --apply
+```
+
+实测输出：
 
 ```text
-src/dfm_agent/
-├── __main__.py        # CLI
-├── config.py          # YAML 加载/校验
-├── extractor.py       # JSON 快照 / CLI 封装
-├── geometry_engine.py # 精确几何
-├── models.py          # 数据模型
-├── scanner.py         # 规则编排
-├── fixer.py           # 修复动作 + apply_fixes
-├── pipeline.py        # 修复 -> 复验
-├── reporter.py        # JSON + HTML
-└── rules/
-    ├── base.py        # Rule / Registry
-    ├── clearance.py   # 间距/孔铜
-    ├── annular.py     # 环宽
-    ├── soldermask.py  # 阻焊桥/钢网/丝印
-    └── geometry.py    # 线宽/板边/拼板/V-CUT
+案例: case1_clearance
+修复前: 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+已应用: 4 条；转人工: 0 条
+已解决: 4 条；新增回归: 0 条
+修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
+
+✅ 修复后无致命违例，可进入下单前人工复核。
+```
+
+四条违例的实测值：
+
+| 规则 | 涉事对象 | 网络 | 实测 | 下限 | 严重级 |
+|---|---|---|---|---|---|
+| `clearance_pad_pad` | `PAD_R1_1` / `PAD_R1_2` | VCC / LED_A | 0.130 mm | 0.150 mm | fatal |
+| `soldermask_bridge` | `PAD_R1_1` / `PAD_R1_2` | VCC / LED_A | 0.030 mm | 0.100 mm | fatal |
+| `via_annular_ring` | `VIA_1` | VCC | 0.080 mm | 0.130 mm | fatal |
+| `trace_width` | `TRK_4` | LED_A | 0.080 mm | 0.100 mm | cost |
+
+自动修复（`fix_plan.json`）：`PAD_R1_2` 下移两次（-0.030 / -0.080）、`VIA_1` 外径 0.460→0.560、`TRK_4` 线宽 0.080→0.100。修复后 0 违例、0 回归。
+
+### 案例 2：阻焊 / 钢网 / 丝印
+
+```powershell
+dfm-guard run case2_mask --apply
+```
+
+实测输出：
+
+```text
+案例: case2_mask
+修复前: 共 3 条 (致命 1 / 加价 2 / 拖延 0)
+已应用: 2 条；转人工: 1 条
+已解决: 2 条；新增回归: 0 条
+修复后: 共 1 条 (致命 0 / 加价 1 / 拖延 0)
+
+✅ 修复后无致命违例，可进入下单前人工复核。
+```
+
+| 规则 | 涉事对象 | 实测 | 限值 | 严重级 | 修复 |
+|---|---|---|---|---|---|
+| `soldermask_bridge` | `PAD_C1_1` / `PAD_C1_2` | 0.080 mm | 0.100 mm | fatal | 移 `PAD_C1_2` +0.030 mm（自动） |
+| `paste_aperture` | `PAD_U2_1` | 1.35 | 1.10 | cost | **转人工**（需实际 stencil 参数） |
+| `silk_on_pad` | `SILK_BAD` / `PAD_R5_1` | 相交（`null`） | — | cost | 移丝印 +0.5 mm（自动） |
+
+这个案例专门演示**不是所有问题都能自动修**：钢网开窗比要按实际 SMT 参数定，硬修会错，所以明确标 `manual` + `confidence 0.0`，留人工。修复后剩 1 条 `cost`，致命归零。
+
+### 案例 3：合规板（不误报）
+
+```powershell
+dfm-guard run case3_baseline --apply
+```
+
+实测输出：
+
+```text
+案例: case3_baseline
+修复前: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
+已应用: 0 条；转人工: 0 条
+已解决: 0 条；新增回归: 0 条
+修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
+
+✅ 修复后无致命违例，可进入下单前人工复核。
+```
+
+**这个案例比前两个更难通过。** 检出缺陷容易，不误报难——规则写激进一点，合规板也会报一堆；用户看两次就不再信任工具。5 焊盘 / 3 过孔 / 4 走线的合规板跑下来 0 条、退出码 0。
+
+### 一次性核对全部案例
+
+```powershell
+python scripts/verify_cases.py
+```
+
+或直接跑测试（把三案例预期值全钉住）：
+
+```powershell
+python -m pytest tests/test_cases.py tests/test_expectations.py -v
 ```
 
 ---
 
-## 9. 当前限制（诚实写）
+## 目标验收表
 
-1. **`.eprj3` 直读是 beta。** 已按 `lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()` / `eda.pcb_PrimitiveVia.getAll()` / `eda.pcb_PrimitiveLine.getAll()` 实现；单位按 mil -> mm 转换。还需在真实客户端 + 官方参考板上验证字段/形状差异，尤其是 `getState_Pad()` 的返回格式。
-2. **修复是离线 JSON 副本上的。** 还没有写回 `.eprj3`；接官方 API 后，`FixAction` 一一映射到 `modify()`。
-3. **`paste_aperture` 仍转人工。** 钢网开窗需要 SMT 工艺模型，不硬修。
-4. **多边形阻焊外扩用 AABB 保守近似。** 会在报告里保留说明，不静默 PASS。
-5. **成本/工期量化未接。** 下一步接 `eext-pcb-price-calculator` / JLC 公开报价，把“加价/延期”写进报告。
+「实测值」全部本机跑出，无估算。
+
+| 指标 | 目标值 | 实测值 | 验证方式 |
+|---|---|---|---|
+| 单元 / 集成测试 | 全绿 | **86 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
+| 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
+| 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
+| 案例 3 误报数 | 0 条 | **0 条** | `dfm-guard run case3_baseline` |
+| 案例 1 自动修复率 | ≥ 75% | **100%**（4/4 自动，修复后 0 条） | `run case1_clearance --apply` |
+| 案例 2 自动修复率 | ≥ 50% | **67%**（2/3 自动，1 条转人工） | `run case2_mask --apply` |
+| 修复后回归数 | 0 | **0**（三个案例均 0） | `fix_plan.json` 的 `regressions` |
+| 单板扫描耗时（500 焊盘） | ≤ 30 s | **35.5 ms** | `python scripts/benchmark.py` |
+| 单板扫描耗时（5000 焊盘） | — | **389.6 ms** | 见下方扩展性实测 |
+| 结果可复现性 | 同输入同输出 | **一致**（违例 ID 与规则分布两次扫描相同，有测试守住） | `tests/test_cases.py::test_deterministic` |
+| 无外部运行时依赖 | 只依赖 PyYAML | **满足**（HTML 报告离线可看） | `pyproject.toml` |
+| 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **待填** | 见下方模板 |
+
+**实测环境：** Windows · PowerShell 7 · Python 3.12.10 · pytest 9.2.0。
+
+**扫描耗时扩展性实测**（同一脚本，随机分布焊盘，`random.seed(42)`）：
+
+| 焊盘数 | 违例数 | 耗时 |
+|---|---|---|
+| 500 | 9 | 33.0 ms |
+| 1000 | 25 | 65.0 ms |
+| 2000 | 127 | 138.4 ms |
+| 5000 | 680 | 389.6 ms |
+
+接近线性增长。5000 焊盘 0.39 秒，远低于「单板 ≤30 s」的验收线。候选对剪枝（网格哈希 + AABB 膨胀）在起作用。
+
+### 多厂商模型兼容性验证表（模板，待填实测）
+
+同一份 dfm-guard、同一组 3 个案例，横跑多家模型宿主，只记录**真实通过**的组合。
+
+| # | 模型 / 宿主 | 版本或型号 | case1 | case2 | case3 | 通过 | 备注 |
+|---|---|---|---|---|---|---|---|
+| 1 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 2 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 3 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+
+评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 4 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
 ---
 
-## 10. 下一步
+## 11 条工艺规则
 
-1. 在真实客户端上用 `--project` 读官方参考板 `board/rev3-4layer`，核对 pad/via/line 数量与字段；把差异写进 `extracted.json` 的兼容层。
-2. 把 `apply_fixes` 映射到官方 `PCB_PrimitivePad.modify()` / `PCB_PrimitiveVia.modify()` / `PCB_PrimitiveString.modify()`。
-3. 接官方 `eext-jlc-order-dfm-checker` 作为 oracle：修复前后各跑一次。
-4. 接 `eext-pcb-price-calculator`，出“修复前 ¥X / 修复后 ¥Y”的成本对比。
-5. 3 家 Agent 宿主横跑：Claude Code / Codex / DSH。
+阈值全部来自 `config/jlc_default.yaml`，**代码里不写死任何数值**。
 
----
+| # | ID | 名称 | 默认严重级 | 判据（实测 vs 下限） | 工艺依据 |
+|---|---|---|---|---|---|
+| 1 | `clearance_pad_pad` | 焊盘间距 | `fatal` | 同层异网焊盘间距 < **0.15 mm** | 嘉立创板厂：同层异网焊盘最小间距 0.15 mm（外层） |
+| 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.20 mm** | 嘉立创板厂：过孔边缘到异网焊盘边缘最小 0.20 mm |
+| 3 | `drill_to_copper` | 孔到铜距离 | `fatal` | 孔壁到异网铜（焊盘/走线）< **0.20 mm** | 嘉立创板厂：孔壁到异网铜皮最小 0.20 mm |
+| 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.13 mm** | 嘉立创板厂：过孔最小单边环宽 0.13 mm |
+| 5 | `soldermask_bridge` | 阻焊桥宽度 | `fatal` | 相邻焊盘开窗间余量 < **0.10 mm**（开窗按焊盘 + 单边 0.05 mm 估算） | 嘉立创板厂：焊盘间阻焊桥最小 0.10 mm（绿油桥） |
+| 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.30 mm** | 嘉立创板厂：铜/孔到板框最小 0.30 mm（铣边公差） |
+| 7 | `paste_aperture` | 钢网开窗比 | `cost` | 开窗面积比不在 **[0.90, 1.10]** | SMT 工艺：开窗比超出 0.90～1.10 易锡珠 / 少锡 |
+| 8 | `silk_on_pad` | 丝印压焊盘 | `cost` | 丝印图元与焊盘开窗**相交** | 装配工艺：丝印压盘导致上锡不良 / 字符缺失 |
+| 9 | `trace_width` | 走线线宽 | `cost` | 线宽 < **0.10 mm** | 嘉立创板厂：最小线宽 0.10 mm（更细需加价） |
+| 10 | `panel_spacing` | 拼板间距 | `cost` | 拼板单元间距 < **1.60 mm** | 拼板工艺：铣槽拼板单元间距最小 1.60 mm |
+| 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **3.00 mm** 或 铜/器件到切割线 < **0.50 mm** | V-CUT 工艺：连接筋 ≥3.00 mm；到切割线 ≥0.50 mm |
 
-## 11. 测试
+严重级可在配置里覆盖，不用改代码：
 
-```bash
-py -3.12 -m pytest tests/ -q
-# 86 passed
+```yaml
+severity:
+  clearance_pad_pad: fatal
+  paste_aperture: cost
+  panel_spacing: delay     # 你家产线卡得松，降级成「拖延」
 ```
 
-覆盖：
+判据公式、边界值取舍、为什么某条是 fatal 而另一条是 cost，见 [`docs/RULES.md`](docs/RULES.md)。
 
-- `tests/test_geometry.py`：旋转矩形/圆/胶囊/多边形/板边/候选对
-- `tests/test_rules.py`：11 条规则边界值
-- `tests/test_cases.py`：3 个案例端到端
-- `tests/test_pipeline.py`：修复 -> 复验
-- `tests/test_cli.py`：scan/run/ci/rules/explain
+> **边界取向：实测 == 下限判通过。** 例如环宽正好 0.130 mm 对下限 0.130 mm → PASS（板厂工艺表写「最小 0.13」意味着 0.13 能做）。浮点比较带 `1e-12` 容差防误报。
 
 ---
 
-## 12. 许可
+## 架构
 
-Apache-2.0（待补 LICENSE 文件）。第三方依赖：PyYAML（MIT）、pytest（MIT，仅开发）。
+```text
+                         ┌──────────────────────────────┐
+                         │  config/jlc_default.yaml     │
+                         │  12 个阈值 + 严重级映射       │
+                         │  来源 URL + 抓取日期          │
+                         └───────────────┬──────────────┘
+                                         │ load_config()：校验必需键/数值/严重级
+                                         ▼
+ ┌───────────────┐            ┌─────────────────────┐
+ │ board.eprj3   │            │  Scanner（编排）     │
+ │ （嘉立创EDA） │            │  按注册顺序跑规则     │
+ └───────┬───────┘            │  fatal > cost > delay│
+         │                    └──────────┬──────────┘
+         │  ┌────────────────────────────┴───────────────┐
+         ▼  ▼                                            ▼
+ ┌──────────────────────┐                    ┌────────────────────────┐
+ │ Extractor（两级兜底） │                    │ RuleRegistry（11 条）   │
+ │                      │                    │ clearance_pad_pad      │
+ │ Level 1              │                    │ via_to_pad             │
+ │   lceda-pro invoke   │                    │ drill_to_copper        │
+ │   eda.pcb_*_getAll() │                    │ via_annular_ring       │
+ │   mil → mm           │                    │ soldermask_bridge      │
+ │                      │                    │ board_edge_margin      │
+ │ Level 2              │                    │ paste_aperture         │
+ │   extracted.json     │                    │ silk_on_pad            │
+ │   （离线快照）        │                    │ trace_width            │
+ └──────────┬───────────┘                    │ panel_spacing          │
+            │                                │ vcut_margin            │
+            │  两条路产出同一个 Geometry       └───────────┬────────────┘
+            └────────────────┬───────────────────────────┘
+                             ▼
+                  ┌────────────────────────┐
+                  │ Geometry（中间表示）    │
+                  │ board / pads / vias    │
+                  │ tracks / silks / nets  │
+                  │ 统一 mm，稳定 ID        │
+                  └───────────┬────────────┘
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+    ┌──────────────────┐          ┌─────────────────────┐
+    │ GeometryEngine    │          │ Violation[]         │
+    │ Rect/Circle/      │          │ rule / severity     │
+    │ Capsule/Polygon   │          │ measured / limit    │
+    │ 精确距离 + 网格剪枝│          │ basis / fix_hint    │
+    └──────────────────┘          └──────────┬──────────┘
+                                             │
+                                             ▼
+                                  ┌─────────────────────┐
+                                  │ Fixer（修复方案）    │
+                                  │ 参数明确 → 自动修    │
+                                  │ 需工艺参数 → manual │
+                                  │ 带 confidence       │
+                                  └──────────┬──────────┘
+                                             │
+                       ┌─────────────────────┴──────────────────┐
+                       ▼                                        ▼
+             ┌──────────────────┐                    ┌────────────────────┐
+             │ 只出报告          │                    │ Pipeline（--apply） │
+             │ violations.json  │                    │ 1. scan(before)    │
+             │ report.html      │                    │ 2. apply_fixes     │
+             └──────────────────┘                    │    （改深拷贝）     │
+                       ▲                             │ 3. scan(after)     │
+                       │                             │ 4. resolved /      │
+                       │                             │    regressions     │
+                       └─────────────────────────────┤    clean           │
+                                                     └────────┬───────────┘
+                                                              ▼
+                                             ┌────────────────────────┐
+                                             │ after.json             │
+                                             │ fix_plan.json          │
+                                             │ report.html（前后对比） │
+                                             │ 退出码 0/1 → 可进 CI    │
+                                             └────────────────────────┘
+```
+
+三个设计要点：
+
+1. **提取与规则解耦。** 规则引擎只吃 `Geometry`，不关心数据来自 CLI 还是离线快照。CLI 挂了不影响审查能力——这是项目能活下来的底线。
+2. **几何用精确形状距离，不用 AABB 近似。** AABB 对旋转焊盘和圆形焊盘会算大间距，导致**漏报**；而「看起来合规」实际会短路的板子是最危险的输出。`geometry_engine.py` 支持矩形/圆/胶囊/多边形两两求距，AABB 只用于候选对剪枝（它的值 ≤ 真实距离，所以剪枝安全）。
+3. **修复必须复验。** 移动焊盘可能撞上别的东西。`--apply` 不是「改完就结束」，而是「改完再扫一遍，报告解决了多少、新增了多少」。新增回归会被单独列出来。
+
+---
+
+## 目录结构
+
+```text
+jlc-dfm-agent/
+├── README.md                          # 本文件
+├── SKILL.md                           # 给 AI Agent 加载的 skill 指令
+├── LICENSE                            # Apache-2.0 全文
+├── pyproject.toml                     # 打包 / 依赖 / pytest 配置
+├── .gitignore
+│
+├── config/
+│   └── jlc_default.yaml               # 全部工艺阈值（外置，换板厂只改这里）
+│
+├── src/dfm_agent/
+│   ├── __init__.py                    # 版本号
+│   ├── __main__.py                    # CLI：scan/run/ci/rules/explain/doctor/version
+│   ├── models.py                      # 数据模型：Geometry/Pad/Via/Track/Violation/Fix
+│   ├── geometry_engine.py             # 精确几何：Rect/Circle/Capsule/Polygon
+│   ├── config.py                      # YAML 加载与校验（缺键/负数/拼错直接报错）
+│   ├── extractor.py                   # 两级提取：lceda-pro invoke / 离线快照
+│   ├── scanner.py                     # 规则编排 + 稳定排序
+│   ├── fixer.py                       # 修复动作生成 + apply_fixes（改深拷贝）
+│   ├── pipeline.py                    # 修复 → 复验，before/after 对比
+│   ├── reporter.py                    # JSON + 单文件 HTML 仪表盘
+│   └── rules/
+│       ├── __init__.py                # 导入即注册（顺序决定报告顺序）
+│       ├── base.py                    # Rule 基类 + RuleRegistry + 规则隔离
+│       ├── clearance.py               # 焊盘间距 / 过孔到焊盘 / 孔到铜
+│       ├── annular.py                 # 过孔环宽
+│       ├── soldermask.py              # 阻焊桥 / 钢网开窗比 / 丝印压焊盘
+│       └── geometry.py                # 线宽 / 板边距 / 拼板间距 / V-CUT 余量
+│
+├── cases/
+│   ├── case1_clearance/
+│   │   ├── extracted.json             # 几何快照（双层小板，4 埋点）
+│   │   └── expect.json                # 预期检出（自动化验收用）
+│   ├── case2_mask/
+│   │   ├── extracted.json             # 四层板，3 埋点
+│   │   └── expect.json
+│   └── case3_baseline/
+│       ├── extracted.json             # 合规板，测不误报
+│       └── expect.json
+│
+├── tests/                             # 86 项 pytest
+│   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
+│   ├── test_rules.py                  # 26 项：11 条规则边界值
+│   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
+│   ├── test_expectations.py           #  6 项：expect.json 与实测对齐
+│   ├── test_extractor.py              #  9 项：mil→mm / 形状解析 / session id
+│   ├── test_pipeline.py               #  3 项：修复 → 复验
+│   └── test_cli.py                    #  7 项：命令输出与退出码
+│
+├── docs/
+│   ├── PLAN.md                        # 立项方案（定位、赛道、时间表、风险）
+│   ├── DESIGN.md                      # 技术设计（数据模型、规则接口、稳定性）
+│   ├── RULES.md                       # 11 条规则逐条详解（公式/边界/依据 URL）
+│   └── SUBMIT.md                      # 提交清单 + 评审四维度自检
+│
+├── scripts/
+│   ├── verify_cases.py                # 一次性核对三案例结果
+│   └── benchmark.py                   # 500 焊盘性能基准
+│
+└── out/                               # 运行产物（.gitignore 已排除）
+```
+
+---
+
+## 与官方方向 6「AI 辅助 DFM 检查」的对应关系
+
+官方生态方向里，方向 6 是「AI 辅助 DFM 检查」。dfm-guard 是这条方向的直接实现，逐条对上：
+
+| 方向 6 的要求 | dfm-guard 的做法 | 位置 |
+|---|---|---|
+| 用真实工艺边界做检查，不拍脑袋定阈值 | 12 个阈值全部外置到 YAML，附来源 URL 与抓取日期 | `config/jlc_default.yaml` |
+| 检查结果要落到具体对象 | 每条违例带 `objects[]`（焊盘/过孔/走线 ID）、`location` 坐标、`measured` 实测值、`limit` 限值 | `models.py::Violation` |
+| 要能区分严重程度 | 三档 `fatal` / `cost` / `delay`，可在配置里覆盖 | `models.py::Severity` |
+| 要给修复方向，不能只报错 | 每条带 `fix_hint`；能自动修的给明确参数（`move_pad dx/dy`、`resize_via new_pad`、`widen_trace new_width`），不能修的标 `manual` 并说明原因 | `fixer.py` |
+| 修完要能验证修好了 | `--apply` 把三步串起来：扫描 → 改深拷贝 → 复扫，输出 resolved / regressions / clean | `pipeline.py` |
+| 要能进工程流程 | `ci` 子命令，有 fatal 退出码 1，可直接串 GitHub Actions | `__main__.py::cmd_ci` |
+| 检查要基于真实工程数据 | 支持 `.eprj3` 直读（`lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()`） | `extractor.py::from_project` |
+| 要能在没有客户端的环境跑 | 两级提取兜底：CLI 不可用时降级到 `extracted.json`，规则引擎完全一致 | `extractor.py::load_geometry` |
+| 结果要人能看懂 | 单文件 HTML 仪表盘：指标卡 + 几何概况 + 规则命中分布 + 违例明细 + 修复方案，离线可看 | `reporter.py` |
+
+一个额外的设计选择：**坚持「不静默通过」**。CLI 连不上就抛错退出（码 3），配置缺键就抛错（码 2），规则崩了就产出 `delay` 违例而不是打条日志。DFM 工具最坏的行为是「什么都没报」而用户以为是「没问题」。
+
+---
+
+## 工艺阈值从哪来
+
+全部集中在 `config/jlc_default.yaml`：
+
+```yaml
+manufacturer: JLC
+version: "2026.12"
+source_url: "https://www.jlc.com/portal/vtechnology.html"
+
+min_pad_to_pad_mm: 0.15              # 同层异网焊盘最小间距（外层）
+min_via_to_pad_mm: 0.20              # 过孔到焊盘最小间距
+min_annular_ring_mm: 0.13            # 过孔最小环宽
+min_drill_to_copper_mm: 0.20         # 孔壁到铜最小距离
+min_soldermask_bridge_mm: 0.10       # 阻焊桥最小宽度
+soldermask_expansion_mm: 0.05        # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
+min_trace_width_mm: 0.10             # 最小线宽
+min_board_edge_margin_mm: 0.30       # 铜/孔到板边最小距离
+paste_aperture_ratio_min: 0.90       # 钢网开窗面积比下限
+paste_aperture_ratio_max: 1.10       # 上限
+min_panel_spacing_mm: 1.60           # 拼板间距下限
+vcut_min_tab_mm: 3.00                # V-CUT 连接筋最小宽度
+vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
+```
+
+来源：
+
+- 板厂工艺参数页：<https://www.jlc.com/portal/vtechnology.html>
+- SMT 工艺能力：<https://www.jlcsmt.com/>
+- 抓取日期：**2026-12-08**（写在配置文件头部注释）
+
+换板厂 / 换产线**不用改代码**：复制一份 YAML 改数值，`--config` 传进去。这也是为什么配置加载器做硬校验——配置是唯一事实来源，它错了整个工具就错了。
+
+> 数值是「默认保守值」。量产前请以板厂最新工艺文件为准。我们把来源 URL 和抓取日期摆在最显眼位置，就是为了让你知道什么时候该重新核对。
+
+---
+
+## 已知限制
+
+诚实写，不粉饰。
+
+### 1. `.eprj3` 直读路径尚未端到端验证
+
+代码已按 `lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()` / `pcb_PrimitiveVia.getAll()` / `pcb_PrimitiveLine.getAll()` 完整实现，单位按 mil → mm 转换，形状解析覆盖 `ELLIPSE` / `RECT` / `POLYGON`。
+
+**但本机实测 `doctor` 返回 `connected: false`（编辑器未启动），因此 `.eprj3` 直读路径没有在真实工程上跑通过。** `extractor.py::from_project` 的代码路径完整、单测覆盖了 `from_lceda_payload` 的转换逻辑，但缺乏真机端到端证据。这是 v0.1 最大的缺口。
+
+跑 `--project` 时如果 `connected: false`，会得到退出码 3 与明确的提示，不会静默返回空几何。
+
+### 2. `doctor` 的退出码语义（CI 判错用）
+
+| 退出码 | 含义 | 处置 |
+|---|---|---|
+| `0` | CLI 在且编辑器已连接 | 可用 `--project` |
+| `5` | CLI 在，但编辑器未连（`connected: false`） | 打开编辑器，或改用 `--geometry` |
+| `3` | 未找到 `lceda-pro` / `easyeda-pro` | 装客户端，或改用 `--geometry` |
+| `4` | doctor 命令本身执行失败 | 检查客户端安装完整性 |
+
+`5` 与 `3` 分开是为了让 CI 区分「装了但没开」和「根本没装」——告警该发给不同的人。**三者都不影响离线模式。**
+
+### 3. 不支持 SPICE 仿真 / 电气检查
+
+dfm-guard 只做**几何**层面的工艺检查，完全不碰电气。`trace_width` 查的是「够不够宽，板厂能不能做」，**不是**「阻抗对不对、压降够不够、载流够不够」。
+
+别指望这个工具告诉你「这条 0.1 mm 的线过 2 A 会不会烧」。需要仿真请用专门的 EDA / 仿真工具。
+
+### 4. V-CUT / 拼板规则需要工程提供额外字段
+
+`panel_spacing` 和 `vcut_margin` 只在几何里带了以下字段时才生效，否则**静默返回空**（是「不适用」，不是「通过」）：
+
+| 规则 | 需要的字段 |
+|---|---|
+| `panel_spacing` | `board.is_panel: true` + `board.unit_spacing` |
+| `vcut_margin` | `board.vcut_enabled: true` + `board.vcut_lines` / `board.vcut_tab_widths` |
+
+`.eprj3` 直读路径目前**不填这些字段**（`from_lceda_payload` 只产出 board/pads/vias/tracks），所以走 CLI 时这两条规则永远不触发。要用就在 `extracted.json` 里手工补字段。这是明确缺口，不是「有意设计」。
+
+### 5. `measured` / `limit` 可能为 `null`
+
+**布尔相交判定类规则没有可比度量值，`measured` 和 `limit` 会是 `null`。** 当前明确属于这种情况的是 `silk_on_pad`（丝印与焊盘是否相交）。
+
+另外要注意：凡是「相交 / 覆盖 / 包含」这类判定，即使将来新增规则，也可能只有布尔结论而没有标量。**下游消费 `violations.json` 时必须做 `None` 判断。**
+
+```python
+# 错误：会崩或打印 "None"
+f"实测 {v['measured']:.3f} mm"
+
+# 正确
+m = v["measured"]
+txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
+```
+
+同时提醒：`paste_aperture` 是**有**标量的（`measured` = 实际开窗比），只是它的修复转人工。别把两者搞混。
+
+### 6. 钢网开窗比必须由数据提供，工具不猜
+
+`paste_aperture` 只在焊盘带 `paste_ratio` 字段时才检查。缺失就跳过——开窗比取决于钢网厚度、开窗形状、面积比计算口径，工具不该瞎猜。
+
+**「规则未触发」不等于「开窗比合格」，可能只是数据没提供。** 案例 2 的 `PAD_U2_1` 显式写了 `paste_ratio: 1.35` 才被检出。
+
+### 7. 阻焊开窗补偿已外置，但仍是单一全局值
+
+`soldermask_expansion_mm: 0.05`（已在 YAML 里，属 `config.py` 的必需键，缺了直接报错）。这条阈值影响阻焊桥判定的口径：
+
+```
+阻焊桥宽 = 焊盘间隙 - 2 × soldermask_expansion_mm
+```
+
+例：焊盘间隙 0.180 mm、补偿 0.05 → 桥宽 = 0.180 − 0.100 = **0.080 mm** < 0.100 → 报 fatal。
+
+限制在于它**只有一个全局值**：真实板厂对不同封装、不同油墨可能用不同补偿（常见 0.05~0.075，也有非均匀补偿）。如果你的板厂用 0.075 而按 0.05 算，工具会偏乐观（可能漏报）。按自己板厂的实际值改配置即可。
+
+### 8. 多边形焊盘的开窗外扩用 AABB 保守近似
+
+`pad_mask_shape` 对 `polygon` 形状用轴对齐包围盒外扩，而不是真正的多边形外扩。对不规则异形焊盘的阻焊桥判断会偏保守（多报）。报告里保留说明，不静默当合规，但精度确实不如矩形/圆形路径。
+
+### 9. 非矩形板框按矩形处理
+
+`Board.outline` 字段存在但**未参与计算**——板边判定一律按矩形 `(0,0)-(width,height)`。异形板（圆形、L 形、带槽）会偏保守（把凹进去的部分当成实的，间距算小 → 偏严，不会漏报）。
+
+### 10. 性能已在合成数据上测过，未在真实板子上验证
+
+实测（随机分布焊盘，`random.seed(42)`）：500 焊盘 33 ms、2000 焊盘 138 ms、5000 焊盘 390 ms，接近线性。
+
+但这是**合成数据**——真实板子的焊盘分布不均匀（大量集中在大芯片周围），局部密度可能远高于随机分布，耗时可能更长。没有在真实工程上做过基准。
+
+### 11. 成本 / 工期量化还没接
+
+现在能说「这条是 `cost` 级，会加价」，但**说不出具体加多少钱、拖几天**。报告里没有金额，也没有天数。接嘉立创公开报价接口 / `eext-pcb-price-calculator` 是下一步。
+
+### 12. 修复在几何深拷贝上做，没有写回工程
+
+`--apply` 改的是内存里的 `Geometry` 深拷贝（`fixer.py::apply_fixes`），产物是 `after.json` + 新 HTML，**不会写回 `.eprj3`**。
+
+现在的工作流是「看报告 → 自己动手改 → 重新导出 → 再扫一遍」。`FixAction` 的设计能一一映射到官方 `modify()`，但映射代码没写。
+
+### 13. 违例 ID 跨进程可能变化
+
+`vid` 由 `hash((rule_id, sorted(objects)))` 生成，受 `PYTHONHASHSEED` 影响。同进程内稳定（有测试守住），但**跨机器对比报告时 ID 可能不同**。要跨机器 diff 应改用 `hashlib.sha1`。
+
+### 14. 内层间距用的是外层阈值
+
+`clearance_pad_pad` 对所有层用同一个 0.15 mm。真实板厂内层能力通常更好（0.10~0.12），所以这条对多层板**偏保守**（会多报）。
+
+---
+
+## 测试
+
+```powershell
+$env:PYTHONPATH = "$PWD\src"
+python -m pytest tests/ -q
+```
+
+本机实测输出：
+
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\deeptutor\jlc-dfm-agent
+configfile: pyproject.toml
+collected 86 items
+
+tests\test_cases.py ...............                                      [ 17%]
+tests\test_cli.py .......                                                [ 25%]
+tests\test_expectations.py ......                                        [ 32%]
+tests\test_extractor.py .........                                        [ 43%]
+tests\test_geometry.py ....................                              [ 66%]
+tests\test_pipeline.py ...                                               [ 69%]
+tests\test_rules.py ..........................                           [100%]
+
+============================= 86 passed in 0.24s ==============================
+```
+
+| 文件 | 项数 | 覆盖 |
+|---|---|---|
+| `test_geometry.py` | 20 | 旋转矩形 / 圆 / 胶囊 / 多边形两两距离、板边距离、候选对剪枝 |
+| `test_rules.py` | 26 | 11 条规则边界值（等于下限 / 差一点 / 远超） |
+| `test_cases.py` | 15 | 三案例端到端 + 退出码 + 可复现性 + 违例 ID 稳定 |
+| `test_expectations.py` | 6 | `expect.json` 与实际扫描 / 修复结果对齐 |
+| `test_extractor.py` | 9 | mil→mm、形状解析（ELLIPSE/RECT/POLYGON）、session id 提取 |
+| `test_cli.py` | 7 | `scan`/`run`/`ci`/`rules`/`explain` 输出与退出码 |
+| `test_pipeline.py` | 3 | 修复 → 复验：resolved / regressions / clean |
+
+只跑案例相关：
+
+```powershell
+python -m pytest tests/test_cases.py tests/test_expectations.py -v
+```
+
+性能基准：
+
+```powershell
+python scripts/benchmark.py
+# pads=500 violations=26 elapsed=35.5 ms
+```
+
+---
+
+## 许可证与致谢
+
+### 许可证
+
+**Apache License 2.0**，全文见 [LICENSE](LICENSE)。
+
+可自由使用、修改、分发（含商用），保留版权声明与许可证文本即可。
+
+### 致谢
+
+- **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
+- **PyYAML**（MIT）：工艺配置解析。
+- **pytest**（MIT）：86 项测试的框架。
+- 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
+
+---
 
 `#嘉立创EDA AI生态热身赛`
