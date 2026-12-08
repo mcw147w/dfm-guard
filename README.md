@@ -12,6 +12,8 @@
 
 ## 1. 现在能跑什么
 
+> Windows 终端如果中文乱码：先 `chcp 65001`，或设置 `$env:PYTHONUTF8="1"`。
+
 ```bash
 # 安装（开发模式）
 py -3.12 -m pip install -e ".[dev]"
