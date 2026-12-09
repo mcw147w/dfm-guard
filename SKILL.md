@@ -1,4 +1,4 @@
----
+﻿---
 name: dfm-guard
 description: 在嘉立创（JLC）下单前对 PCB 做可制造性（DFM）预检：用真实板厂/SMT 产线工艺边界扫描板子几何，输出「会报废 / 会加价 / 会拖延」三档违例，给出带参数的修复方案，修复后自动复验。当用户说「这板子能不能下单」「帮我做个 DFM 预检」「为什么被板厂退板」「焊盘间距/线宽/阻焊桥够不够」「这批打样会不会报废」时使用。
 license: Apache-2.0
@@ -52,7 +52,7 @@ dfm-guard version
 python -m dfm_agent version
 
 # 3) 没安装：用 PYTHONPATH 指向 src
-$env:PYTHONPATH = "D:\deeptutor\jlc-dfm-agent\src"
+$env:PYTHONPATH = "<仓库根>\src"   # 换成你自己的仓库路径
 python -m dfm_agent version
 ```
 
@@ -86,7 +86,7 @@ dfm-guard doctor
 | `CLI 可执行: ...` + `"connected": false` | 找到可执行文件但编辑器没开 | **只能用 `--geometry` 离线快照** |
 | `[未就绪] 未找到 lceda-pro / easyeda-pro` | 没装桌面客户端 | 只能用 `--geometry` 离线快照 |
 
-> 实测环境备注：本机 `connected: false`（`lceda-pro.exe` 在 `D:\lceda-pro\`，但编辑器未启动）。这**不影响**离线模式跑案例。
+> 环境备注：若 `doctor` 报 `connected: false`，说明 CLI 找到了但编辑器没连上。这不**影响**离线模式（`--geometry`）跑案例。
 
 **关键判断：** 只要不是 `connected: true`，就不要用 `--project`。它必然失败（退出码 3），白跑一趟。
 
@@ -255,7 +255,7 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 
 ```powershell
 # 完整降级序列
-$env:PYTHONPATH = "D:\deeptutor\jlc-dfm-agent\src"
+$env:PYTHONPATH = "<仓库根>\src"   # 换成你自己的仓库路径
 python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out out/fallback
 ```
 

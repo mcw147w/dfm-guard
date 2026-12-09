@@ -1,9 +1,10 @@
-# dfm-guard · 嘉立创板厂工艺边界的 DFM 预检 Agent
+﻿# dfm-guard · 嘉立创板厂工艺边界的 DFM 预检工具
 
 > 在点「下单」之前，用嘉立创真实板厂 / SMT 产线的工艺边界扫一遍板子：哪儿**会报废**、哪儿**会加价**、哪儿**会拖延**，每条都给出实测值、工艺依据和参数化修复动作，改完自动复验。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
-**赛道：** AI Agent 赛道
+**赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK / CI 脚本）
+**对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
 [![tests](https://img.shields.io/badge/tests-86%20passed-brightgreen)](#测试)
@@ -13,6 +14,19 @@
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
 > 徽章里的 `86 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+
+### 为什么报工具生态赛道而不是 AI Agent 赛道
+
+官方对两个赛道的界定很清楚：
+
+- **AI Agent 赛道**：「须接入模型」「使用模型的作品须提供可复现的运行记录，至少验证一家厂商」
+- **工具生态赛道**：「EDA 插件 / CLI·SDK·MCP / CI 脚本 / 转换器」「不强制接入模型，重在精确度、性能边界与行业复用价值」
+
+dfm-guard 的核心价值是**判据的确定性与可复现性**：同一个 `.eprj3` 扫两遍必须给出逐字节相同的 `violations.json`，才能进 CI 当门禁、才能做回归比对、才能在评审现场被逐项核验。把修复决策交给 LLM，会让这条确定性消失——这是**设计取舍，不是能力短板**。
+
+所以本项目定位为**工具**：给 DFM 判据、给确定性输出、给可回归的测试。它可以被任何 Agent（Claude Code / Codex / DSH / Traer 等）当 CLI 调用，但**它自身的正确性不依赖任何模型**。
+
+> 如果你想要的是「LLM 参与修复决策」的版本，那属于 AI Agent 赛道，需要另做模型接入与多厂商运行记录——本项目当前**没有**这部分，README 里也不会假装有。
 
 ---
 
@@ -163,8 +177,8 @@ python -m dfm_agent version
 2. 把安装目录加进 PATH，确保命令行能找到 `lceda-pro`：
 
    ```powershell
-   # 本机实际安装位置（你机器上可能不同）
-   $env:PATH = "D:\lceda-pro;$env:PATH"
+   # 换成你自己的安装目录
+   $env:PATH = "<安装目录>;$env:PATH"
    lceda-pro doctor
    ```
 
@@ -172,7 +186,7 @@ python -m dfm_agent version
 
    ```powershell
    dfm-guard doctor
-   # CLI 可执行: D:\lceda-pro\lceda-pro.EXE
+   # CLI 可执行: <安装目录>\lceda-pro.EXE
    # doctor   : {"endpoint": "JLCEDAProa54905e7", "connected": false, ...}
    # [未就绪] CLI 找到了，但编辑器端点未连上（connected=false）。
    #   请先打开嘉立创EDA专业版客户端，或运行 `lceda-pro open` 后再试。
@@ -738,6 +752,11 @@ vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
 
 **校准记录（2026-12-09）：** 初次用默认 config 扫官方参考板报 **456 条 fatal**（380 环宽 / 33 阻焊桥 / 32 焊盘间距 / 11 过孔到焊盘）。逐步定位后发现两类问题：
 
+> ⚠️ **证据状态：历史观测，原始数据未随仓库发布。**
+> 下面这段是开发过程中的真实调试记录，但 `official_extracted.json` **不在本仓库里**（官方参考板 `.eprj3` 体积与授权原因未分发），所以评委**无法直接复现这些数字**。
+> 要复现：按 §安装 装好嘉立创EDA专业版 → `lceda-pro open` 打开官方参考板 `board/rev3-4layer` → `dfm-guard scan --project <路径>`。
+> 在补上可分发的数据快照之前，本段数字请当作**开发笔记**而非**验收证据**。
+
 1. **解析器 bug（假阳性主因）：** `getState_Pad()` 返回 `['OVAL', w, h]` 时，`_parse_pad_shape` 未识别 `OVAL` 标签，掉进兜底分支当成 24×24 mil 方块，把 0.27×1.50 mm 的引脚焊盘放大成大块，导致相邻引脚全部「重叠」（32 条焊盘间距 + 33 条阻焊桥）。已补 `OVAL/OBROUND/ROUND/CAPSULE` 分支，并让胶囊形焊盘应用 `getState_Rotation()`。
 2. **阈值与官方标准不一致：** 官方 DFM 扩展 `standards.ts` 对 FR4 ≥2 层只约束过孔孔径 ≥0.15 mm、外径 ≥0.25 mm，未规定固定环宽；官方参考板 380 个过孔全部是 0.305/0.523 mm（环宽 0.109），本身是可制造设计。因此 `min_annular_ring_mm` 从 0.13 调到 **0.10**，`min_via_to_pad_mm` 从 0.20 调到 **0.15**（官方板实测最小 0.165）。
 
@@ -834,7 +853,9 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 ### 13. 违例 ID 跨进程可能变化
 
-`vid` 由 `hash((rule_id, sorted(objects)))` 生成，受 `PYTHONHASHSEED` 影响。同进程内稳定（有测试守住），但**跨机器对比报告时 ID 可能不同**。要跨机器 diff 应改用 `hashlib.sha1`。
+`vid` 由 `hashlib.sha1(rule_id + sorted(objects))` 生成，取前 8 位大写十六进制（形如 `V8F6A6510`）。**不依赖 `PYTHONHASHSEED`**，跨机器、跨进程、跨 Python 版本对同一违例都给出同一 ID，因此可以跨机器 diff 报告、也可以拿 ID 做修复对照。
+
+> 早期版本曾用内置 `hash()`，受 `PYTHONHASHSEED` 影响（实测 SEED=1 与 SEED=99 得到完全不同的 ID 集），已改为 sha1 并加测试锁定。
 
 ### 14. 内层间距用的是外层阈值
 
@@ -854,7 +875,7 @@ python -m pytest tests/ -q
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: D:\deeptutor\jlc-dfm-agent
+rootdir: <仓库根>
 configfile: pyproject.toml
 collected 86 items
 

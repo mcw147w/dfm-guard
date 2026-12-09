@@ -155,6 +155,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
             print(f"        {paths['before_json']}")
             print(f"        {paths['after_json']}")
             print(f"        {paths['fix_plan']}")
+            # 修复只发生在内存 Geometry 上，不写回 .eprj3。
+            # 不声明这一点，用户会以为工程文件已被改动——演示现场必被问穿。
+            _print_scope_notice()
             if run.clean:
                 print("\n✅ 修复后无致命违例，可进入下单前人工复核。")
             else:
@@ -169,6 +172,21 @@ def cmd_scan(args: argparse.Namespace) -> int:
     html_path = write_html(result, out_dir / "report.html")
     _print_scan(result, json_path, html_path, args.quiet, getattr(args, "json", False))
     return result.exit_code()
+
+
+def _print_scope_notice() -> None:
+    """声明修复的作用范围：只改内存几何，不写回 .eprj3。
+
+    不声明这一点，用户会以为工程文件已被改动——演示现场一问就穿。
+    """
+    print(
+        "\n"
+        "【作用范围声明】\n"
+        "  本节所有修复只作用于**内存中的几何对象**，用于计算「改完会变成什么样」。\n"
+        "  `.eprj3` 工程文件**未被修改**，也不会被修改（当前版本没有写回能力）。\n"
+        "  fix_plan.json 里的 dx/dy/new_pad 等参数需要你在嘉立创EDA专业版里手工落地，\n"
+        "  或等后续版本的 writeback 功能（依赖官方 BETA API，尚未实现）。\n"
+    )
 
 
 def cmd_run(args: argparse.Namespace) -> int:
