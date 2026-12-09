@@ -21,7 +21,6 @@ min_soldermask_bridge_mm: 0.10   # 阻焊桥最小宽度
 soldermask_expansion_mm: 0.05    # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
 min_trace_width_mm: 0.10         # 最小线宽
 min_board_edge_margin_mm: 0.30   # 铜/孔到板边最小距离
-max_trace_width_mm: 6.00
 
 # ---- 钢网 / SMT ----
 paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
