@@ -1,0 +1,139 @@
+"""文档-代码一致性审计：README/docs 里写的数字和命令，必须真能跑通。
+
+这类不一致最容易被评委当场抓——"你文档说 12 条规则，实际只有 11 条？"
+"""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = Path(__file__).resolve().parents[1]
+FAILS = []
+
+
+def check(name, cond, detail=""):
+    print(f"  [{'PASS' if cond else 'FAIL'}] {name}" + (f" — {detail}" if not cond else ""))
+    if not cond:
+        FAILS.append(name)
+
+
+readme = (ROOT / "README.md").read_text(encoding="utf-8")
+skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+plan = (ROOT / "docs" / "PLAN.md").read_text(encoding="utf-8")
+submit = (ROOT / "docs" / "SUBMIT.md").read_text(encoding="utf-8")
+
+print("=== A. 规则数一致性 ===")
+from dfm_agent.config import load_config
+from dfm_agent.scanner import available_rules
+
+actual = len(available_rules())
+check(f"规则引擎实际 {actual} 条", actual == 12, f"实际 {actual}")
+
+for pat, label in [
+    (r"12 条工艺规则", "README 声称 12 条"),
+    (r"rules-12", "README 徽章 12"),
+]:
+    check(label, re.search(pat, readme) is not None)
+
+# 反向：不应再有 "11 条工艺规则" 的旧表述（排除说明性文字）
+bad = re.findall(r"(?<!原 )11 条工艺规则", readme)
+check("README 无旧「11 条」表述", len(bad) == 0, f"发现 {len(bad)} 处")
+
+print("\n=== B. 赛道口径一致 ===")
+check("README 写工具生态", "工具生态赛道" in readme)
+check("PLAN 写工具生态", "工具生态赛道" in plan)
+check("SUBMIT 写工具生态", "工具生态赛道" in submit)
+# SUBMIT 不应该再以 AI Agent 赛道作为自己的赛道
+check(
+    "SUBMIT 头部非 AI Agent 赛道",
+    not re.search(r"参赛作品.*AI Agent 赛道", submit),
+)
+
+print("\n=== C. 参赛话题完整保留 ===")
+topic = "#嘉立创EDA AI生态热身赛"
+check("README 含话题", topic in readme)
+check("SUBMIT 含话题", topic in submit)
+
+print("\n=== D. 测试数与实际一致 ===")
+proc = subprocess.run(
+    [sys.executable, "-m", "pytest", "tests/", "-q", "--co"],
+    cwd=ROOT, capture_output=True, text=True,
+    env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+)
+m = re.search(r"(\d+) tests? collected", proc.stdout + proc.stderr)
+collected = int(m.group(1)) if m else -1
+check(f"收集到 {collected} 项测试", collected > 0)
+
+# README 里声称的测试数
+claimed = set(re.findall(r"(\d+)\s*passed", readme))
+print(f"    README 提到的 passed 数: {sorted(claimed)}")
+check(
+    "README 的测试数与实际收集数吻合",
+    str(collected) in claimed,
+    f"README={sorted(claimed)} vs 实际={collected}",
+)
+
+print("\n=== E. 三案例数字一致 ===")
+for case, exp_total, exp_fatal in [
+    ("case1_clearance", 4, 3),
+    ("case2_mask", 3, 1),
+    ("case3_baseline", 0, 0),
+]:
+    out = ROOT / "out" / f"docchk_{case}"
+    subprocess.run(
+        [sys.executable, "-m", "dfm_agent", "scan",
+         "--geometry", str(ROOT / "cases" / case / "extracted.json"),
+         "--out", str(out), "--quiet"],
+        cwd=ROOT, capture_output=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    d = json.loads((out / "violations.json").read_text(encoding="utf-8"))
+    check(
+        f"{case} 总数={exp_total}",
+        d["summary"]["total"] == exp_total,
+        f"实际 {d['summary']['total']}",
+    )
+    check(
+        f"{case} 致命={exp_fatal}",
+        d["summary"]["fatal"] == exp_fatal,
+        f"实际 {d['summary']['fatal']}",
+    )
+
+print("\n=== F. 文档中的命令可执行 ===")
+for cmd, label in [
+    (["version"], "dfm-guard version"),
+    (["rules"], "dfm-guard rules"),
+    (["--help"], "dfm-guard --help"),
+]:
+    p = subprocess.run(
+        [sys.executable, "-m", "dfm_agent", *cmd],
+        cwd=ROOT, capture_output=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    check(label, p.returncode == 0, f"exit={p.returncode}")
+
+print("\n=== G. 无本机路径泄露 ===")
+import glob
+
+leaked = []
+for pattern in ("**/*.md", "**/*.py", "**/*.yaml", "**/*.toml"):
+    for f in ROOT.glob(pattern):
+        if any(x in str(f) for x in ("out", ".pytest_cache", ".git")):
+            continue
+        txt = f.read_text(encoding="utf-8", errors="ignore")
+        for bad in ("D:\\deeptutor", "D:\\lceda-pro", "C:\\Users\\29016"):
+            if bad in txt:
+                leaked.append(f"{f.relative_to(ROOT)}: {bad}")
+check("无本机绝对路径", len(leaked) == 0, str(leaked[:3]))
+
+print("\n" + "=" * 50)
+if FAILS:
+    print(f"发现 {len(FAILS)} 项不一致:")
+    for f in FAILS:
+        print(f"  - {f}")
+    sys.exit(1)
+print("文档与代码完全一致")

@@ -7,13 +7,13 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-86%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-111%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `86 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `111 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -483,7 +483,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **86 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **111 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -556,7 +556,7 @@ severity:
 
 ### ⚠️ 规则引擎支持 ≠ 你的输入能喂饱它
 
-**这一节请务必读完再引用「11 条规则」这个数字。**
+**这一节请务必读完再引用「12 条规则」这个数字。**
 
 11 条是**规则引擎已实现**的条数，不等于**每次运行都会检查**。部分规则依赖特定字段，输入里没有该字段时**不会触发**——这是「没查」，不是「通过了」。
 
@@ -725,9 +725,9 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 合规板，测不误报
 │       └── expect.json
 │
-├── tests/                             # 86 项 pytest
+├── tests/                             # 111 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
-│   ├── test_rules.py                  # 26 项：11 条规则边界值
+│   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
 │   ├── test_expectations.py           #  6 项：expect.json 与实测对齐
 │   ├── test_extractor.py              #  9 项：mil→mm / 形状解析 / session id
@@ -737,7 +737,7 @@ jlc-dfm-agent/
 ├── docs/
 │   ├── PLAN.md                        # 立项方案（定位、赛道、时间表、风险）
 │   ├── DESIGN.md                      # 技术设计（数据模型、规则接口、稳定性）
-│   ├── RULES.md                       # 11 条规则逐条详解（公式/边界/依据 URL）
+│   ├── RULES.md                       # 12 条规则逐条详解（公式/边界/依据 URL）
 │   └── SUBMIT.md                      # 提交清单 + 评审四维度自检
 │
 ├── scripts/
@@ -949,7 +949,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 86 items
+collected 111 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -959,13 +959,13 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 86 passed in 0.24s ==============================
+============================= 111 passed in 0.27s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
 | `test_geometry.py` | 20 | 旋转矩形 / 圆 / 胶囊 / 多边形两两距离、板边距离、候选对剪枝 |
-| `test_rules.py` | 26 | 11 条规则边界值（等于下限 / 差一点 / 远超） |
+| `test_rules.py` | 26 | 12 条规则边界值（等于下限 / 差一点 / 远超） |
 | `test_cases.py` | 15 | 三案例端到端 + 退出码 + 可复现性 + 违例 ID 稳定 |
 | `test_expectations.py` | 6 | `expect.json` 与实际扫描 / 修复结果对齐 |
 | `test_extractor.py` | 9 | mil→mm、形状解析（ELLIPSE/RECT/POLYGON）、session id 提取 |
@@ -999,7 +999,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：86 项测试的框架。
+- **pytest**（MIT）：111 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

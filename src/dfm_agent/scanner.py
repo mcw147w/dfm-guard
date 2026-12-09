@@ -5,10 +5,13 @@ from __future__ import annotations
 import time
 from typing import Any, Iterable
 
-from . import rules as _rules  # noqa: F401  触发规则注册
+# 本模块看似未使用 _rules，但它是**必需的副作用导入**：
+# rules/__init__.py 在 import 时把每条规则注册进 registry。
+# 删掉会导致规则表为空、扫描静默返回 0 违例——这是最危险的回归，勿删。
+from . import rules as _rules  # noqa: F401
 from .config import load_config
 from .fixer import generate_fixes
-from .models import Geometry, ScanResult, Violation
+from .models import Geometry, ScanResult
 from .rules.base import registry as rule_registry
 
 

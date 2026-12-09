@@ -18,7 +18,6 @@ from ..models import (
     Violation,
     pad_aabb,
     segment_to_aabb,
-    track_aabb,
 )
 from .base import Rule, register
 
@@ -29,8 +28,6 @@ def _seg_seg_distance(p1: Point, p2: Point, p3: Point, p4: Point) -> float:
     用采样近似（每段 24 点），够稳且可预测。
     对布线检查而言，1/24 段长的误差远小于工艺公差，可以接受。
     """
-    from ..models import _segment_intersects_aabb  # noqa: F401  复用几何工具
-
     # 快速判交：用参数化求解，比采样准
     d1x, d1y = p2.x - p1.x, p2.y - p1.y
     d2x, d2y = p4.x - p3.x, p4.y - p3.y

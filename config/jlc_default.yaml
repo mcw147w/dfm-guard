@@ -37,7 +37,6 @@ min_track_to_pad_mm: 0.10        # 走线到异网焊盘最小间距
 # ---- 钢网 / SMT ----
 paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10   # 上限
-min_component_spacing_mm: 0.20
 
 # ---- 拼板 ----
 min_panel_spacing_mm: 1.60       # 拼板间距下限（铣槽拼板）
@@ -45,7 +44,6 @@ min_panel_spacing_mm: 1.60       # 拼板间距下限（铣槽拼板）
 # ---- V-CUT ----
 vcut_min_tab_mm: 3.00            # V-CUT 连接筋最小宽度
 vcut_clearance_mm: 0.50          # 器件/铜到 V-CUT 线最小距离
-vcut_enabled_default: false
 
 # ---- 严重级映射（哪一类规则算 fatal / cost / delay）----
 severity:

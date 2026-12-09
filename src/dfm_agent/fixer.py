@@ -15,7 +15,6 @@ from .models import (
     Fix,
     FixAction,
     Geometry,
-    Severity,
     Violation,
     pad_aabb,
 )

@@ -1,4 +1,4 @@
-﻿---
+---
 name: dfm-guard
 description: 在嘉立创（JLC）下单前对 PCB 做可制造性（DFM）预检：用真实板厂/SMT 产线工艺边界扫描板子几何，输出「会报废 / 会加价 / 会拖延」三档违例，给出带参数的修复方案，修复后自动复验。当用户说「这板子能不能下单」「帮我做个 DFM 预检」「为什么被板厂退板」「焊盘间距/线宽/阻焊桥够不够」「这批打样会不会报废」时使用。
 license: Apache-2.0
@@ -240,7 +240,7 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 
 ```
 工艺源：JLC v2026.12 · https://www.jlc.com/portal/vtechnology.html
-规则数：11 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
+规则数：12 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
 ```
 
 这样用户知道结论建立在什么阈值上。
@@ -376,13 +376,13 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 
 ### 7.6 不得修改 `src/` 来「修好」结果
 
-如果用户觉得某条不该报，正确做法是改 `config/jlc_default.yaml` 的阈值或 `severity`，**不是改规则代码**。改代码会让测试红掉（86 项测试钉住了三案例的预期值）。
+如果用户觉得某条不该报，正确做法是改 `config/jlc_default.yaml` 的阈值或 `severity`，**不是改规则代码**。改代码会让测试红掉（111 项测试钉住了三案例的预期值）。
 
 ---
 
 ## 8. 快速参考
 
-### 11 条规则速查
+### 12 条规则速查
 
 | ID | 名称 | 默认级 | 关键阈值 |
 |---|---|---|---|
