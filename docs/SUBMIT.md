@@ -9,10 +9,10 @@
 
 | # | 要求 | 状态 | 证据 / 待办 |
 |---|---|---|---|
-| 1 | GitHub **公开**仓库 | ⬜ 待办 | 当前无远程仓库（`git remote -v` 为空）。需建公开仓库并 push |
+| 1 | GitHub **公开**仓库 | ✅ 完成 | <https://github.com/mcw147w/dfm-guard>（Public / Apache-2.0 / main） |
 | 2 | 中文 README | ✅ 完成 | `README.md`，全中文（技术标识符保留英文） |
 | 3 | README 含**目标验收表** | ✅ 完成 | `README.md` →「目标验收表」，13 行指标含实测值 |
-| 4 | 真实连续的 Commit 记录 | 🟡 进行中 | 当前 2 个 commit；需持续提交，不得临近截止一次性上传 |
+| 4 | 真实连续的 Commit 记录 | 🟡 进行中 | 当前 11 个 commit（12-08 起持续提交）；需保持到提交 |
 | 5 | 至少 **3 个可运行的测试案例** | ✅ 完成 | `case1_clearance` / `case2_mask` / `case3_baseline` |
 | 6 | README 写明**安装步骤** | ✅ 完成 |「安装」章节：Python 3.10+、`pip install -e ".[dev]"`、可选客户端、PATH 兜底 3 方案 |
 | 7 | README 写明**运行命令** | ✅ 完成 |「运行命令」章节：7 个子命令 + 参数表 + 退出码 |
@@ -21,9 +21,9 @@
 | 10 | README 完整保留话题 `#嘉立创EDA AI生态热身赛` | ✅ 完成 | 出现在开头标签区、每份报告的 HTML 页脚、README 结尾 |
 | 11 | **视频简介**含同一话题 | ⬜ 待办 | 视频未录制，录制时写进简介 |
 
-**当前硬性要求完成度：8 / 11。**
+**当前硬性要求完成度：9 / 11。**
 
-三个待办：**公开仓库、演示视频、视频简介话题标签**。第 4 项「连续 Commit」是需要持续维护的状态，不是一次性动作。
+两个待办：**演示视频、视频简介话题标签**。第 4 项「连续 Commit」是持续维护状态，不是一次性动作。
 
 ---
 
@@ -201,7 +201,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
 | 测试覆盖 | ✅ | 86 项，含几何、规则边界、端到端、可复现性 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
-| **诚实列限制** | ✅ | README 列 14 条，含「直读未验证」「跨进程 ID 不稳」 |
+| **诚实列限制** | ✅ | README 列 14 条，含「fresh headless 竞态」「修复未写回工程」 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
 
 **最能拿分的一项：** README 里如实写「`.eprj3` 直读路径尚未端到端验证（本机 `connected: false`）」。假装验证过被专家一问就穿帮，如实说明反而显得可信。
@@ -266,7 +266,7 @@ Select-String -Path README.md -Pattern "#嘉立创EDA AI生态热身赛"
 ### 5.4 内容合规自查
 
 - [ ] 没有编造任何实测数字
-- [ ] 没有声称 `.eprj3` 直读「已验证」（实际未验证）
+- [ ] 没有声称 `.eprj3` 直读「已验证」（实际已在官方参考板验证，但 fresh headless 仍有竞态）
 - [ ] 没有声称支持 SPICE 仿真
 - [ ] 没有给无依据的成本 / 工期金额
 - [ ] 已知限制 ≥ 10 条，不是敷衍两三条
@@ -285,7 +285,7 @@ git log --format="%ad %s" --date=short
 - [ ] 提交信息能看出做了什么（不是 `update` / `fix`）
 - [ ] 时间分布合理
 
-当前状态：**2 个 commit**（`fff3ac3 docs: note Windows UTF-8 console setup`、`1987c0b feat: exact geometry engine, 11-rule DFM engine, CLI and fix/verify loop`）。后续需按周持续提交。
+当前状态：**11 个 commit**（最新 `5462222 chore: make benchmark pad count configurable and refresh measured numbers`）。后续按周持续提交。
 
 ### 5.6 仓库发布
 
@@ -307,7 +307,7 @@ git push -u origin master
 #    - 徽章显示 86 passed
 ```
 
-**注意：** 当前 `git remote -v` 为空，仓库尚未发布。这是硬性要求第 1 项。
+**注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
 
 ---
 
@@ -317,7 +317,7 @@ git push -u origin master
 
 | 项 | 文件 / 位置 | 状态 |
 |---|---|---|
-| 公开仓库 | GitHub | ⬜ 待建 |
+| 公开仓库 | GitHub | ✅ <https://github.com/mcw147w/dfm-guard> |
 | 中文 README | `README.md` | ✅ |
 | 目标验收表 | `README.md` §目标验收表 | ✅ |
 | 3 个可运行案例 | `cases/case{1,2,3}_*/` | ✅ |
@@ -365,16 +365,16 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 | 优先级 | 待办 | 负责人 | 阻塞项 |
 |---|---|---|---|
-| P0 | 建 GitHub 公开仓库并 push | 待定 | 无 |
+| P0 | ~~建 GitHub 公开仓库并 push~~ | 已完成 | — |
 | P0 | 录制演示视频（3~5 分钟） | 待定 | 需先确认环境跑通 |
 | P0 | 视频简介加话题标签 | 待定 | 视频录制 |
 | P1 | 按周补 Commit，形成连续记录 | 待定 | 无 |
 | P1 | 多厂商横跑并填表 | 待定 | 需多个 Agent 宿主 |
-| P2 | `.eprj3` 真机验证 | 待定 | 需装了客户端的机器 |
+| P2 | ~~`.eprj3` 真机验证~~ | 已完成（官方参考板） | — |
 | P3 | 成本 / 工期量化 | 待定 | 需接报价接口 |
 
 ---
 
 ## 9. 一句话
 
-**硬性要求 11 项已完成 8 项，剩「公开仓库 / 视频 / 视频话题」三个动作性待办；加分项里 skill 和文档已齐，缺多厂商横跑实测。所有文档数字都是本机跑出来的，没有估算。**
+**硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；加分项里 skill 和文档已齐，缺多厂商横跑实测。所有文档数字都是本机跑出来的，没有估算。**
