@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass, field
 from enum import Enum
@@ -157,9 +158,15 @@ class Violation:
 
     @property
     def vid(self) -> str:
-        """稳定 ID，便于修复与报告对照。"""
+        """稳定 ID，便于修复与报告对照。
+
+        必须跨进程/跨机器稳定，因此用 sha1 而非内置 hash()
+        （后者受 PYTHONHASHSEED 影响，会让同一工程在不同机器上算出不同 ID，
+        导致报告 diff 与修复对照失效）。
+        """
         key = f"{self.rule_id}::{'|'.join(sorted(self.objects))}"
-        return f"V{abs(hash(key)) % 100000:05d}"
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()
+        return f"V{digest[:8].upper()}"
 
     def to_dict(self) -> dict[str, Any]:
         return {
