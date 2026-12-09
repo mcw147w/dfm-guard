@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +102,27 @@ class LcedaCli:
             "--ext-uuid", "eda", "--timeout", str(timeout_ms),
         )
         return _unwrap(payload)
+
+    def wait_for_project(self, session: str, timeout_s: float = 30.0) -> dict[str, Any]:
+        """等待工程树加载到至少有一个带 PCB 的 Board。"""
+        deadline = time.time() + timeout_s
+        last: Any = None
+        while time.time() < deadline:
+            last = self.invoke(
+                session,
+                "const p = await eda.dmt_Project.getCurrentProjectInfo(); "
+                "return p ? {name: p.name, data: p.data || []} : null;",
+                timeout_ms=15_000,
+            )
+            if isinstance(last, dict):
+                for d in last.get("data") or []:
+                    if d.get("itemType") == "Board" and d.get("pcb"):
+                        return last
+            time.sleep(0.5)
+        raise ExtractError(
+            f"工程加载超时（{timeout_s:.0f}s）：未找到带 PCB 的 Board。"
+            f"最后状态: {str(last)[:400]}"
+        )
 
     def close_session(self, session: str | None = None) -> dict[str, Any]:
         args = ["session", "close"]
@@ -213,16 +235,47 @@ def from_json_file(path: str | Path) -> Geometry:
 
 # 真实提取脚本：在编辑器内执行，返回原始 mil 数据。
 _EXTRACT_JS = r"""
+const project = await eda.dmt_Project.getCurrentProjectInfo();
+const boardItem = (project.data || []).find(d => d.itemType === 'Board');
+const pcbUuid = boardItem && boardItem.pcb && boardItem.pcb.uuid;
+if (!pcbUuid) throw new Error('当前工程没有 PCB 文档');
+await eda.dmt_EditorControl.openDocument(pcbUuid);
+const waitAll = async (fn, tries = 120, delay = 500) => {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const v = await fn();
+      if (v && v.length) return v;
+    } catch (e) { /* 文档尚未就绪，继续等 */ }
+    await new Promise(r => setTimeout(r, delay));
+  }
+  try { return await fn(); } catch (e) { return null; }
+};
+const pads = await waitAll(() => eda.pcb_PrimitivePad.getAll());
+const vias = await waitAll(() => eda.pcb_PrimitiveVia.getAll());
+const lines = await waitAll(() => eda.pcb_PrimitiveLine.getAll());
+if (!pads || !vias || !lines) throw new Error('PCB 图元未就绪');
 const boardInfo = await eda.dmt_Board.getCurrentBoardInfo();
-const pads = await eda.pcb_PrimitivePad.getAll();
-const vias = await eda.pcb_PrimitiveVia.getAll();
-const lines = await eda.pcb_PrimitiveLine.getAll();
+
+// 板框：取所有折线里 bbox 最大的一条（通常是板框层）
+const polys = await eda.pcb_PrimitivePolyline.getAll();
+let outline = null;
+for (const p of polys) {
+  const id = p.getState_PrimitiveId();
+  const b = await eda.pcb_Primitive.getPrimitivesBBox([id]);
+  if (!b) continue;
+  const area = (b.maxX - b.minX) * (b.maxY - b.minY);
+  if (!outline || area > outline.area) {
+    outline = {area, bbox: b, poly: p.getState_Polygon(), width: p.getState_LineWidth(), layer: p.getState_Layer()};
+  }
+}
+
 const safe = (fn, fallback = null) => {
   try { return fn(); } catch (e) { return fallback; }
 };
 return {
   unit: "mil",
   board: boardInfo,
+  outline: outline,
   pads: pads.map(p => ({
     id: safe(() => p.getState_PrimitiveId()),
     net: safe(() => p.getState_Net()),
@@ -331,14 +384,44 @@ def _parse_pad_shape(raw: Any) -> tuple[str, float, float, list[Point] | None]:
     return ("rect", 24.0, 24.0, None)
 
 
-def from_lceda_payload(data: dict[str, Any]) -> Geometry:
-    """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry。"""
+def _outline_mm(data: dict[str, Any]) -> tuple[float, float, float, float]:
+    """返回 (board_w, board_h, origin_x, origin_y)，单位 mm。
+
+    outline.bbox 是含线宽的包围盒；outline.poly 是 getState_Polygon() 的原始值。
+    对 "R" 矩形板框，用 poly 的 w/h 作为精确板尺寸，用 bbox + 线宽/2 作为原点。
+    """
     mil = 0.0254
     board_raw = data.get("board") or {}
     bw = _pick_number(board_raw, ("width", "boardWidth", "w", "x")) * mil
     bh = _pick_number(board_raw, ("height", "boardHeight", "h", "y")) * mil
-    if bw <= 0 or bh <= 0:
-        bw, bh = _bbox_of_raw(data)
+    if bw > 0 and bh > 0:
+        return bw, bh, 0.0, 0.0
+
+    outline = data.get("outline")
+    if isinstance(outline, dict):
+        b = outline.get("bbox") or {}
+        poly = (outline.get("poly") or {}).get("polygon")
+        lw = float(outline.get("width") or 0.0)
+        if isinstance(poly, (list, tuple)) and len(poly) >= 5 and str(poly[0]).upper() == "R":
+            bw = float(poly[3]) * mil
+            bh = float(poly[4]) * mil
+            ox = (float(b.get("minX", 0.0)) + lw / 2.0) * mil
+            oy = (float(b.get("minY", 0.0)) + lw / 2.0) * mil
+            return bw, bh, ox, oy
+        if b:
+            x0, y0 = float(b.get("minX", 0.0)), float(b.get("minY", 0.0))
+            x1, y1 = float(b.get("maxX", 0.0)), float(b.get("maxY", 0.0))
+            return (x1 - x0) * mil, (y1 - y0) * mil, x0 * mil, y0 * mil
+
+    # 兜底：焊盘/过孔/走线包围盒 + 2mm 边距
+    bw, bh = _bbox_of_raw(data)
+    return bw, bh, 0.0, 0.0
+
+
+def from_lceda_payload(data: dict[str, Any]) -> Geometry:
+    """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry。"""
+    mil = 0.0254
+    bw, bh, ox, oy = _outline_mm(data)
 
     pads: list[Pad] = []
     for raw in data.get("pads", []):
@@ -346,12 +429,12 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         pads.append(Pad(
             id=str(raw.get("id") or f"P{len(pads)}"),
             net=str(raw.get("net") or ""),
-            x=float(raw.get("x") or 0.0) * mil,
-            y=float(raw.get("y") or 0.0) * mil,
+            x=float(raw.get("x") or 0.0) * mil - ox,
+            y=float(raw.get("y") or 0.0) * mil - oy,
             w=w * mil, h=h * mil,
             shape=shape, rot=float(raw.get("rot") or 0.0),
             layer=str(raw.get("layer") if raw.get("layer") is not None else "top"),
-            points=[Point(p.x * mil, p.y * mil) for p in pts] if pts else None,
+            points=[Point(p.x * mil - ox, p.y * mil - oy) for p in pts] if pts else None,
         ))
 
     vias: list[Via] = []
@@ -359,16 +442,18 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         vias.append(Via(
             id=str(raw.get("id") or f"V{len(vias)}"),
             net=str(raw.get("net") or ""),
-            x=float(raw.get("x") or 0.0) * mil,
-            y=float(raw.get("y") or 0.0) * mil,
+            x=float(raw.get("x") or 0.0) * mil - ox,
+            y=float(raw.get("y") or 0.0) * mil - oy,
             drill=float(raw.get("drill") or 0.0) * mil,
             pad=float(raw.get("pad") or 0.0) * mil,
         ))
 
     tracks: list[Track] = []
     for raw in data.get("lines", []):
-        x1, y1 = float(raw.get("x1") or 0.0) * mil, float(raw.get("y1") or 0.0) * mil
-        x2, y2 = float(raw.get("x2") or 0.0) * mil, float(raw.get("y2") or 0.0) * mil
+        x1 = float(raw.get("x1") or 0.0) * mil - ox
+        y1 = float(raw.get("y1") or 0.0) * mil - oy
+        x2 = float(raw.get("x2") or 0.0) * mil - ox
+        y2 = float(raw.get("y2") or 0.0) * mil - oy
         if abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9:
             continue
         tracks.append(Track(
@@ -408,6 +493,7 @@ def from_project(project: str | Path, cli: LcedaCli | None = None) -> Geometry:
 
     sid = cli.open_project(p)
     try:
+        cli.wait_for_project(sid)
         payload = cli.invoke(sid, _EXTRACT_JS)
     finally:
         try:
