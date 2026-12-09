@@ -12,7 +12,7 @@
 | 1 | GitHub **公开**仓库 | ✅ 完成 | <https://github.com/mcw147w/dfm-guard>（Public / Apache-2.0 / main） |
 | 2 | 中文 README | ✅ 完成 | `README.md`，全中文（技术标识符保留英文） |
 | 3 | README 含**目标验收表** | ✅ 完成 | `README.md` →「目标验收表」，13 行指标含实测值 |
-| 4 | 真实连续的 Commit 记录 | 🟡 进行中 | 当前 11 个 commit（12-08 起持续提交）；需保持到提交 |
+| 4 | 真实连续的 Commit 记录 | 🟡 进行中 | 当前 12 个（持续增加）；需保持到提交 |
 | 5 | 至少 **3 个可运行的测试案例** | ✅ 完成 | `case1_clearance` / `case2_mask` / `case3_baseline` |
 | 6 | README 写明**安装步骤** | ✅ 完成 |「安装」章节：Python 3.10+、`pip install -e ".[dev]"`、可选客户端、PATH 兜底 3 方案 |
 | 7 | README 写明**运行命令** | ✅ 完成 |「运行命令」章节：7 个子命令 + 参数表 + 退出码 |
@@ -285,7 +285,7 @@ git log --format="%ad %s" --date=short
 - [ ] 提交信息能看出做了什么（不是 `update` / `fix`）
 - [ ] 时间分布合理
 
-当前状态：**11 个 commit**（最新 `5462222 chore: make benchmark pad count configurable and refresh measured numbers`）。后续按周持续提交。
+当前状态：**12 个 commit**（最新 `6d6fb52 docs: refresh submission checklist status`）。后续按周持续提交。
 
 ### 5.6 仓库发布
 
