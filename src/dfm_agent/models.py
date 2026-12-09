@@ -259,15 +259,26 @@ class ScanResult:
         """0 = 干净；1 = 有 fatal。CI 直接用。"""
         return 1 if self.fatal_count else 0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, deterministic: bool = False) -> dict[str, Any]:
+        """序列化为可比较字典。
+
+        Args:
+            deterministic: True 时省略所有随运行变化的字段（当前为 elapsed_ms），
+                使同一输入两次扫描产出**逐字节相同**的 JSON，供 CI 做回归 diff。
+                默认 False 保留耗时，便于人看性能。
+        """
+        summary: dict[str, Any] = {
+            "total": len(self.violations),
+            **self.by_severity(),
+            "by_rule": self.by_rule(),
+        }
+        # 耗时是运行态数据，不进确定性契约：同一输入每次都会变
+        if not deterministic:
+            summary["elapsed_ms"] = self.elapsed_ms
+
         return {
             "geometry": self.geometry_stats,
-            "summary": {
-                "total": len(self.violations),
-                **self.by_severity(),
-                "by_rule": self.by_rule(),
-                "elapsed_ms": self.elapsed_ms,
-            },
+            "summary": summary,
             "violations": [v.to_dict() for v in self.violations],
             "fixes": [f.to_dict() for f in self.fixes],
             "config": {

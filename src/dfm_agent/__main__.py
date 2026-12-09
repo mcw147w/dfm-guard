@@ -46,6 +46,10 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--apply", action="store_true", help="应用可自动修复项并复验（before/after）")
     s.add_argument("--json", action="store_true", help="把机器可读结果打印到 stdout")
     s.add_argument("--quiet", action="store_true", help="不打印摘要")
+    s.add_argument(
+        "--deterministic", action="store_true",
+        help="确定性输出：省略耗时等运行态字段，同一输入两次扫描产出逐字节相同的 JSON",
+    )
     s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
 
     # ---- run（案例快捷方式）----
@@ -77,6 +81,15 @@ def _build_parser() -> argparse.ArgumentParser:
     e = sub.add_parser("explain", help="解释一条规则")
     e.add_argument("rule_id")
 
+    # ---- coverage ----
+    cov = sub.add_parser(
+        "coverage", help="披露本次输入能吃满多少条规则（缺字段的规则不会触发）"
+    )
+    vsrc = cov.add_mutually_exclusive_group(required=True)
+    vsrc.add_argument("--geometry", metavar="JSON")
+    vsrc.add_argument("--project", metavar="EPRJ3")
+    cov.add_argument("--exe", default=None)
+
     # ---- doctor / version ----
     d = sub.add_parser("doctor", help="环境自检（CLI 是否可用）")
     d.add_argument("--exe", default=None)
@@ -91,9 +104,13 @@ def _split(s: str | None) -> list[str] | None:
     return [x.strip() for x in s.split(",") if x.strip()]
 
 
-def _print_scan(result, json_path: Path, html_path: Path, quiet: bool, as_json: bool) -> None:
+def _print_scan(result, json_path: Path, html_path: Path,
+                quiet: bool, as_json: bool, deterministic: bool = False) -> None:
     if as_json:
-        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        print(json.dumps(
+            result.to_dict(deterministic=deterministic),
+            ensure_ascii=False, indent=2,
+        ))
         return
     if quiet:
         return
@@ -108,9 +125,15 @@ def _print_scan(result, json_path: Path, html_path: Path, quiet: bool, as_json: 
     if result.fatal_count:
         print(f"\n⚠ 存在 {result.fatal_count} 条致命违例，不建议直接下单。")
     elif result.violations:
-        print(f"\n可下单，但有 {len(result.violations)} 条加价/拖延项待确认。")
+        print(f"\n已检查项无致命违例；另有 {len(result.violations)} 条加价/拖延项待确认。")
     else:
-        print("\n✅ 未发现违例，可直接下单。")
+        # 不能写「可直接下单」：这只代表**已检查的规则**没发现问题，
+        # 不代表电气/阻抗/热/装配等未覆盖维度合格，更不代表板厂一定收。
+        print("\n本次已检查的规则未发现违例。")
+    print(
+        "\n【结论范围】以上仅覆盖 dfm-guard 已实现的几何工艺规则；"
+        "不含电气、阻抗、载流、热与装配等检查。下单前仍需人工复核。"
+    )
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
@@ -168,9 +191,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
         geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip),
         with_fixes=not args.no_fix,
     )
-    json_path = write_json(result, out_dir / "violations.json")
+    det = getattr(args, "deterministic", False)
+    json_path = write_json(result, out_dir / "violations.json", deterministic=det)
     html_path = write_html(result, out_dir / "report.html")
-    _print_scan(result, json_path, html_path, args.quiet, getattr(args, "json", False))
+    _print_scan(result, json_path, html_path, args.quiet,
+                getattr(args, "json", False), deterministic=det)
     return result.exit_code()
 
 
@@ -243,6 +268,58 @@ def cmd_ci(args: argparse.Namespace) -> int:
     return result.exit_code()
 
 
+def cmd_coverage(args: argparse.Namespace) -> int:
+    """披露规则引擎支持范围 vs 特定输入源的覆盖范围。
+
+    规则"注册了"不等于"这条数据源能喂饱它"。CLI 直读 .eprj3 时缺 4 类字段，
+    对应规则会静默不触发——必须显式告诉用户，否则会被当成"检查过且通过"。
+    """
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    # 每类规则的输入依赖
+    deps = {
+        "silk_on_pad": ("silks", lambda g: len(g.silks) > 0, "丝印图元"),
+        "paste_aperture": (
+            "paste_ratio",
+            lambda g: any(getattr(p, "paste_ratio", None) is not None for p in g.pads),
+            "钢网开窗比",
+        ),
+        "panel_spacing": (
+            "is_panel",
+            lambda g: bool(getattr(g.board, "is_panel", False)),
+            "拼板状态",
+        ),
+        "vcut_margin": (
+            "vcut_enabled",
+            lambda g: bool(getattr(g.board, "vcut_enabled", False)),
+            "V-CUT 状态",
+        ),
+    }
+
+    all_ids = [r["id"] for r in available_rules()]
+    blocked = {rid: d for rid, d in deps.items() if not d[1](geo)}
+    covered = [rid for rid in all_ids if rid not in blocked]
+
+    print(f"规则引擎共 {len(all_ids)} 条\n")
+    print(f"本次输入可覆盖 {len(covered)} 条：")
+    for rid in covered:
+        print(f"  ✓ {rid}")
+    if blocked:
+        print(f"\n本次输入**缺字段**，以下 {len(blocked)} 条不会触发（不是通过，是没查）：")
+        for rid, (field, _, desc) in blocked.items():
+            print(f"  ✗ {rid:<20} 需要 `{field}`（{desc}）")
+        print(
+            "\n说明：CLI 直读 .eprj3 目前只产出 board/pads/vias/tracks，"
+            "不提取丝印、钢网开窗比、拼板与 V-CUT 状态。\n"
+            "要用这 4 条规则，请用 --geometry 提供含对应字段的 extracted.json。"
+        )
+    return 0
+
+
 def cmd_rules(_: argparse.Namespace) -> int:
     rules = available_rules()
     print(f"已注册规则 {len(rules)} 条\n")
@@ -313,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         "ci": cmd_ci,
         "rules": cmd_rules,
         "explain": cmd_explain,
+        "coverage": cmd_coverage,
         "doctor": cmd_doctor,
         "version": cmd_version,
     }[args.cmd]

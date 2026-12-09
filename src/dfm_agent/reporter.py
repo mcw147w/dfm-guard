@@ -21,11 +21,20 @@ SEV_LABEL = {
 }
 
 
-def write_json(result: ScanResult, path: str | Path) -> Path:
+def write_json(result: ScanResult, path: str | Path,
+               deterministic: bool = False) -> Path:
+    """写出 violations.json。
+
+    deterministic=True 时省略 elapsed_ms 等运行态字段，
+    保证同一输入两次扫描产出逐字节相同的文件（CI 回归 diff 用）。
+    """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(
-        json.dumps(result.to_dict(), ensure_ascii=False, indent=2),
+        json.dumps(
+            result.to_dict(deterministic=deterministic),
+            ensure_ascii=False, indent=2, sort_keys=False,
+        ) + ("\n" if deterministic else ""),
         encoding="utf-8",
     )
     return p
@@ -250,7 +259,11 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
             f'</tr>'
         )
     if not v_rows:
-        v_rows = '<tr><td colspan="5" class="ok">✅ 未发现违例，可直接下单</td></tr>'
+        v_rows = ('<tr><td colspan="5" class="ok">'
+                  '本次已检查的规则未发现违例'
+                  '<br><small>仅覆盖 dfm-guard 已实现的几何工艺规则；'
+                  '不含电气、阻抗、载流、热与装配检查。下单前仍需人工复核。</small>'
+                  '</td></tr>')
 
     # ---- 修复统计 ----
     auto = sum(1 for f in d["fixes"] if f["action"] != "manual")

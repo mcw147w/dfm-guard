@@ -1,4 +1,4 @@
-﻿# dfm-guard · 嘉立创板厂工艺边界的 DFM 预检工具
+# dfm-guard · 嘉立创板厂工艺边界的 DFM 预检工具
 
 > 在点「下单」之前，用嘉立创真实板厂 / SMT 产线的工艺边界扫一遍板子：哪儿**会报废**、哪儿**会加价**、哪儿**会拖延**，每条都给出实测值、工艺依据和参数化修复动作，改完自动复验。
 
@@ -22,7 +22,11 @@
 - **AI Agent 赛道**：「须接入模型」「使用模型的作品须提供可复现的运行记录，至少验证一家厂商」
 - **工具生态赛道**：「EDA 插件 / CLI·SDK·MCP / CI 脚本 / 转换器」「不强制接入模型，重在精确度、性能边界与行业复用价值」
 
-dfm-guard 的核心价值是**判据的确定性与可复现性**：同一个 `.eprj3` 扫两遍必须给出逐字节相同的 `violations.json`，才能进 CI 当门禁、才能做回归比对、才能在评审现场被逐项核验。把修复决策交给 LLM，会让这条确定性消失——这是**设计取舍，不是能力短板**。
+dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deterministic` 模式下，同一个输入扫两遍产出**逐字节相同**的 `violations.json`（实测两次 SHA256 一致），这样才能进 CI 当门禁、做回归比对、在评审现场被逐项核验。
+
+> 为什么要单开一个模式：默认输出里带 `elapsed_ms`（耗时统计），它每次运行都不同，会破坏 diff。`--deterministic` 会省略此类运行态字段，只保留判据与结果——**确定性只对可比较字段承诺，不对耗时承诺**。
+
+把修复决策交给 LLM，会让这条确定性消失——这是**设计取舍，不是能力短板**。
 
 所以本项目定位为**工具**：给 DFM 判据、给确定性输出、给可回归的测试。它可以被任何 Agent（Claude Code / Codex / DSH / Traer 等）当 CLI 调用，但**它自身的正确性不依赖任何模型**。
 
@@ -348,7 +352,29 @@ dfm-guard scan --geometry x.json --config config/other_fab.yaml
 
 # 只要机器可读输出，给上层 Agent 消费
 dfm-guard scan --geometry x.json --json --quiet | ConvertFrom-Json
+
+# 确定性输出：同一输入两次扫描产出逐字节相同的 violations.json（CI 回归 diff 用）
+dfm-guard scan --geometry x.json --out out/a --quiet --deterministic
+dfm-guard scan --geometry x.json --out out/b --quiet --deterministic
+# Get-FileHash out/a/violations.json, out/b/violations.json  → 两个 SHA256 相同
+
+# 先看这次输入到底能查几条，再决定信不信报告
+dfm-guard coverage --geometry x.json
 ```
+
+### `--deterministic` 的作用
+
+默认 `violations.json` 里带 `summary.elapsed_ms`（本次扫描耗时）。它每次都不同，会让 CI 的 `git diff` 永远显示「有变化」。
+
+`--deterministic` 会省略这类运行态字段，只保留判据与结果：
+
+| 字段 | 默认 | `--deterministic` |
+|---|---|---|
+| `summary.total` / `fatal` / `cost` / `delay` / `by_rule` | ✅ | ✅ |
+| `violations[]` / `fixes[]` / `config` | ✅ | ✅ |
+| `summary.elapsed_ms` | ✅ | ❌ 省略 |
+
+**承诺范围**：确定性只对**判据与结果**承诺，不对耗时承诺。想让 CI 门禁稳定，就用 `--deterministic`。
 
 ---
 
@@ -524,6 +550,42 @@ severity:
   paste_aperture: cost
   panel_spacing: delay     # 你家产线卡得松，降级成「拖延」
 ```
+
+### ⚠️ 规则引擎支持 ≠ 你的输入能喂饱它
+
+**这一节请务必读完再引用「11 条规则」这个数字。**
+
+11 条是**规则引擎已实现**的条数，不等于**每次运行都会检查**。部分规则依赖特定字段，输入里没有该字段时**不会触发**——这是「没查」，不是「通过了」。
+
+| 规则 | 依赖字段 | `--geometry` 离线快照 | `--project` CLI 直读 |
+|---|---|---|---|
+| `clearance_pad_pad` | `pads` | ✅ 有则触发 | ✅ |
+| `via_to_pad` | `pads` + `vias` | ✅ | ✅ |
+| `drill_to_copper` | `vias` + `pads`/`tracks` | ✅ | ✅ |
+| `via_annular_ring` | `vias` | ✅ | ✅ |
+| `soldermask_bridge` | `pads` | ✅ | ✅ |
+| `board_edge_margin` | `board` + `pads`/`vias`/`tracks` | ✅ | ✅ |
+| `trace_width` | `tracks` | ✅ | ✅ |
+| `paste_aperture` | `pads[].paste_ratio` | ⚠️ 需手填 | ❌ **不触发** |
+| `silk_on_pad` | `silks` | ⚠️ 需手填 | ❌ **不触发** |
+| `panel_spacing` | `board.is_panel` + `board.unit_spacing` | ⚠️ 需手填 | ❌ **不触发** |
+| `vcut_margin` | `board.vcut_enabled` + `vcut_lines` / `vcut_tab_widths` | ⚠️ 需手填 | ❌ **不触发** |
+
+**结论：`--project` 直读 `.eprj3` 时实际只有 7 条规则生效**（`extractor.py` 只产出 `board`/`pads`/`vias`/`tracks`，不提取丝印、钢网开窗比、拼板与 V-CUT 状态）。另外 4 条要用离线快照手工补字段。
+
+**别靠记忆，跑一条命令就知道：**
+
+```bash
+dfm-guard coverage --geometry cases/case2_mask/extracted.json
+# 规则引擎共 11 条
+# 本次输入可覆盖 9 条：
+#   ✓ clearance_pad_pad ...
+# 本次输入缺字段，以下 2 条不会触发（不是通过，是没查）：
+#   ✗ panel_spacing  需要 `is_panel`（拼板状态）
+#   ✗ vcut_margin    需要 `vcut_enabled`（V-CUT 状态）
+```
+
+`coverage` 是**每次扫描都该先跑一遍**的命令：它告诉你这次报告的结论覆盖了哪些检查项、哪些根本没查。
 
 判据公式、边界值取舍、为什么某条是 fatal 而另一条是 cost，见 [`docs/RULES.md`](docs/RULES.md)。
 
@@ -831,9 +893,16 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 `pad_mask_shape` 对 `polygon` 形状用轴对齐包围盒外扩，而不是真正的多边形外扩。对不规则异形焊盘的阻焊桥判断会偏保守（多报）。报告里保留说明，不静默当合规，但精度确实不如矩形/圆形路径。
 
-### 9. 非矩形板框按矩形处理
+### 9. 非矩形板框按矩形处理 —— **会漏报**
 
-`Board.outline` 字段存在但**未参与计算**——板边判定一律按矩形 `(0,0)-(width,height)`。异形板（圆形、L 形、带槽）会偏保守（把凹进去的部分当成实的，间距算小 → 偏严，不会漏报）。
+`Board.outline` 字段存在但**未参与计算** —— 板边判定一律按矩形 `(0,0)-(width,height)`。
+
+对异形板（圆形、L 形、带槽、内部开窗）后果分两种，**都不能简单说成「偏保守」**：
+
+- **凹形缺口 / 内部槽**：真实板边凹进去的那部分被当成实体材料，`board_edge_margin` 量到的是「到外接矩形边」而非「到真实板边」，距离被**高估** → **漏报**（真正贴边的铜反而判为安全）。
+- **圆形等切削外形**：同样按外接矩形算，四角区域实际无材料，若焊盘落在那里会被判「在板内」，也是**漏报**。
+
+**结论：异形板不要依赖本工具的板边检查。** 这是已知缺陷，不是设计选择。补法是把 `outline` 多边形喂进 `board_edge_margin`，按点到轮廓的最近距离判定（未实现）。
 
 ### 10. 性能已在合成数据上测过，未在真实板子上验证
 
