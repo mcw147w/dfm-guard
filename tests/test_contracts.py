@@ -76,7 +76,13 @@ class TestDeterministic:
 # ------------------------------------------------------------ 规则覆盖度披露
 class TestCoverage:
     def test_all_rules_registered(self):
-        assert len(available_rules()) == 11
+        # 12 条 = 原 11 条 + clearance_track（补 WIDEN_TRACE 安全缺口）
+        assert len(available_rules()) == 12
+
+    def test_clearance_track_registered(self):
+        """走线间距规则必须存在，否则加宽走线的修复无法被复扫验收。"""
+        ids = {r["id"] for r in available_rules()}
+        assert "clearance_track" in ids
 
     def test_rich_input_covers_more(self, capsys):
         """case2 带 paste_ratio，应比 case3 多覆盖 paste_aperture。"""
@@ -87,9 +93,9 @@ class TestCoverage:
         lean = capsys.readouterr().out
 
         assert "paste_aperture" in rich
-        # case3 没有 paste_ratio，应被列为「缺字段」
+        # case3 没有 paste_ratio，应被列为缺依赖
         assert "paste_aperture" in lean
-        assert "缺字段" in lean
+        assert "缺依赖数据" in lean
 
     def test_missing_fields_reported_not_silent(self, capsys):
         """缺字段的规则必须显式列出，不能被静默跳过。"""
@@ -100,7 +106,6 @@ class TestCoverage:
         assert "panel_spacing" in out
         assert "vcut_margin" in out
         assert "不是通过，是没查" in out
-
 
 def _ns(snapshot: Path):
     """构造一个够用的 Namespace。"""

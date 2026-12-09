@@ -63,6 +63,10 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--apply", action="store_true")
     r.add_argument("--json", action="store_true")
     r.add_argument("--quiet", action="store_true")
+    r.add_argument(
+        "--deterministic", action="store_true",
+        help="确定性输出：省略耗时等运行态字段（CI 回归 diff 用）",
+    )
 
     # ---- ci ----
     c = sub.add_parser("ci", help="CI 门禁：有 fatal 时返回 1")
@@ -74,6 +78,10 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("--only", default=None)
     c.add_argument("--skip", default=None)
     c.add_argument("--json", action="store_true")
+    c.add_argument(
+        "--deterministic", action="store_true",
+        help="确定性输出：省略耗时等运行态字段（CI 回归 diff 用）",
+    )
     c.add_argument("--exe", default=None)
 
     # ---- rules / explain ----
@@ -156,7 +164,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
         run = run_with_fixes(
             geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip)
         )
-        paths = write_fix_run(run, out_dir)
+        paths = write_fix_run(
+            run, out_dir,
+            deterministic=getattr(args, "deterministic", False),
+        )
         if getattr(args, "json", False):
             print(json.dumps(
                 {
@@ -235,6 +246,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         out=args.out or str(root / "out" / name),
         only=args.only, skip=args.skip, no_fix=args.no_fix, apply=args.apply,
         json=args.json, quiet=args.quiet, exe=None,
+        deterministic=getattr(args, "deterministic", False),
     )
     if not ns.quiet:
         print(f"案例: {name}")
@@ -255,7 +267,8 @@ def cmd_ci(args: argparse.Namespace) -> int:
     result = scan(geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip))
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = write_json(result, out_dir / "violations.json")
+    det_ci = getattr(args, "deterministic", False)
+    json_path = write_json(result, out_dir / "violations.json", deterministic=det_ci)
     html_path = write_html(result, out_dir / "report.html")
     if args.json:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
@@ -280,28 +293,51 @@ def cmd_coverage(args: argparse.Namespace) -> int:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
 
-    # 每类规则的输入依赖
+    # 每类规则的输入依赖。
+    # 判据必须查「真数据是否存在」，不能只看标志位：
+    #   is_panel=True 但没有 unit_spacing 时，panel_spacing 规则会静默返回空；
+    #   vcut_enabled=True 但没有 vcut_lines 时，vcut_margin 同样静默返回空。
+    # 只看标志位会把这些情况误报成「可覆盖」。
+    def _has_panel_data(g):
+        if not bool(getattr(g.board, "is_panel", False)):
+            return False, "is_panel"
+        if getattr(g.board, "unit_spacing", None) is None:
+            return False, "is_panel=True 但缺 unit_spacing"
+        return True, ""
+
+    def _has_vcut_data(g):
+        if not bool(getattr(g.board, "vcut_enabled", False)):
+            return False, "vcut_enabled"
+        has_lines = bool(getattr(g.board, "vcut_lines", None))
+        has_tabs = bool(getattr(g.board, "vcut_tab_widths", None))
+        if not (has_lines or has_tabs):
+            return False, "vcut_enabled=True 但缺 vcut_lines / vcut_tab_widths"
+        return True, ""
+
+    def _has_silk(g):
+        return (len(g.silks) > 0), "silks"
+
+    def _has_paste(g):
+        ok = any(
+            getattr(p, "paste_ratio", None) is not None
+            for p in g.pads if getattr(p, "is_smd", True) and getattr(p, "paste", True)
+        )
+        return ok, "pads[].paste_ratio（且 is_smd/paste 为真）"
+
     deps = {
-        "silk_on_pad": ("silks", lambda g: len(g.silks) > 0, "丝印图元"),
-        "paste_aperture": (
-            "paste_ratio",
-            lambda g: any(getattr(p, "paste_ratio", None) is not None for p in g.pads),
-            "钢网开窗比",
-        ),
-        "panel_spacing": (
-            "is_panel",
-            lambda g: bool(getattr(g.board, "is_panel", False)),
-            "拼板状态",
-        ),
-        "vcut_margin": (
-            "vcut_enabled",
-            lambda g: bool(getattr(g.board, "vcut_enabled", False)),
-            "V-CUT 状态",
-        ),
+        "silk_on_pad": ("丝印图元", _has_silk),
+        "paste_aperture": ("钢网开窗比", _has_paste),
+        "panel_spacing": ("拼板状态 + 单元间距", _has_panel_data),
+        "vcut_margin": ("V-CUT 状态 + 切割线/连接筋", _has_vcut_data),
     }
 
     all_ids = [r["id"] for r in available_rules()]
-    blocked = {rid: d for rid, d in deps.items() if not d[1](geo)}
+    blocked: dict[str, tuple[str, str]] = {}
+    for rid, (desc, probe) in deps.items():
+        ok, reason = probe(geo)
+        if not ok:
+            blocked[rid] = (reason, desc)
+
     covered = [rid for rid in all_ids if rid not in blocked]
 
     print(f"规则引擎共 {len(all_ids)} 条\n")
@@ -309,9 +345,9 @@ def cmd_coverage(args: argparse.Namespace) -> int:
     for rid in covered:
         print(f"  ✓ {rid}")
     if blocked:
-        print(f"\n本次输入**缺字段**，以下 {len(blocked)} 条不会触发（不是通过，是没查）：")
-        for rid, (field, _, desc) in blocked.items():
-            print(f"  ✗ {rid:<20} 需要 `{field}`（{desc}）")
+        print(f"\n本次输入**缺依赖数据**，以下 {len(blocked)} 条不会触发（不是通过，是没查）：")
+        for rid, (reason, desc) in blocked.items():
+            print(f"  ✗ {rid:<20} 需要 `{reason}`（{desc}）")
         print(
             "\n说明：CLI 直读 .eprj3 目前只产出 board/pads/vias/tracks，"
             "不提取丝印、钢网开窗比、拼板与 V-CUT 状态。\n"

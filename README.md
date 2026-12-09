@@ -10,7 +10,7 @@
 [![tests](https://img.shields.io/badge/tests-86%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![rules](https://img.shields.io/badge/rules-11-orange)](#11-条工艺规则)
+[![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
 > 徽章里的 `86 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
@@ -42,7 +42,7 @@ dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deter
 - [运行命令](#运行命令)
 - [三个可运行的测试案例](#三个可运行的测试案例)
 - [目标验收表](#目标验收表)
-- [11 条工艺规则](#11-条工艺规则)
+- [12 条工艺规则](#12-条工艺规则)
 - [架构](#架构)
 - [目录结构](#目录结构)
 - [与官方方向 6「AI 辅助 DFM 检查」的对应关系](#与官方方向-6ai-辅助-dfm-检查的对应关系)
@@ -524,7 +524,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 ---
 
-## 11 条工艺规则
+## 12 条工艺规则
 
 阈值全部来自 `config/jlc_default.yaml`，**代码里不写死任何数值**。
 
@@ -541,6 +541,9 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 9 | `trace_width` | 走线线宽 | `cost` | 线宽 < **0.10 mm** | 嘉立创板厂：最小线宽 0.10 mm（更细需加价） |
 | 10 | `panel_spacing` | 拼板间距 | `cost` | 拼板单元间距 < **1.60 mm** | 拼板工艺：铣槽拼板单元间距最小 1.60 mm |
 | 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **3.00 mm** 或 铜/器件到切割线 < **0.50 mm** | V-CUT 工艺：连接筋 ≥3.00 mm；到切割线 ≥0.50 mm |
+| 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 官方 standards.ts：走线到走线 ≥0.10（多层 0.09）；本项目取 0.10 |
+
+> **第 12 条为什么是后来补的**：`fixer` 的 `WIDEN_TRACE` 会把窄线加宽到下限。若邻线很近，加宽后铜可能贴上——在此之前没有任何规则能发现，复扫会报「已解决 + 零回归」，形成**假修复**。`clearance_track` 既是检查项，也是修复安全性的验收依据。
 
 严重级可在配置里覆盖，不用改代码：
 

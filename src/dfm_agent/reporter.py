@@ -49,26 +49,51 @@ def write_html(result: ScanResult, path: str | Path,
 
 
 def write_fix_run(run, out_dir: str | Path,
-                  title: str = "DFM 预检 · 修复前后对比") -> dict[str, Path]:
-    """写一次“扫描 -> 修复 -> 复验”的全部产物。"""
+                  title: str = "DFM 预检 · 修复前后对比",
+                  deterministic: bool = False) -> dict[str, Path]:
+    """写一次“扫描 -> 修复 -> 复验”的全部产物。
+
+    deterministic=True 时 before/after 两份 JSON 均省略 elapsed_ms，
+    使同一输入的两次 apply 产出逐字节相同的文件。
+    """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = {
-        "before_json": write_json(run.before, out / "violations.json"),
-        "after_json": write_json(run.after, out / "after.json"),
+        "before_json": write_json(run.before, out / "violations.json",
+                                  deterministic=deterministic),
+        "after_json": write_json(run.after, out / "after.json",
+                                 deterministic=deterministic),
     }
     fix_plan = {
         "applied": [f.to_dict() for f in run.applied],
         "skipped": [f.to_dict() for f in run.skipped],
-        "summary": run.summary(),
+        # summary() 里的耗时同样破坏确定性，确定性模式下剔除
+        "summary": _det_summary(run.summary(), deterministic),
     }
     paths["fix_plan"] = out / "fix_plan.json"
     paths["fix_plan"].write_text(
-        json.dumps(fix_plan, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(fix_plan, ensure_ascii=False, indent=2)
+        + ("\n" if deterministic else ""),
+        encoding="utf-8",
     )
     paths["html"] = out / "report.html"
     paths["html"].write_text(render_fix_html(run, title), encoding="utf-8")
     return paths
+
+
+def _det_summary(summary: dict, deterministic: bool) -> dict:
+    """确定性模式下剔除 summary 里随运行变化的字段。"""
+    if not deterministic:
+        return summary
+    out = {}
+    for k, v in summary.items():
+        if isinstance(v, dict):
+            out[k] = _det_summary(v, deterministic)
+        elif k.endswith("_ms"):
+            continue
+        else:
+            out[k] = v
+    return out
 
 
 def _v_rows(violations, fix_map=None) -> str:

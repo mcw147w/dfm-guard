@@ -10,6 +10,7 @@ from .base import Rule, RuleRegistry, register, registry
 # 导入即注册（顺序 = 报告中规则的排列顺序）
 from .clearance import ClearancePadPad, DrillToCopper, ViaToPad  # noqa: F401
 from .annular import ViaAnnularRing  # noqa: F401
+from .track_clearance import ClearanceTrack  # noqa: F401
 from .soldermask import PasteAperture, SilkOnPad, SoldermaskBridge  # noqa: F401
 from .geometry import (  # noqa: F401
     BoardEdgeMargin,

@@ -29,6 +29,11 @@ soldermask_expansion_mm: 0.05    # 阻焊开窗单边补偿（判阻焊桥时按
 min_trace_width_mm: 0.10         # 最小线宽
 min_board_edge_margin_mm: 0.30   # 铜/孔到板边最小距离
 
+# ---- 走线间距（补 WIDEN_TRACE 的安全缺口）----
+# 没有这条，「加宽走线」这类修复可能把线撞到邻线却复扫查不出来。
+min_track_to_track_mm: 0.10      # 异网走线边到边最小间距
+min_track_to_pad_mm: 0.10        # 走线到异网焊盘最小间距
+
 # ---- 钢网 / SMT ----
 paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10   # 上限
@@ -45,6 +50,7 @@ vcut_enabled_default: false
 # ---- 严重级映射（哪一类规则算 fatal / cost / delay）----
 severity:
   clearance_pad_pad: fatal
+  clearance_track: fatal
   via_annular_ring: fatal
   drill_to_copper: fatal
   soldermask_bridge: fatal

@@ -21,6 +21,8 @@ REQUIRED_KEYS = (
     "soldermask_expansion_mm",
     "min_trace_width_mm",
     "min_board_edge_margin_mm",
+    "min_track_to_track_mm",
+    "min_track_to_pad_mm",
     "paste_aperture_ratio_min",
     "paste_aperture_ratio_max",
     "min_panel_spacing_mm",
