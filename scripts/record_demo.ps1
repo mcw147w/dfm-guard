@@ -1,4 +1,4 @@
-# 用 ffmpeg 录屏 + 自动跑演示
+﻿# 用 ffmpeg 录屏 + 自动跑演示
 # 用法：.\scripts\record_demo.ps1 -Seconds 90 -Out demo.mp4
 # 录之前：终端最大化、字号 >= 16pt、关闭无关窗口。
 

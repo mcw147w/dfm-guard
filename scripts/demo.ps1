@@ -1,10 +1,12 @@
-# dfm-guard 演示脚本（录屏用）
+﻿# dfm-guard 演示脚本（录屏用）
 # 用法：在 PowerShell 里运行 .\scripts\demo.ps1
 # 建议先把终端最大化、字号调大，再开始录屏。
 
 $ErrorActionPreference = "Stop"
 $env:PYTHONUTF8 = "1"
 chcp 65001 | Out-Null
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 function Run-Dfm {
