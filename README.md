@@ -730,11 +730,13 @@ vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
 
 诚实写，不粉饰。
 
-### 1. `.eprj3` 直读路径尚未端到端验证
+### 1. `.eprj3` 直读：已在官方参考板上验证，但 fresh headless 有竞态
 
-代码已按 `lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()` / `pcb_PrimitiveVia.getAll()` / `pcb_PrimitiveLine.getAll()` 完整实现，单位按 mil → mm 转换，形状解析覆盖 `ELLIPSE` / `RECT` / `POLYGON`。
+已在打开的编辑器会话里，用官方参考板 `board/rev3-4layer` 读出 **719 pads / 380 vias / 2475 tracks**，板框 **96.52 × 49.53 mm**；`from_lceda_payload` 能正确转成 mm Geometry。
 
-**但本机实测 `doctor` 返回 `connected: false`（编辑器未启动），因此 `.eprj3` 直读路径没有在真实工程上跑通过。** `extractor.py::from_project` 的代码路径完整、单测覆盖了 `from_lceda_payload` 的转换逻辑，但缺乏真机端到端证据。这是 v0.1 最大的缺口。
+但 `--project` 从零启动 headless 会话时，编辑器/文档加载有竞态：`open` 返回 sessionId 后，工程树和 PCB 文档需要几秒才就绪。代码已加 `wait_for_project` + JS `waitAll`，仍可能受机器负载影响。CI 里建议先 `lceda-pro open` 预热，或改用离线快照。
+
+**另一个必须校准的点：** 用默认 config 扫官方参考板会报 **456 条 fatal**，其中 **380 条是过孔环宽**（0.109 mm < 0.13 mm）。这说明默认 `min_annular_ring_mm=0.13` 对官方板偏保守；正式使用前要按官方 JLC DFM 扩展 / 实际工艺档位校准阈值。**case3 的 0 违例是合成 50×40 合规板，不是官方参考板。**
 
 跑 `--project` 时如果 `connected: false`，会得到退出码 3 与明确的提示，不会静默返回空几何。
 
