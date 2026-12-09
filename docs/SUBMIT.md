@@ -285,7 +285,7 @@ git log --format="%ad %s" --date=short
 - [ ] 提交信息能看出做了什么（不是 `update` / `fix`）
 - [ ] 时间分布合理
 
-当前状态：**12 个 commit**（最新 `6d6fb52 docs: refresh submission checklist status`）。后续按周持续提交。
+当前状态：**12+ 个 commit**（持续增加，最新见仓库首页）。后续按周持续提交。
 
 ### 5.6 仓库发布
 
