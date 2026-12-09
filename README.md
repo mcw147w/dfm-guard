@@ -451,8 +451,8 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 案例 1 自动修复率 | ≥ 75% | **100%**（4/4 自动，修复后 0 条） | `run case1_clearance --apply` |
 | 案例 2 自动修复率 | ≥ 50% | **67%**（2/3 自动，1 条转人工） | `run case2_mask --apply` |
 | 修复后回归数 | 0 | **0**（三个案例均 0） | `fix_plan.json` 的 `regressions` |
-| 单板扫描耗时（500 焊盘） | ≤ 30 s | **35.5 ms** | `python scripts/benchmark.py` |
-| 单板扫描耗时（5000 焊盘） | — | **389.6 ms** | 见下方扩展性实测 |
+| 单板扫描耗时（500 焊盘） | ≤ 30 s | **34.4 ms** | `python scripts/benchmark.py` |
+| 单板扫描耗时（5000 焊盘） | — | **389.3 ms** | `python scripts/benchmark.py --pads 5000` |
 | 结果可复现性 | 同输入同输出 | **一致**（违例 ID 与规则分布两次扫描相同，有测试守住） | `tests/test_cases.py::test_deterministic` |
 | 无外部运行时依赖 | 只依赖 PyYAML | **满足**（HTML 报告离线可看） | `pyproject.toml` |
 | 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **待填** | 见下方模板 |
@@ -463,10 +463,10 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 焊盘数 | 违例数 | 耗时 |
 |---|---|---|
-| 500 | 9 | 33.0 ms |
-| 1000 | 25 | 65.0 ms |
-| 2000 | 127 | 138.4 ms |
-| 5000 | 680 | 389.6 ms |
+| 500 | 26 | 34.4 ms |
+| 1000 | 73 | 67.7 ms |
+| 2000 | 289 | 141.3 ms |
+| 5000 | 1543 | 389.3 ms |
 
 接近线性增长。5000 焊盘 0.39 秒，远低于「单板 ≤30 s」的验收线。候选对剪枝（网格哈希 + AABB 膨胀）在起作用。
 
@@ -818,7 +818,7 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 ### 10. 性能已在合成数据上测过，未在真实板子上验证
 
-实测（随机分布焊盘，`random.seed(42)`）：500 焊盘 33 ms、2000 焊盘 138 ms、5000 焊盘 390 ms，接近线性。
+实测（随机分布焊盘，`random.seed(42)`）：500 焊盘 34 ms、2000 焊盘 141 ms、5000 焊盘 389 ms，接近线性。
 
 但这是**合成数据**——真实板子的焊盘分布不均匀（大量集中在大芯片周围），局部密度可能远高于随机分布，耗时可能更长。没有在真实工程上做过基准。
 
@@ -889,7 +889,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 ```powershell
 python scripts/benchmark.py
-# pads=500 violations=26 elapsed=35.5 ms
+# pads=500 violations=26 elapsed=34.4 ms
 ```
 
 ---

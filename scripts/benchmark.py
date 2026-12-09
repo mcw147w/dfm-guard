@@ -1,4 +1,4 @@
-"""500 焊盘性能基准（对应验收表的“单板扫描 ≤30s”）。"""
+"""性能基准（对应验收表的“单板扫描 ≤30s”）。默认 500 焊盘，可用 --pads 调整。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ from dfm_agent.scanner import scan  # noqa: E402
 
 
 def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pads", type=int, default=500)
+    n = ap.parse_args().pads
     random.seed(42)
     board = Board(width=200.0, height=150.0, layer_stack=["L1", "L4"])
     pads = [
@@ -25,7 +29,7 @@ def main() -> int:
             w=0.6,
             h=0.4,
         )
-        for i in range(500)
+        for i in range(n)
     ]
     geo = Geometry(board=board, pads=pads)
     t0 = time.perf_counter()
