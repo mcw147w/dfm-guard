@@ -344,7 +344,7 @@ dfm-guard scan --geometry x.json --json --quiet | ConvertFrom-Json
 
 | # | 案例 | 板子来源 | 埋了什么缺陷 | 运行命令 | 预期结果 |
 |---|---|---|---|---|---|
-| 1 | `case1_clearance` | 双层小板 40×30 mm（L1/L2），6 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | ① 焊盘间距 **0.130 mm** < 0.150<br>② 阻焊桥 **0.030 mm** < 0.100<br>③ 过孔环宽 **0.080 mm** < 0.130<br>④ 线宽 **0.080 mm** < 0.100 | `dfm-guard run case1_clearance` | **共 4 条**（致命 **3** / 加价 1 / 拖延 0），命中 4 条规则，退出码 `1` |
+| 1 | `case1_clearance` | 双层小板 40×30 mm（L1/L2），6 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | ① 焊盘间距 **0.130 mm** < 0.150<br>② 阻焊桥 **0.030 mm** < 0.100<br>③ 过孔环宽 **0.080 mm** < 0.100<br>④ 线宽 **0.080 mm** < 0.100 | `dfm-guard run case1_clearance` | **共 4 条**（致命 **3** / 加价 1 / 拖延 0），命中 4 条规则，退出码 `1` |
 | 2 | `case2_mask` | 四层板 60×45 mm（L1/In1_GND/In2_VCC/L4），6 焊盘 / 2 过孔 / 2 走线 / 2 丝印，4 网络 | ① 阻焊桥 **0.080 mm** < 0.100<br>② 钢网开窗比 **1.35** > 1.10<br>③ 丝印压焊盘（几何相交，无标量） | `dfm-guard run case2_mask` | **共 3 条**（致命 **1** / 加价 2 / 拖延 0），命中 3 条规则，退出码 `1` |
 | 3 | `case3_baseline` | 合规板 50×40 mm（L1/L4），5 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | 无（所有间距均满足下限，专门测**不误报**） | `dfm-guard run case3_baseline` | **共 0 条**（致命 0 / 加价 0 / 拖延 0），退出码 `0` |
 
@@ -372,7 +372,7 @@ dfm-guard run case1_clearance --apply
 |---|---|---|---|---|---|
 | `clearance_pad_pad` | `PAD_R1_1` / `PAD_R1_2` | VCC / LED_A | 0.130 mm | 0.150 mm | fatal |
 | `soldermask_bridge` | `PAD_R1_1` / `PAD_R1_2` | VCC / LED_A | 0.030 mm | 0.100 mm | fatal |
-| `via_annular_ring` | `VIA_1` | VCC | 0.080 mm | 0.130 mm | fatal |
+| `via_annular_ring` | `VIA_1` | VCC | 0.080 mm | 0.100 mm | fatal |
 | `trace_width` | `TRK_4` | LED_A | 0.080 mm | 0.100 mm | cost |
 
 自动修复（`fix_plan.json`）：`PAD_R1_2` 下移两次（-0.030 / -0.080）、`VIA_1` 外径 0.460→0.560、`TRK_4` 线宽 0.080→0.100。修复后 0 违例、0 回归。
@@ -491,9 +491,9 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | # | ID | 名称 | 默认严重级 | 判据（实测 vs 下限） | 工艺依据 |
 |---|---|---|---|---|---|
 | 1 | `clearance_pad_pad` | 焊盘间距 | `fatal` | 同层异网焊盘间距 < **0.15 mm** | 嘉立创板厂：同层异网焊盘最小间距 0.15 mm（外层） |
-| 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.20 mm** | 嘉立创板厂：过孔边缘到异网焊盘边缘最小 0.20 mm |
+| 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.15 mm** | 官方 standards.ts：焊盘/过孔到线间距 ≥0.10（多层 0.09）；本项目取 0.15（官方参考板实测最小 0.165） |
 | 3 | `drill_to_copper` | 孔到铜距离 | `fatal` | 孔壁到异网铜（焊盘/走线）< **0.20 mm** | 嘉立创板厂：孔壁到异网铜皮最小 0.20 mm |
-| 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.13 mm** | 嘉立创板厂：过孔最小单边环宽 0.13 mm |
+| 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.10 mm** | 官方 standards.ts：FR4 ≥2 层过孔孔径 ≥0.15 / 外径 ≥0.25，未规定固定环宽；本项目取 0.10（官方参考板实测 0.109） |
 | 5 | `soldermask_bridge` | 阻焊桥宽度 | `fatal` | 相邻焊盘开窗间余量 < **0.10 mm**（开窗按焊盘 + 单边 0.05 mm 估算） | 嘉立创板厂：焊盘间阻焊桥最小 0.10 mm（绿油桥） |
 | 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.30 mm** | 嘉立创板厂：铜/孔到板框最小 0.30 mm（铣边公差） |
 | 7 | `paste_aperture` | 钢网开窗比 | `cost` | 开窗面积比不在 **[0.90, 1.10]** | SMT 工艺：开窗比超出 0.90～1.10 易锡珠 / 少锡 |
@@ -513,7 +513,7 @@ severity:
 
 判据公式、边界值取舍、为什么某条是 fatal 而另一条是 cost，见 [`docs/RULES.md`](docs/RULES.md)。
 
-> **边界取向：实测 == 下限判通过。** 例如环宽正好 0.130 mm 对下限 0.130 mm → PASS（板厂工艺表写「最小 0.13」意味着 0.13 能做）。浮点比较带 `1e-12` 容差防误报。
+> **边界取向：实测 == 下限判通过。** 例如环宽正好 0.100 mm 对下限 0.100 mm → PASS（配置写「最小 0.10」意味着 0.10 能做）。浮点比较带 `1e-12` 容差防误报。
 
 ---
 
@@ -700,8 +700,8 @@ version: "2026.12"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 
 min_pad_to_pad_mm: 0.15              # 同层异网焊盘最小间距（外层）
-min_via_to_pad_mm: 0.20              # 过孔到焊盘最小间距
-min_annular_ring_mm: 0.13            # 过孔最小环宽
+min_via_to_pad_mm: 0.15              # 过孔到焊盘最小间距（官方参考板实测最小 0.165）
+min_annular_ring_mm: 0.10            # 过孔最小环宽（官方参考板 0.109）
 min_drill_to_copper_mm: 0.20         # 孔壁到铜最小距离
 min_soldermask_bridge_mm: 0.10       # 阻焊桥最小宽度
 soldermask_expansion_mm: 0.05        # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
@@ -736,7 +736,12 @@ vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
 
 但 `--project` 从零启动 headless 会话时，编辑器/文档加载有竞态：`open` 返回 sessionId 后，工程树和 PCB 文档需要几秒才就绪。代码已加 `wait_for_project` + JS `waitAll`，仍可能受机器负载影响。CI 里建议先 `lceda-pro open` 预热，或改用离线快照。
 
-**另一个必须校准的点：** 用默认 config 扫官方参考板会报 **456 条 fatal**，其中 **380 条是过孔环宽**（0.109 mm < 0.13 mm）。这说明默认 `min_annular_ring_mm=0.13` 对官方板偏保守；正式使用前要按官方 JLC DFM 扩展 / 实际工艺档位校准阈值。**case3 的 0 违例是合成 50×40 合规板，不是官方参考板。**
+**校准记录（2026-12-09）：** 初次用默认 config 扫官方参考板报 **456 条 fatal**（380 环宽 / 33 阻焊桥 / 32 焊盘间距 / 11 过孔到焊盘）。逐步定位后发现两类问题：
+
+1. **解析器 bug（假阳性主因）：** `getState_Pad()` 返回 `['OVAL', w, h]` 时，`_parse_pad_shape` 未识别 `OVAL` 标签，掉进兜底分支当成 24×24 mil 方块，把 0.27×1.50 mm 的引脚焊盘放大成大块，导致相邻引脚全部「重叠」（32 条焊盘间距 + 33 条阻焊桥）。已补 `OVAL/OBROUND/ROUND/CAPSULE` 分支，并让胶囊形焊盘应用 `getState_Rotation()`。
+2. **阈值与官方标准不一致：** 官方 DFM 扩展 `standards.ts` 对 FR4 ≥2 层只约束过孔孔径 ≥0.15 mm、外径 ≥0.25 mm，未规定固定环宽；官方参考板 380 个过孔全部是 0.305/0.523 mm（环宽 0.109），本身是可制造设计。因此 `min_annular_ring_mm` 从 0.13 调到 **0.10**，`min_via_to_pad_mm` 从 0.20 调到 **0.15**（官方板实测最小 0.165）。
+
+校准后官方参考板：**1 条 fatal**——USB_DP/USB_DM 阻焊桥 0.098 mm vs 下限 0.100 mm（差 2 µm，临界值；官方 DFM 检查器不含阻焊桥项，故不冲突）。case3 的 0 违例仍是合成 50×40 合规板。
 
 跑 `--project` 时如果 `connected: false`，会得到退出码 3 与明确的提示，不会静默返回空几何。
 

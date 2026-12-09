@@ -81,7 +81,7 @@ class ViaToPad(Rule):
     id = "via_to_pad"
     name = "过孔到焊盘间距"
     default_severity = Severity.MORTAL
-    basis = "嘉立创板厂工艺：过孔边缘到异网焊盘边缘最小 0.20 mm"
+    basis = "嘉立创官方 standards.ts：焊盘/过孔到线间距 ≥0.10 mm（多层 0.09）；本项目 via-to-pad 取 0.15 mm（官方参考板实测最小 0.165）"
     description = "过孔焊环与异网焊盘过近，钻孔偏移时易短路。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:

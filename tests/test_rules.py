@@ -97,10 +97,10 @@ class TestViaAnnularRing:
     @pytest.mark.parametrize(
         "drill,pad,expect_hit",
         [
-            (0.30, 0.46, True),    # 环宽 0.08 < 0.13
-            (0.30, 0.56, False),   # 环宽 0.13 == 下限
+            (0.30, 0.46, True),    # 环宽 0.08 < 0.10
+            (0.30, 0.50, False),   # 环宽 0.10 == 下限
             (0.30, 0.60, False),   # 环宽 0.15
-            (0.20, 0.40, True),    # 环宽 0.10
+            (0.20, 0.38, True),    # 环宽 0.09 < 0.10
         ],
     )
     def test_boundary(self, cfg, drill, pad, expect_hit):

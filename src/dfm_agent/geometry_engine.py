@@ -362,9 +362,20 @@ def pad_shape(pad: Pad) -> Shape:
     if shape in ("obround", "oval", "capsule"):
         if pad.w >= pad.h:
             half = (pad.w - pad.h) / 2.0
-            return Capsule(Point(pad.x - half, pad.y), Point(pad.x + half, pad.y), pad.h / 2.0)
-        half = (pad.h - pad.w) / 2.0
-        return Capsule(Point(pad.x, pad.y - half), Point(pad.x, pad.y + half), pad.w / 2.0)
+            p1, p2 = Point(pad.x - half, pad.y), Point(pad.x + half, pad.y)
+        else:
+            half = (pad.h - pad.w) / 2.0
+            p1, p2 = Point(pad.x, pad.y - half), Point(pad.x, pad.y + half)
+        if pad.rot:
+            a = math.radians(pad.rot)
+            c, s = math.cos(a), math.sin(a)
+
+            def rot(p: Point) -> Point:
+                dx, dy = p.x - pad.x, p.y - pad.y
+                return Point(pad.x + dx * c - dy * s, pad.y + dx * s + dy * c)
+
+            p1, p2 = rot(p1), rot(p2)
+        return Capsule(p1, p2, min(pad.w, pad.h) / 2.0)
     if shape == "polygon":
         pts = getattr(pad, "points", None)
         if pts and len(pts) >= 3:

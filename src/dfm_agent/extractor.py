@@ -256,6 +256,27 @@ const lines = await waitAll(() => eda.pcb_PrimitiveLine.getAll());
 if (!pads || !vias || !lines) throw new Error('PCB 图元未就绪');
 const boardInfo = await eda.dmt_Board.getCurrentBoardInfo();
 
+// 权威网络映射：Pad.getState_Net() 对 SMT 焊盘常返回 undefined（官方 DFM 扩展注释），
+// 走 pcb_Net.getAllNetsName + getAllPrimitivesByNet 建 primitiveId -> netName。
+const netById = new Map();
+try {
+  const netNames = await eda.pcb_Net.getAllNetsName();
+  const settled = await Promise.allSettled(
+    netNames.map(name => eda.pcb_Net.getAllPrimitivesByNet(name).then(prims => ({ name, prims })))
+  );
+  for (const r of settled) {
+    if (r.status !== 'fulfilled' || !r.value || !Array.isArray(r.value.prims)) continue;
+    for (const prim of r.value.prims) {
+      const id = (prim && prim.getState_PrimitiveId && prim.getState_PrimitiveId()) || (prim && prim.primitiveId) || '';
+      if (id) netById.set(id, r.value.name);
+    }
+  }
+} catch (e) { /* 退化为 getState_Net */ }
+const netOf = (o) => {
+  const id = (o.getState_PrimitiveId && o.getState_PrimitiveId()) || '';
+  return netById.get(id) || (o.getState_Net && o.getState_Net()) || '';
+};
+
 // 板框：取所有折线里 bbox 最大的一条（通常是板框层）
 const polys = await eda.pcb_PrimitivePolyline.getAll();
 let outline = null;
@@ -278,7 +299,7 @@ return {
   outline: outline,
   pads: pads.map(p => ({
     id: safe(() => p.getState_PrimitiveId()),
-    net: safe(() => p.getState_Net()),
+    net: netOf(p),
     x: safe(() => p.getState_X()),
     y: safe(() => p.getState_Y()),
     rot: safe(() => p.getState_Rotation()),
@@ -289,7 +310,7 @@ return {
   })),
   vias: vias.map(v => ({
     id: safe(() => v.getState_PrimitiveId()),
-    net: safe(() => v.getState_Net()),
+    net: netOf(v),
     x: safe(() => v.getState_X()),
     y: safe(() => v.getState_Y()),
     drill: safe(() => v.getState_HoleDiameter()),
@@ -297,7 +318,7 @@ return {
   })),
   lines: lines.map(l => ({
     id: safe(() => l.getState_PrimitiveId()),
-    net: safe(() => l.getState_Net()),
+    net: netOf(l),
     layer: safe(() => l.getState_Layer()),
     x1: safe(() => l.getState_StartX()),
     y1: safe(() => l.getState_StartY()),
@@ -362,20 +383,27 @@ def _bbox_of_raw(data: dict[str, Any]) -> tuple[float, float]:
 
 
 def _parse_pad_shape(raw: Any) -> tuple[str, float, float, list[Point] | None]:
-    """把 getState_Pad() 的返回值转成 (shape, w, h, points)。单位 mil。"""
+    """把 getState_Pad() 的返回值转成 (shape, w, h, points)。单位 mil。
+
+    EasyEDA Pro 的 tag 实测有 RECT / OVAL / ELLIPSE / POLYGON；OVAL 是
+    长圆形（obround），必须走胶囊分支，否则会被当成兜底方块，导致相邻
+    细长焊盘假性重叠。R
+    """
     if isinstance(raw, dict):
         shape = str(raw.get("shape") or raw.get("type") or "rect").lower()
         w = _pick_number(raw, ("w", "width", "x", "diameter"), 24.0)
         h = _pick_number(raw, ("h", "height", "y", "diameter"), 24.0)
         pts = raw.get("points")
         points = [Point(float(p[0]), float(p[1])) for p in pts] if pts else None
+        if shape in ("oval", "obround", "capsule"):
+            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None)
         return ("circle" if shape in ("ellipse", "circle") and abs(w - h) < 1e-6 else shape, w, h, points)
     if isinstance(raw, (list, tuple)) and raw:
         tag = str(raw[0]).upper()
-        if tag in ("ELLIPSE", "CIRCLE") and len(raw) >= 3:
+        if tag in ("ELLIPSE", "CIRCLE", "OVAL", "OBROUND", "ROUND", "CAPSULE") and len(raw) >= 3:
             w, h = float(raw[1]), float(raw[2])
             return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None)
-        if tag in ("RECT", "RECTANGLE") and len(raw) >= 3:
+        if tag in ("RECT", "RECTANGLE", "SQUARE") and len(raw) >= 3:
             return ("rect", float(raw[1]), float(raw[2]), None)
         if tag in ("POLYGON",) and len(raw) >= 2 and isinstance(raw[1], (list, tuple)):
             pts = [Point(float(p[0]), float(p[1])) for p in raw[1]]
