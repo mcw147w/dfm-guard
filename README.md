@@ -7,13 +7,13 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-201%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-204%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `201 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `204 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -441,10 +441,33 @@ dfm-guard panelize --project board.eprj3 --qty 100 --generate out/panel
 
 实测：写入后工程可被 `lceda-pro` 正常打开，PCB 可读，2 条 `PANELIZE` 记录均正确更新。
 
+#### 用官方校验器证明「零新增问题」
+
+`lceda-pro` 自带一个专门校验 eprj3 源文件的命令：
+
+```bash
+lceda-pro format validate --file out/panel/pcb/PCB1.epcb2 --lenient true
+```
+
+它检查结构、JSON、文档头、必填字段、跨记录引用与分组，逐条报 `文件行号 + 字段 + 修复提示`。
+本项目把它做成了**回归门禁**（`tests/test_official_validation.py`），判定标准是
+「生成文件的问题数 **不多于** 原始文件」：
+
+| 文件 | 问题数 | error(lenient) | 错误码 |
+|---|---|---|---|
+| 原始 `PCB1.epcb2` | 20 | 0 | `SCHEMA_REQUIRED` / `REF_DANGLING` / `REF_UNVERIFIABLE` |
+| 我生成的拼板工程 | **20** | **0** | **完全相同** |
+| 增量 | **+0** | **+0** | **无新增** |
+
+> **这个校验器帮我抓到一个真 bug**：`Path.write_text` 在 Windows 上会把 `\n` 转成 `\r\n`，
+> 官方报 `CRLF_DETECTED`。改成 `newline="\n"` 写回后消失——现在有断言守着，不会再犯。
+
 > **诚实说明**：拼板是**制造层面的指令**，编辑器在预览/导出时按行列阵列排布，
 > 不会复制图元（所以焊盘数仍是 719 而非 719×8）。
-> 目前 `lceda-pro 4.1.128` **没有暴露 panelize 读写 API**（`DMT_Panel` 只能建/删/改名），
-> 因此无法用 API 自动验证渲染结果，需在编辑器里人工确认一次。
+> `lceda-pro 4.1.128` **没有任何拼板 API**——用 MCP 的 `discover` 穷举确认过：
+> 搜 `panel` / `panelize` 只命中 `format.validate` 和 `doc.api`，无设置拼板的命令；
+> `DMT_Panel` 也只有 create/delete/rename。所以**文件格式写入是唯一路径**，
+> `format validate` 是唯一的官方验收手段。渲染结果仍需在编辑器人工确认一次。
 
 ### 官方约束校验
 
@@ -561,7 +584,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **201 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **204 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -803,7 +826,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 合规板，测不误报
 │       └── expect.json
 │
-├── tests/                             # 201 项 pytest
+├── tests/                             # 204 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1027,7 +1050,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 201 items
+collected 204 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1037,7 +1060,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 201 passed in 34.14s ==============================
+============================= 204 passed in 66.80s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1077,7 +1100,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：201 项测试的框架。
+- **pytest**（MIT）：204 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

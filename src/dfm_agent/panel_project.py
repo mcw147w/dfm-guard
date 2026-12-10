@@ -98,7 +98,10 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
     if patched == 0:
         raise PanelGenError("未在 .epcb2 中找到 PANELIZE 记录，无法写入拼板配置")
 
-    epcb2_path.write_text("\n".join(out_lines), encoding="utf-8")
+    # 必须用 LF 写回：Windows 的 write_text 默认会把 \n 转成 \r\n，
+    # 而 eprj3 源文件是纯 LF（官方 format validate 会报 CRLF_DETECTED）。
+    with epcb2_path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out_lines))
 
     # 校验：重新读回，确认能解析且字段已写
     verify = epcb2_path.read_text(encoding="utf-8", errors="replace")
