@@ -1,0 +1,57 @@
+{
+  "geometry": {
+    "pads": 719,
+    "vias": 380,
+    "tracks": 2475,
+    "silks": 0,
+    "nets": 74
+  },
+  "summary": {
+    "total": 1,
+    "fatal": 1,
+    "cost": 0,
+    "delay": 0,
+    "by_rule": {
+      "soldermask_bridge": 1
+    },
+    "elapsed_ms": 34609
+  },
+  "violations": [
+    {
+      "id": "V10A639BD",
+      "rule": "soldermask_bridge",
+      "severity": "fatal",
+      "message": "焊盘 c6f8775d195ebce7e33/c6f8775d195ebce7e34 之间阻焊桥仅 0.098 mm < 下限 0.100 mm（层 top，存在连锡风险）",
+      "objects": [
+        "c6f8775d195ebce7e33",
+        "c6f8775d195ebce7e34"
+      ],
+      "location": {
+        "x": 48.26,
+        "y": 6.515
+      },
+      "measured": 0.0981,
+      "limit": 0.1,
+      "basis": "嘉立创板厂工艺：焊盘间阻焊桥最小 0.10 mm（绿油桥）",
+      "fix_hint": "拉开 c6f8775d195ebce7e33/c6f8775d195ebce7e34 间距，或减小开窗补偿（当前单边 0.050 mm）"
+    }
+  ],
+  "fixes": [
+    {
+      "violation_id": "V10A639BD",
+      "action": "move_pad",
+      "target": "c6f8775d195ebce7e34",
+      "params": {
+        "dx": 0.0119,
+        "dy": 0.0
+      },
+      "expect": "间距 0.098 → 0.110 mm",
+      "confidence": 0.9
+    }
+  ],
+  "config": {
+    "manufacturer": "JLC",
+    "version": "2026.12",
+    "source_url": "https://www.jlc.com/portal/vtechnology.html"
+  }
+}

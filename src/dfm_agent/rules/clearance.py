@@ -17,7 +17,7 @@ from ..geometry_engine import (
     via_drill_shape,
     via_pad_shape,
 )
-from ..models import Geometry, Point, Severity, Violation
+from ..models import Geometry, Point, Severity, Violation, net_relation
 from .base import Rule, register
 
 
@@ -44,7 +44,7 @@ class ClearancePadPad(Rule):
 
             for id_a, id_b in candidate_pairs(items, reach=limit):
                 pa, pb = by_id[id_a], by_id[id_b]
-                if pa.net == pb.net:
+                if net_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
                 if d >= limit - 1e-12:
@@ -91,7 +91,7 @@ class ViaToPad(Rule):
         for via in geo.vias:
             vshape = via_pad_shape(via)
             for pad in geo.pads:
-                if pad.net == via.net:
+                if net_relation(pad.net, via.net) != "diff":
                     continue
                 d = shape_distance(vshape, pad_shapes[pad.id])
                 if d >= limit - 1e-12:
@@ -129,7 +129,7 @@ class DrillToCopper(Rule):
             drill = via_drill_shape(via)
 
             for pad in geo.pads:
-                if pad.net == via.net:
+                if net_relation(pad.net, via.net) != "diff":
                     continue
                 d = shape_distance(drill, pad_shapes[pad.id])
                 if d >= limit - 1e-12:
@@ -148,7 +148,7 @@ class DrillToCopper(Rule):
                 )
 
             for track in geo.tracks:
-                if track.net == via.net:
+                if net_relation(track.net, via.net) != "diff":
                     continue
                 d = min((shape_distance(drill, cap) for cap in track_caps[track.id]),
                         default=float("inf"))

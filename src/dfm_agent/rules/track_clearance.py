@@ -16,6 +16,7 @@ from ..models import (
     Point,
     Severity,
     Violation,
+    net_relation,
     pad_aabb,
     segment_to_aabb,
 )
@@ -103,7 +104,7 @@ class ClearanceTrack(Rule):
                 a = tracks[i]
                 for j in range(i + 1, n):
                     b = tracks[j]
-                    if a.net == b.net:
+                    if net_relation(a.net, b.net) != "diff":
                         continue
                     center = _track_centerline_distance(a, b)
                     gap = center - (a.width + b.width) / 2.0
@@ -129,7 +130,7 @@ class ClearanceTrack(Rule):
         for t in geo.tracks:
             hw = t.width / 2.0
             for pad in geo.pads:
-                if pad.net == t.net:
+                if net_relation(pad.net, t.net) != "diff":
                     continue
                 if pad.layer != t.layer:
                     continue

@@ -17,7 +17,7 @@ from ..geometry_engine import (
     shape_intersects,
     silk_shapes,
 )
-from ..models import Geometry, Point, Severity, Violation
+from ..models import Geometry, Point, Severity, Violation, net_relation
 from .base import Rule, register
 
 
@@ -51,7 +51,7 @@ class SoldermaskBridge(Rule):
 
             for id_a, id_b in candidate_pairs(items, reach=limit):
                 pa, pb = by_id[id_a], by_id[id_b]
-                if pa.net == pb.net:
+                if net_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
                 if d >= limit - 1e-12:

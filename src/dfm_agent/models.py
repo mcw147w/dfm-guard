@@ -380,3 +380,25 @@ def track_aabb(track: Track) -> tuple[float, float, float, float]:
     ys = [p.y for p in track.pts]
     hw = track.width / 2.0
     return min(xs) - hw, min(ys) - hw, max(xs) + hw, max(ys) + hw
+
+
+# --------------------------------------------------------------------------
+# 网络关系判定（空网语义）
+# --------------------------------------------------------------------------
+def net_relation(a: str | None, b: str | None) -> str:
+    """判定两个对象是否同网。
+
+    空网络（net == ""）是"未分配"，不是"同一个网"。
+    把空网当成同网会导致漏报；把空网当异网会误报。
+    正确做法是标为 unknown 并跳过，同时在报告里计数。
+
+    Returns:
+        "same"    | 同网，普通规则跳过
+        "diff"    | 异网，正常判违例
+        "unknown" | 至少一方无网络，跳过并计数据质量项
+    """
+    na = (a or "").strip()
+    nb = (b or "").strip()
+    if not na or not nb:
+        return "unknown"
+    return "same" if na == nb else "diff"

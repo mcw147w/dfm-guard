@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFM 预检报告</title>
+<style>
+  :root { --bd: #e3e8ee; --muted: #6b7785; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #f6f8fa;
+         font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+         color: #1f2328; line-height: 1.6; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px; margin-bottom: 24px; }
+  .card { background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+           padding: 16px; text-align: center; }
+  .cv { font-size: 30px; font-weight: 700; line-height: 1.2; }
+  .cl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  section { background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+             padding: 18px 20px; margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 0 0 14px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--bd); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 10px; background: #f0f3f6;
+        border-bottom: 1px solid var(--bd); font-weight: 600; white-space: nowrap; }
+  td { padding: 8px 10px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px;
+          font-size: 12px; font-family: Consolas, monospace; }
+  .ok { color: #2e7d32; text-align: center; padding: 18px; }
+  .warn { color: #f57c00; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .foot { color: var(--muted); font-size: 12px; text-align: center;
+           margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--bd); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DFM 预检报告</h1>
+  <div class="meta">
+    工艺源：JLC v2026.12
+    &nbsp;·&nbsp; 规则源：https://www.jlc.com/portal/vtechnology.html
+    &nbsp;·&nbsp; 扫描耗时：34609 ms
+  </div>
+
+  <div class="cards"><div class="card"><div class="cv" style="color:#333">1</div><div class="cl">违例总数</div></div><div class="card"><div class="cv" style="color:#d32f2f">1</div><div class="cl">致命</div></div><div class="card"><div class="cv" style="color:#f57c00">0</div><div class="cl">加价</div></div><div class="card"><div class="cv" style="color:#1976d2">0</div><div class="cl">拖延</div></div></div>
+
+  <div class="grid2">
+    <section>
+      <h2>几何概况</h2>
+      <table><tr><td>pads</td><td>719</td></tr><tr><td>vias</td><td>380</td></tr><tr><td>tracks</td><td>2475</td></tr><tr><td>silks</td><td>0</td></tr><tr><td>nets</td><td>74</td></tr></table>
+    </section>
+    <section>
+      <h2>规则命中分布</h2>
+      <table>
+        <tr><th>规则</th><th>命中数</th></tr>
+        <tr><td><code>soldermask_bridge</code></td><td>1</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <section>
+    <h2>修复方案（自动 1 条 / 人工 0 条 · 自动率 100.0%）</h2>
+    <table>
+      <tr><th>严重级</th><th>规则</th><th>问题</th><th>位置</th><th>修复</th></tr>
+      <tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>soldermask_bridge</code></td><td>焊盘 c6f8775d195ebce7e33/c6f8775d195ebce7e34 之间阻焊桥仅 0.098 mm &lt; 下限 0.100 mm（层 top，存在连锡风险）</td><td><small>48.26, 6.51</small></td><td><code>move_pad</code> c6f8775d195ebce7e34 <small>dx=+0.012, dy=+0.000</small></td></tr>
+    </table>
+  </section>
+
+  <div class="foot">
+    本报告由 dfm-guard 自动生成 · 工艺阈值以板厂最新工艺文件为准<br>
+    嘉立创EDA AI生态热身赛 · #嘉立创EDA AI生态热身赛
+  </div>
+</div>
+</body>
+</html>
