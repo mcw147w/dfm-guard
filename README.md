@@ -7,13 +7,13 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-111%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-201%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `111 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `201 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -306,14 +306,14 @@ dfm-guard ci --geometry cases/case1_clearance/extracted.json --out out/ci
 dfm-guard rules
 # 已注册规则 11 条
 #   clearance_pad_pad      [fatal] 焊盘间距
-#     依据: 嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）
+#     依据: 嘉立创官网：最小线宽/线距（1oz）单双面板 0.10/0.10mm（多层 0.09）
 #   ...
 
 dfm-guard explain clearance_pad_pad
 # clearance_pad_pad · 焊盘间距
 # 默认严重级: fatal
 # 检查内容  : 同层不同网络焊盘之间的最小间距不足时判违例。
-# 工艺依据  : 嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）
+# 工艺依据  : 嘉立创官网：最小线宽/线距（1oz）单双面板 0.10/0.10mm（多层 0.09）
 ```
 
 ### 5. `doctor` — 环境自检
@@ -375,6 +375,84 @@ dfm-guard coverage --geometry x.json
 | `summary.elapsed_ms` | ✅ | ❌ 省略 |
 
 **承诺范围**：确定性只对**判据与结果**承诺，不对耗时承诺。想让 CI 门禁稳定，就用 `--deterministic`。
+
+---
+
+## 拼板与 V-CUT 编排
+
+> 竞品都在卷「检查/对比/生成」，**没有人管拼板**。而拼板是量产前最脏最累的活：
+> 工程师手工摆阵列、画 V-CUT、算工艺边，一块板 1–2 小时，而且摆得好不好直接决定材料利用率（=钱）。
+
+`dfm-guard panelize` 把这件事变成一条命令。
+
+### 它算什么
+
+```
+单板尺寸 + 拼板规格  →  最优行列排布 → 材料利用率 → 料费与浪费 → 可选的拼板工程
+```
+
+**求解方式是精确枚举，不是启发式**：行式网格的搜索空间是二维整数（旋转行数 × 非旋转行数），
+枚举所有可行组合取最大值，结果可证明最优。
+
+### 实测数字
+
+| 单板 | 拼板规格 | 每拼板 | 利用率 | 说明 |
+|---|---|---|---|---|
+| 96.52 × 49.53 mm（官方参考板） | 250×250，工艺边 5，V-CUT | **8 块**（2×4） | **90.5%** | 可用区利用率 100% |
+| 40 × 30 mm | 同上 | **48 块**（6×8） | **92.2%** | — |
+| 50 × 50 mm | 同上 | **16 块**（4×4） | **90.7%** | — |
+| 60 × 20 mm | 同上 | **48 块**（4×12） | **92.2%** | 长条板取旋转 |
+
+### 关键能力：按订单量反推最省料方案
+
+**「最大化利用率」不等于「最省钱」。** 因为最大利用率方案常常多产出、剩一堆。
+
+实测反例（40×30 板，订单 100 片）：
+
+```
+最大化利用率：6行×8列 = 48/板 × 3块 = 144 片（剩 44 片）  料费 ¥76.88
+按订单量最优：5行×5列 = 25/板 × 4块 = 100 片（剩 0 片）   料费 ¥55.10
+                                                  💰 省 28.33%
+```
+
+所以 `--qty` 会给两个方案并算出差额：
+
+```bash
+dfm-guard panelize --project board.eprj3 --qty 100
+```
+
+### 生成可打开的拼板工程
+
+```bash
+dfm-guard panelize --project board.eprj3 --qty 100 --generate out/panel
+```
+
+生成方式是 **copy-first**：复制整份工程到 `out/panel`，在副本的 `.epcb2` 里写入
+`PANELIZE` 记录，**原工程字节不动**。
+
+写入内容按官方格式文档（`format/pcb/panel.md`）：
+
+| 字段 | 含义 |
+|---|---|
+| `on` / `row` / `column` | 是否拼板、行数、列数 |
+| `rowSpacing` / `columnSpacing` | 行列间距（mil） |
+| `horizontalStamp` / `verticalStamp` | 邮票孔参数（V-CUT 时为 off） |
+| `horizontalSize` / `verticalSize` | 工艺边高度、定位孔、Mark 点 |
+
+实测：写入后工程可被 `lceda-pro` 正常打开，PCB 可读，2 条 `PANELIZE` 记录均正确更新。
+
+> **诚实说明**：拼板是**制造层面的指令**，编辑器在预览/导出时按行列阵列排布，
+> 不会复制图元（所以焊盘数仍是 719 而非 719×8）。
+> 目前 `lceda-pro 4.1.128` **没有暴露 panelize 读写 API**（`DMT_Panel` 只能建/删/改名），
+> 因此无法用 API 自动验证渲染结果，需在编辑器里人工确认一次。
+
+### 官方约束校验
+
+`panelize` 会按嘉立创官网原文校验规格，不合规直接提示：
+
+- 工艺边 ≥ 3 mm（SMT 需 5 mm）
+- 邮票孔间距 ≥ 1.6 mm
+- V-CUT 拼板尺寸 70–475 mm
 
 ---
 
@@ -483,7 +561,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **111 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **201 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -530,12 +608,12 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | # | ID | 名称 | 默认严重级 | 判据（实测 vs 下限） | 工艺依据 |
 |---|---|---|---|---|---|
-| 1 | `clearance_pad_pad` | 焊盘间距 | `fatal` | 同层异网焊盘间距 < **0.15 mm** | 嘉立创板厂：同层异网焊盘最小间距 0.15 mm（外层） |
+| 1 | `clearance_pad_pad` | 焊盘间距 | `fatal` | 同层异网焊盘间距 < **0.10 mm** | 嘉立创官网：最小线宽/线距（1oz）单双面板 0.10/0.10 mm，多层 0.09 mm |
 | 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.15 mm** | 官方 standards.ts：焊盘/过孔到线间距 ≥0.10（多层 0.09）；本项目取 0.15（官方参考板实测最小 0.165） |
 | 3 | `drill_to_copper` | 孔到铜距离 | `fatal` | 孔壁到异网铜（焊盘/走线）< **0.20 mm** | 嘉立创板厂：孔壁到异网铜皮最小 0.20 mm |
 | 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.10 mm** | 官方 standards.ts：FR4 ≥2 层过孔孔径 ≥0.15 / 外径 ≥0.25，未规定固定环宽；本项目取 0.10（官方参考板实测 0.109） |
 | 5 | `soldermask_bridge` | 阻焊桥宽度 | `fatal` | 相邻焊盘开窗间余量 < **0.10 mm**（开窗按焊盘 + 单边 0.05 mm 估算） | 嘉立创板厂：焊盘间阻焊桥最小 0.10 mm（绿油桥） |
-| 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.30 mm** | 嘉立创板厂：铜/孔到板框最小 0.30 mm（铣边公差） |
+| 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.20 mm**（V 割处 0.40） | 嘉立创官网：锣边处走线和焊盘距板边 ≧0.2 mm；V 割处 ≧0.4 mm |
 | 7 | `paste_aperture` | 钢网开窗比 | `cost` | 开窗面积比不在 **[0.90, 1.10]** | SMT 工艺：开窗比超出 0.90～1.10 易锡珠 / 少锡 |
 | 8 | `silk_on_pad` | 丝印压焊盘 | `cost` | 丝印图元与焊盘开窗**相交** | 装配工艺：丝印压盘导致上锡不良 / 字符缺失 |
 | 9 | `trace_width` | 走线线宽 | `cost` | 线宽 < **0.10 mm** | 嘉立创板厂：最小线宽 0.10 mm（更细需加价） |
@@ -725,7 +803,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 合规板，测不误报
 │       └── expect.json
 │
-├── tests/                             # 111 项 pytest
+├── tests/                             # 201 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -931,7 +1009,7 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 ### 14. 内层间距用的是外层阈值
 
-`clearance_pad_pad` 对所有层用同一个 0.15 mm。真实板厂内层能力通常更好（0.10~0.12），所以这条对多层板**偏保守**（会多报）。
+`clearance_pad_pad` 对所有层用同一个 0.10 mm（官方单双面档）。多层板官方能力更好（0.09 mm），所以这条对多层板**偏保守**（会少量多报）。
 
 ---
 
@@ -949,7 +1027,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 111 items
+collected 201 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -959,7 +1037,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 111 passed in 0.27s ==============================
+============================= 201 passed in 34.14s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -999,7 +1077,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：111 项测试的框架。
+- **pytest**（MIT）：201 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

@@ -173,6 +173,87 @@ def bar(count: int, total: int, width: int = 24, term: Term | None = None,
 # --------------------------------------------------------------------------
 # 主界面
 # --------------------------------------------------------------------------
+def render_panel_plan(board_w: float, board_h: float, result, spec,
+                      cost: dict | None = None,
+                      qty_cmp: dict | None = None,
+                      term: Term | None = None,
+                      width: int = 72) -> str:
+    """渲染拼板方案：ASCII 拼板图 + 数字。
+
+    Args:
+        board_w/h: 单板尺寸 mm
+        result: panelize.PackingResult
+        spec: panelize.PanelSpec
+        cost: panelize.panel_cost() 结果
+        qty_cmp: panelize.compare_max_vs_qty() 结果
+    """
+    term = term or Term()
+    out: list[str] = []
+    out.append("")
+    out.append(term.head("  ╔══════════════════════════════════════════════════╗"))
+    out.append(term.head("  ║        dfm-guard · 拼板编排求解                   ║"))
+    out.append(term.head("  ╚══════════════════════════════════════════════════╝"))
+    out.append("")
+
+    out.append(term.bold("  【输入】"))
+    out.append(f"    单板 {board_w:.2f} × {board_h:.2f} mm")
+    out.append(f"    拼板上限 {spec.max_w:.0f} × {spec.max_h:.0f} mm   "
+               f"工艺边 {spec.rail:.1f} mm   间距 {spec.spacing:.1f} mm")
+    out.append(f"    分离方式 {spec.cut.value.upper()}")
+    out.append("")
+
+    if not result.ok:
+        out.append(term.fatal(f"  ✗ 无法拼板：{result.reason}"))
+        out.append("")
+        return "\n".join(out)
+
+    out.append(term.bold("  【最优排布】"))
+    out.append(f"    {result.total} 块/拼板   "
+               f"{result.row_count} 行 × 最多 {result.max_cols} 列")
+    out.append(f"    实际拼板 {result.panel_w:.2f} × {result.panel_h:.2f} mm")
+    out.append(f"    材料利用率 {term.bold(f'{result.utilization*100:.1f}%')}   "
+               f"可用区利用率 {result.usable_utilization*100:.1f}%")
+    out.append("")
+
+    # ---- ASCII 拼板图 ----
+    out.append(term.bold("  【拼板示意】"))
+    out.append(term.dim(f"    ┌{'─' * 34}┐  ← 工艺边 {spec.rail:.0f}mm"))
+    for row in result.rows:
+        cells = []
+        for _ in range(row.count):
+            tag = "▭" if not row.rotated else "▯"
+            cells.append(tag)
+        line = "  ".join(cells)
+        out.append("    │ " + pad(line, 30) + " │")
+    out.append(term.dim(f"    └{'─' * 34}┘"))
+    out.append(term.dim("    ▭ 正常朝向   ▯ 旋转 90°"))
+    out.append("")
+
+    # ---- 成本 ----
+    if cost and cost.get("ok"):
+        out.append(term.bold("  【成本】"))
+        out.append(f"    需要拼板 {cost['panels_needed']} 块  "
+                   f"共产 {cost['produced']} 片（余 {cost['surplus']} 片）")
+        out.append(f"    用料 {cost['panel_area_m2']*1e4:.0f} cm²   "
+                   f"浪费 {cost['waste_area_m2']*1e4:.0f} cm²")
+        out.append("    料费 " + term.bold(f"¥{cost['cost_actual']:.2f}"))
+        out.append("")
+
+    # ---- 按量优化对比 ----
+    if qty_cmp and qty_cmp.get("saving_cny", 0) > 0:
+        qo = qty_cmp["qty_optimized"]
+        out.append(term.paint(
+            f"  💰 按订单量优化可省 ¥{qty_cmp['saving_cny']}"
+            f"（{qty_cmp['saving_pct']}%）", C.GREEN))
+        out.append(f"    改用 {qo['rows']}行×{qo['cols']}列 = {qo['per_panel']}块/拼板 "
+                   f"× {qo['panels']}块 = {qo['produced']}片（余 {qo['surplus']}）")
+        out.append("")
+
+    out.append(term.dim("  拼板参数已符合嘉立创官方约束；实际下单前请复核工艺边与 V-CUT 间距。"))
+    out.append("")
+    return "\n".join(out)
+
+
 def render_dashboard(result, clusters=None, cost=None,
                      term: Term | None = None,
                      width: int = 72) -> str:

@@ -1,15 +1,15 @@
-"""批量验证：对所有第三方板跑 DFM 检查，产出汇总表。
+"""批量评测：对所有第三方/官方板跑 DFM 检查，产出可复现的实测表。
 
-目的：证明工具在**别人的板子**上也能跑，而不只是我自造的案例。
+诚实原则：
+  - 静态模式拿不到器件焊盘（封装库不在工程文件里），这是硬限制
+  - 报告里必须区分「完整提取(CLI)」和「静态提取」两种来源
+  - 解析失败的板子也要列出来，不能只报成功的
 
-用法：
-  python scripts/evaluate_all.py
-输出：
-  third_party/eval_report.md   人可读汇总
-  third_party/eval_report.json 机器可读
+用法:
+  python scripts/evaluate_all.py              # 静态模式（零依赖）
+  python scripts/evaluate_all.py --cli        # CLI 模式（需编辑器运行）
 """
 import json
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -17,22 +17,19 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, "src")
 
-EXE = r"D:\lceda-pro\lceda-pro.EXE"
-TP = Path("third_party")
-OUT = Path("out/eval")
-
 from dfm_agent.config import load_config
-from dfm_agent.epcb2 import read_pcb
+from dfm_agent.epcb2 import parse_epcb2, to_geometry_dict
 from dfm_agent.extractor import from_dict
 from dfm_agent.scanner import scan
 
-
-def mil(mm_val):
-    return float(mm_val) * 0.0254
+TP = Path("third_party")
+OUT = Path("out/eval")
+# 官方参考板单独放
+OFFICIAL = Path(".cowork-temp/reference/using-easyeda-cli-to-design-pcb-with-ai-main/"
+                "board/rev3-4layer/pcb/PCB1.epcb2")
 
 
 def collect_boards():
-    """找所有含 pcb 目录的 .eprj3 工程。"""
     boards = []
     for p in TP.rglob("*.eprj3"):
         pcb_dir = p.parent / "pcb"
@@ -42,174 +39,116 @@ def collect_boards():
         if not epcb2:
             continue
         boards.append({
-            "name": p.parent.name,
-            "rel": str(p.relative_to(TP)),
+            "name": str(p.parent.relative_to(TP)).replace("\\", "/"),
             "epcb2": epcb2[0],
         })
+    # 官方板
+    if OFFICIAL.exists():
+        boards.append({"name": "official/prompt-badge-4layer", "epcb2": OFFICIAL})
     return boards
-
-
-def static_extract(epcb2_path: Path):
-    """从 .epcb2 静态提取几何（不打开编辑器）。"""
-    from dfm_agent.epcb2 import _outline_layer_ids, _parse_lines, extract_board
-
-    recs = _parse_lines(epcb2_path.read_text(encoding="utf-8", errors="replace"))
-    board = extract_board(recs)
-    if not board.get("ok"):
-        return None, board
-
-    # 找铜层 id（top/bottom）
-    copper_ids = set()
-    for h, b in recs:
-        if h.get("type") == "LAYER" and isinstance(b, dict):
-            lt = b.get("layerType")
-            if lt in ("TOP", "BOTTOM") and isinstance(b.get("layerId"), int):
-                copper_ids.add(b["layerId"])
-
-    pads, vias, tracks = [], [], []
-    for h, b in recs:
-        if not isinstance(b, dict):
-            continue
-        t = h.get("type")
-        lid = b.get("layerId")
-        top_id = min(copper_ids) if copper_ids else 1
-        layer = "top" if lid == top_id else "bottom"
-
-        if t == "PAD":
-            dp = b.get("defaultPad") or {}
-            if not isinstance(dp, dict):
-                continue
-            w = dp.get("width")
-            hgt = dp.get("height")
-            cx, cy = b.get("centerX"), b.get("centerY")
-            if None in (w, hgt, cx, cy):
-                continue
-            hole = b.get("hole")
-            is_tht = isinstance(hole, dict) and hole
-            pads.append({
-                "id": str(h.get("id")),
-                "net": b.get("netName") or "",
-                "x": mil(cx) + board["x0"],
-                "y": mil(cy) + board["y0"],
-                "w": mil(w), "h": mil(hgt),
-                "shape": "rect",
-                "rot": float(b.get("padAngle") or 0),
-                "layer": "top" if b.get("layerId") in copper_ids else "bottom",
-                "is_smd": not is_tht, "paste": not is_tht,
-            })
-        elif t == "VIA":
-            d = b.get("holeDiameter")
-            dia = b.get("diameter")
-            x, y = b.get("x"), b.get("y")
-            if None in (d, dia, x, y):
-                continue
-            vias.append({
-                "id": str(h.get("id")), "net": b.get("netName") or "",
-                "x": mil(x) + board["x0"], "y": mil(y) + board["y0"],
-                "drill": mil(d), "pad": mil(dia),
-            })
-        elif t == "LINE":
-            x1, y1, x2, y2 = (b.get(k) for k in ("startX", "startY", "endX", "endY"))
-            w = b.get("width")
-            if None in (x1, y1, x2, y2, w):
-                continue
-            tracks.append({
-                "id": str(h.get("id")), "net": b.get("netName") or "",
-                "width": mil(w),
-                "pts": [[mil(x1) + board["x0"], mil(y1) + board["y0"]],
-                        [mil(x2) + board["x0"], mil(y2) + board["y0"]]],
-                "layer": "top",
-            })
-
-    nets = {}
-    for o in pads + vias + tracks:
-        if o["net"]:
-            nets[o["net"]] = nets.get(o["net"], 0) + 1
-
-    geo = {
-        "_comment": f"静态解析自 {epcb2_path.name}",
-        "board": {
-            "width": board["width"], "height": board["height"],
-            "layer_stack": ["L1", "L2"], "is_panel": False, "vcut_enabled": False,
-        },
-        "pads": pads, "vias": vias, "tracks": tracks, "silks": [], "nets": nets,
-    }
-    return geo, board
 
 
 def main():
     cfg = load_config()
     boards = collect_boards()
-    print(f"发现 {len(boards)} 块含 PCB 的第三方工程\n")
-
     OUT.mkdir(parents=True, exist_ok=True)
+
+    print(f"共发现 {len(boards)} 块含 PCB 的工程\n")
     rows = []
 
     for i, bd in enumerate(boards, 1):
-        name = bd["rel"].replace("\\", "/")
+        name = bd["name"]
         try:
-            geo_dict, board_info = static_extract(bd["epcb2"])
+            res = parse_epcb2(bd["epcb2"])
         except Exception as e:
-            rows.append({"board": name, "status": "error", "reason": str(e)[:80]})
-            print(f"[{i}/{len(boards)}] {name[:50]:<50} 解析失败: {e}")
+            rows.append({"board": name, "status": "parse_error",
+                         "reason": str(e)[:60]})
+            print(f"[{i:>2}/{len(boards)}] {name[:46]:<46} 解析失败")
             continue
 
-        if geo_dict is None:
+        if not res.board_ok:
             rows.append({"board": name, "status": "no_outline",
-                         "reason": board_info.get("reason", "")})
-            print(f"[{i}/{len(boards)}] {name[:50]:<50} 无板框")
+                         "reason": "未找到板框"})
+            print(f"[{i:>2}/{len(boards)}] {name[:46]:<46} 无板框")
             continue
 
         try:
-            geo = from_dict(geo_dict)
+            geo = from_dict(to_geometry_dict(res))
             t0 = time.perf_counter()
-            res = scan(geo, cfg=cfg)
+            sr = scan(geo, cfg=cfg)
             dt = (time.perf_counter() - t0) * 1000
         except Exception as e:
-            rows.append({"board": name, "status": "scan_error", "reason": str(e)[:80]})
-            print(f"[{i}/{len(boards)}] {name[:50]:<50} 扫描失败: {e}")
+            rows.append({"board": name, "status": "scan_error",
+                         "reason": str(e)[:60]})
+            print(f"[{i:>2}/{len(boards)}] {name[:46]:<46} 扫描失败")
             continue
 
         row = {
             "board": name,
             "status": "ok",
-            "board_mm": f"{board_info['width']:.1f}x{board_info['height']:.1f}",
-            "pads": len(geo.pads),
-            "vias": len(geo.vias),
-            "tracks": len(geo.tracks),
-            "violations": len(res.violations),
-            "fatal": res.fatal_count,
-            "cost": res.cost_count,
+            "board_mm": f"{res.width_mm:.1f}x{res.height_mm:.1f}",
+            "pads_resolved": res.resolved_pad_count,
+            "pads_declared": res.declared_pad_count,
+            "pads_missing": res.unresolved_pad_count,
+            "vias": len(res.vias),
+            "tracks": len(res.tracks),
+            "components": len(res.components),
+            "violations": len(sr.violations),
+            "fatal": sr.fatal_count,
+            "cost": sr.cost_count,
             "ms": round(dt, 1),
-            "by_rule": res.by_rule(),
+            "by_rule": sr.by_rule(),
         }
         rows.append(row)
-        print(f"[{i}/{len(boards)}] {name[:50]:<50} "
-              f"{len(geo.pads):>5}pad {len(geo.vias):>4}via "
-              f"→ {len(res.violations):>3}违例 {dt:>6.0f}ms")
+        miss = f" (缺{row['pads_missing']}pad)" if row["pads_missing"] else ""
+        print(f"[{i:>2}/{len(boards)}] {name[:46]:<46} "
+              f"{row['pads_resolved']:>4}pad{miss} {row['vias']:>4}via "
+              f"→ {row['violations']:>3}违例 {dt:>6.0f}ms")
 
     ok = [r for r in rows if r.get("status") == "ok"]
-    print(f"\n成功 {len(ok)}/{len(rows)} 块")
+    print(f"\n{'='*70}")
+    print(f"成功解析 {len(ok)}/{len(rows)} 块")
     if ok:
-        print(f"总计违例 {sum(r['violations'] for r in ok)} 条")
+        print(f"合计违例 {sum(r['violations'] for r in ok)} 条")
+        print(f"合计焊盘 {sum(r['pads_resolved'] for r in ok)} 个（另有 "
+              f"{sum(r['pads_missing'] for r in ok)} 个因封装库未加载未纳入）")
         print(f"平均耗时 {sum(r['ms'] for r in ok)/len(ok):.0f} ms")
 
     (OUT / "eval_report.json").write_text(
         json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    # Markdown 汇总
-    md = ["# 第三方板批量验证报告\n",
-          f"共 {len(rows)} 块工程，成功解析 {len(ok)} 块。\n",
-          "| 工程 | 板框(mm) | 焊盘 | 过孔 | 走线 | 违例 | 致命 | 耗时(ms) |",
-          "|---|---|---|---|---|---|---|---|"]
-    for r in rows:
-        if r.get("status") == "ok":
-            md.append(f"| {r['board']} | {r['board_mm']} | {r['pads']} | "
-                      f"{r['vias']} | {r['tracks']} | {r['violations']} | "
-                      f"{r['fatal']} | {r['ms']} |")
-        else:
-            md.append(f"| {r['board']} | — | — | — | — | — | — | {r.get('status')} |")
-    (OUT / "eval_report.md").write_text("\n".join(md), encoding="utf-8")
+    # Markdown
+    md = [
+        "# 第三方 + 官方板 批量验证报告",
+        "",
+        f"共 {len(rows)} 块工程，成功解析 {len(ok)} 块。",
+        "",
+        "> **提取方式**：静态解析 `.epcb2`（零依赖，不需要打开编辑器）。",
+        "> **已知限制**：器件焊盘的几何定义在封装库中，不随工程文件走，",
+        "> 因此静态模式只能拿到独立焊盘（PAD 记录），器件焊盘标注为「缺」。",
+        "> 完整焊盘需用 `--project` 模式（CLI + 编辑器加载封装库）。",
+        "",
+        "## 成功解析的板",
+        "",
+        "| 工程 | 板框(mm) | 焊盘(解析/声明) | 过孔 | 走线 | 器件 | 违例 | 致命 | 耗时(ms) |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in ok:
+        md.append(
+            f"| {r['board']} | {r['board_mm']} | "
+            f"{r['pads_resolved']}/{r['pads_declared']} | "
+            f"{r['vias']} | {r['tracks']} | {r['components']} | "
+            f"{r['violations']} | {r['fatal']} | {r['ms']} |"
+        )
+
+    bad = [r for r in rows if r.get("status") != "ok"]
+    if bad:
+        md += ["", "## 未能解析的板（如实列出）", "",
+               "| 工程 | 原因 |", "|---|---|"]
+        for r in bad:
+            md.append(f"| {r['board']} | {r.get('status')}: {r.get('reason','')} |")
+
+    (OUT / "eval_report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"\n报告: {OUT/'eval_report.md'}")
 
 

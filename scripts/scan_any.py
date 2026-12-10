@@ -2,13 +2,14 @@
 用法: python scripts/scan_any.py "<path.eprj3>" [outdir]
 """
 import json
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
-EXE = r"D:\lceda-pro\lceda-pro.EXE"
+EXE = os.environ.get("LCEDA_EXE", "lceda-pro")
 MIL = 0.0254
 
 

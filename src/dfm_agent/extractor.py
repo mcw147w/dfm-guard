@@ -534,6 +534,43 @@ def from_project(project: str | Path, cli: LcedaCli | None = None) -> Geometry:
     return from_lceda_payload(payload)
 
 
+def load_board_size(
+    project: str | Path | None = None,
+    snapshot: str | Path | None = None,
+    exe: str | None = None,
+) -> tuple[float, float, str]:
+    """只要板框尺寸时的快速路径。
+
+    优先静态解析 .epcb2（毫秒级，不需要编辑器），
+    失败再退回 CLI（慢但完整）。
+
+    Returns:
+        (width_mm, height_mm, source)  source 为 "static" / "cli" / "snapshot"
+    """
+    if snapshot:
+        geo = from_json_file(snapshot)
+        return geo.board.width, geo.board.height, "snapshot"
+
+    if project:
+        from .epcb2 import parse_epcb2
+
+        p = Path(project)
+        root = p.parent if p.is_file() else p
+        for f in root.rglob("*.epcb2"):
+            try:
+                res = parse_epcb2(f)
+            except Exception:
+                continue
+            if res.board_ok and res.width_mm > 0 and res.height_mm > 0:
+                return res.width_mm, res.height_mm, "static"
+
+        # 静态失败 -> CLI
+        geo = from_project(project, LcedaCli(exe=exe) if exe else None)
+        return geo.board.width, geo.board.height, "cli"
+
+    raise ExtractError("必须提供 --project 或 --geometry 之一")
+
+
 def load_geometry(
     project: str | Path | None = None,
     snapshot: str | Path | None = None,

@@ -1,15 +1,17 @@
 """对官方面板 rev3-4layer 走完整链路：打开 -> 找 PCB -> 提取 -> 转 Geometry -> 扫描。"""
 import json
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
-EXE = r"D:\lceda-pro\lceda-pro.EXE"
-PROJ = (r"D:\deeptutor\jlc-dfm-agent\.cowork-temp\reference"
-        r"\using-easyeda-cli-to-design-pcb-with-ai-main\board\rev3-4layer"
-        r"\prompt-badge-4layer.eprj3")
+EXE = os.environ.get("LCEDA_EXE", "lceda-pro")
+ROOT = Path(__file__).resolve().parents[1]
+PROJ = (ROOT / ".cowork-temp/reference"
+        "/using-easyeda-cli-to-design-pcb-with-ai-main/board/rev3-4layer"
+        "/prompt-badge-4layer.eprj3")
 
 
 def run(args, timeout=300):

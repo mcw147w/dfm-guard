@@ -162,6 +162,34 @@ def _build_parser() -> argparse.ArgumentParser:
     bdiff.add_argument("--json", action="store_true")
     bdiff.add_argument("--exe", default=None)
 
+    # ---- panelize（拼板编排）----
+    pz = sub.add_parser(
+        "panelize",
+        help="拼板编排：给单板尺寸求最优排布，算材料利用率与省钱额度",
+    )
+    pzsrc = pz.add_mutually_exclusive_group(required=True)
+    pzsrc.add_argument("--geometry", metavar="JSON")
+    pzsrc.add_argument("--project", metavar="EPRJ3")
+    pz.add_argument("--panel-w", type=float, default=250.0, help="拼板最大宽 mm")
+    pz.add_argument("--panel-h", type=float, default=250.0, help="拼板最大高 mm")
+    pz.add_argument("--rail", type=float, default=5.0,
+                    help="工艺边宽度 mm（默认 5，SMT 需 5，普通 3）")
+    pz.add_argument("--spacing", type=float, default=None,
+                    help="单元间距 mm（不填则按切法取默认：vcut=0, stamp=1.6）")
+    pz.add_argument("--cut", default="vcut", choices=["vcut", "stamp", "none"],
+                    help="分离方式（默认 vcut）")
+    pz.add_argument("--layer", type=int, default=2, help="层数（默认 2）")
+    pz.add_argument("--qty", type=int, default=0,
+                    help="订单数量；给了就会算「按量最省料」方案")
+    pz.add_argument("--price", type=float, default=None,
+                    help="板材单价 元/㎡（默认按层数取官网价）")
+    pz.add_argument("--generate", metavar="DIR", default=None,
+                    help="生成拼板工程到 DIR（会复制原工程，不改原作）")
+    pz.add_argument("--overwrite", action="store_true",
+                    help="生成前是否允许覆盖已存在的输出目录")
+    pz.add_argument("--json", action="store_true")
+    pz.add_argument("--exe", default=None)
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -730,6 +758,118 @@ def cmd_version(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_panelize(args: argparse.Namespace) -> int:
+    """拼板编排：求解最优排布、算成本、可选生成拼板工程。"""
+    from .panelize import (
+        CutType, PanelSpec, compare_max_vs_qty, panel_cost, solve_grid,
+    )
+
+    # 取单板尺寸：拼板只需要板框，走静态快速路径
+    try:
+        from .extractor import load_board_size
+        bw, bh, size_src = load_board_size(
+            project=args.project, snapshot=args.geometry, exe=args.exe
+        )
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+    except Exception as exc:
+        print(f"[读取板框失败] {exc}", file=sys.stderr)
+        return 3
+    if bw <= 0 or bh <= 0:
+        print(f"[尺寸无效] 板框为 {bw}×{bh}，无法拼板", file=sys.stderr)
+        return 3
+
+    cut = CutType(args.cut)
+    spacing = args.spacing
+    if spacing is None:
+        spacing = 1.6 if cut == CutType.STAMP else 0.0
+
+    spec = PanelSpec(
+        max_w=args.panel_w, max_h=args.panel_h,
+        rail=args.rail, spacing=spacing, cut=cut,
+    )
+
+    problems = spec.validate()
+    result = solve_grid(bw, bh, spec)
+
+    price = args.price
+    if price is None:
+        price = 410.0 if args.layer <= 2 else 460.0
+
+    cost = panel_cost(result, bw, bh, args.qty or 1, spec, price) if result.ok else None
+    qty_cmp = None
+    if args.qty and args.qty > 0 and result.ok:
+        qty_cmp = compare_max_vs_qty(bw, bh, args.qty, spec, price)
+
+    gen_path = None
+    if args.generate and result.ok:
+        from .panel_project import PanelGenError, generate_panel_project
+        src = args.project
+        if not src:
+            print("[生成需 --project] 生成拼板工程需要源工程路径（.eprj3），"
+                  "仅给 --geometry 无法复制工程", file=sys.stderr)
+        else:
+            try:
+                gen_path = generate_panel_project(
+                    src, args.generate, result, spec,
+                    overwrite=getattr(args, "overwrite", False),
+                )
+            except PanelGenError as exc:
+                print(f"[生成失败] {exc}", file=sys.stderr)
+
+    # ---- JSON 输出 ----
+    if args.json:
+        payload = {
+            "board": {"w": bw, "h": bh},
+            "spec": {
+                "max_w": spec.max_w, "max_h": spec.max_h, "rail": spec.rail,
+                "spacing": spec.spacing, "cut": spec.cut.value,
+            },
+            "warnings": problems,
+            "packing": (
+                {
+                    "ok": result.ok, "total": result.total,
+                    "rows": result.row_count, "cols": result.max_cols,
+                    "panel_w": result.panel_w, "panel_h": result.panel_h,
+                    "utilization": result.utilization,
+                    "usable_utilization": result.usable_utilization,
+                    "layout": [
+                        {"rotated": r.rotated, "count": r.count}
+                        for r in result.rows
+                    ],
+                } if result.ok else {"ok": False, "reason": result.reason}
+            ),
+            "cost": cost,
+            "qty_compare": qty_cmp,
+            "generated": str(gen_path) if gen_path else None,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0 if result.ok else 1
+
+    # ---- 终端输出 ----
+    from .terminal_ui import Term, render_panel_plan
+
+    term = Term(color=True)
+    print(render_panel_plan(bw, bh, result, spec, cost=cost, qty_cmp=qty_cmp,
+                            term=term))
+
+    if problems:
+        for p in problems:
+            print(f"  ⚠ 规格问题: {p}")
+        print()
+
+    if gen_path:
+        print(f"  ✅ 拼板工程已生成: {gen_path}")
+        print(f"     用 lceda-pro 打开该 .eprj3 即可看到拼板配置（行列已写入）")
+        print()
+    elif args.generate:
+        print("  ⚠ 未生成拼板工程（见上方错误）")
+        print()
+
+    return 0 if result.ok else 1
+
+
 def cmd_baseline(args: argparse.Namespace) -> int:
     """baseline 子命令分发：save / diff。"""
     if getattr(args, "bl_cmd", None) == "save":
@@ -758,6 +898,7 @@ def main(argv: list[str] | None = None) -> int:
         "coverage": cmd_coverage,
         "group": cmd_group,
         "cost": cmd_cost,
+        "panelize": cmd_panelize,
         "baseline": cmd_baseline,
         "doctor": cmd_doctor,
         "version": cmd_version,

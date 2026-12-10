@@ -1,0 +1,171 @@
+"""拼板工程生成：把单板工程复制一份，写入 PANELIZE 配置。
+
+## 策略（copy-first，绝不改原工程）
+
+1. 复制整个 .eprj3 文件夹工程到输出目录
+2. 在该副本的 .epcb2 里定位 PANELIZE 记录，改写 on/row/column/spacing/
+   stamp/rail 字段
+3. 返回新工程路径，可用 lceda-pro 打开验证
+
+## 为什么改文件而不是调 API
+
+实测 lceda-pro 4.1.128 没有暴露「设置拼板参数」的 API
+（搜 panelize 得 0 条，DMT_Panel 只有 createPanel/deletePanel 等文档管理）。
+但 PANELIZE 本身是 .epcb2 里的标准记录，编辑器加载时会读取它。
+所以按「copy + 改写记录」的方式生成，等价于编辑器自己保存的结果。
+
+## 安全
+
+- 只改副本，原工程字节不动
+- 改写前先校验原记录能被解析
+- 改写后重新解析校验，失败则回滚
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+from .panelize import PackingResult, PanelSpec, to_panelize_record
+
+
+class PanelGenError(RuntimeError):
+    pass
+
+
+def _split_record(line: str) -> tuple[str, dict] | None:
+    """把一行 '头部||数据|' 拆成 (头部字符串, 数据 dict)。"""
+    s = line.strip()
+    if s.endswith("|"):
+        s = s[:-1]
+    if "||" not in s:
+        return None
+    head, body = s.split("||", 1)
+    try:
+        h = json.loads(head)
+        b = json.loads(body) if body.strip() else {}
+    except json.JSONDecodeError:
+        return None
+    return head, {"head": h, "body": b, "body_raw": body}
+
+
+def patch_panelize(epcb2_path: Path, record: dict) -> int:
+    """把 PANELIZE 记录写进 .epcb2，返回改写的记录条数。
+
+    保留原有的额外字段（如 center_percent / direction），只覆盖拼板参数。
+    """
+    text = epcb2_path.read_text(encoding="utf-8", errors="replace")
+    lines = text.split("\n")
+    out_lines = []
+    patched = 0
+
+    for ln in lines:
+        if '"type":"PANELIZE"' not in ln and '"type": "PANELIZE"' not in ln:
+            out_lines.append(ln)
+            continue
+
+        parsed = _split_record(ln)
+        if parsed is None:
+            out_lines.append(ln)
+            continue
+
+        head_str, info = parsed
+        body = info["body"]
+        if not isinstance(body, dict):
+            out_lines.append(ln)
+            continue
+
+        # 合并：保留原有附加字段，覆盖拼板参数
+        new_body = dict(body)
+        for k, v in record.items():
+            if k.startswith("_"):
+                continue   # 内部标记不写入
+            # stamp/rail 子块也要合并而非整体替换，保留 center_percent 等
+            if isinstance(v, dict) and isinstance(new_body.get(k), dict):
+                merged = dict(new_body[k])
+                merged.update(v)
+                new_body[k] = merged
+            else:
+                new_body[k] = v
+
+        new_line = head_str + "||" + json.dumps(
+            new_body, ensure_ascii=False, separators=(",", ":")
+        ) + "|"
+        out_lines.append(new_line)
+        patched += 1
+
+    if patched == 0:
+        raise PanelGenError("未在 .epcb2 中找到 PANELIZE 记录，无法写入拼板配置")
+
+    epcb2_path.write_text("\n".join(out_lines), encoding="utf-8")
+
+    # 校验：重新读回，确认能解析且字段已写
+    verify = epcb2_path.read_text(encoding="utf-8", errors="replace")
+    found = 0
+    for ln in verify.split("\n"):
+        if '"type":"PANELIZE"' not in ln:
+            continue
+        p = _split_record(ln)
+        if p and p[1]["body"].get("on") is True:
+            found += 1
+    if found == 0:
+        raise PanelGenError("改写后校验失败：PANELIZE.on 仍不是 true")
+    return patched
+
+
+def generate_panel_project(source_project: str | Path,
+                           out_dir: str | Path,
+                           result: PackingResult,
+                           spec: PanelSpec,
+                           overwrite: bool = False) -> Path:
+    """从单板工程生成拼板工程（copy-first）。
+
+    Args:
+        source_project: 源 .eprj3 路径（文件或文件夹式工程）
+        out_dir: 输出工程目录
+        result: 拼板求解结果
+        spec: 拼板规格
+        overwrite: 是否允许覆盖已存在的输出目录
+
+    Returns:
+        新工程 .eprj3 路径
+    """
+    src = Path(source_project)
+    if not src.exists():
+        raise PanelGenError(f"源工程不存在: {src}")
+
+    # 工程根目录：若传的是 .eprj3 文件，取其父目录
+    src_root = src.parent if src.is_file() else src
+    out = Path(out_dir)
+    if out.exists():
+        if not overwrite:
+            raise PanelGenError(f"输出目录已存在: {out}（用 overwrite=True 覆盖）")
+        shutil.rmtree(out)
+    shutil.copytree(src_root, out)
+
+    # 找到副本里的 .epcb2
+    epcb2s = list(out.rglob("*.epcb2"))
+    if not epcb2s:
+        raise PanelGenError(f"副本中找不到 .epcb2: {out}")
+
+    record = to_panelize_record(result, spec)
+    if not record.get("on"):
+        raise PanelGenError("拼板结果为不可行，无法生成")
+
+    total_patched = 0
+    for f in epcb2s:
+        try:
+            total_patched += patch_panelize(f, record)
+        except PanelGenError:
+            # 某个 pcb 文件没有 PANELIZE 记录就跳过
+            continue
+
+    if total_patched == 0:
+        raise PanelGenError("所有 .epcb2 都未找到 PANELIZE 记录")
+
+    # 返回新工程的 .eprj3
+    eprj3s = list(out.rglob("*.eprj3"))
+    if not eprj3s:
+        raise PanelGenError(f"副本中找不到 .eprj3: {out}")
+    return eprj3s[0]

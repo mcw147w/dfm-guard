@@ -125,6 +125,45 @@ def _copper_layer_ids(recs) -> tuple[int, int]:
             bottom if bottom is not None else 2)
 
 
+def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | None:
+    """从板框 path 提取包围盒 (x0, y0, w, h)，单位 mil。
+
+    epcb2 里板框 path 有两种格式（实测）：
+      1) 矩形:  ["R", x, y, w, h, ...]
+      2) 折线:  [x0, y0, "L", x1, y1, x2, y2, ...]
+                首两个数字是起点，之后 "L" 表示后续两两成点。
+    统一按「取所有顶点包围盒」处理，比只认矩形更通用。
+    """
+    if not isinstance(path_data, list) or len(path_data) < 4:
+        return None
+
+    # 格式 1：矩形
+    if path_data[0] == "R":
+        try:
+            x, y, w, h = (float(v) for v in path_data[1:5])
+        except (TypeError, ValueError):
+            return None
+        return (x, y, w, h)
+
+    # 格式 2：折线/多边形 —— 提取所有数值对
+    coords: list[tuple[float, float]] = []
+    nums: list[float] = []
+    for tok in path_data:
+        if isinstance(tok, (int, float)):
+            nums.append(float(tok))
+        elif isinstance(tok, str):
+            # 命令符（L/M/Z 等）不参与坐标，但已累积的偶数个数值成对
+            continue
+    # 两两成点
+    for i in range(0, len(nums) - 1, 2):
+        coords.append((nums[i], nums[i + 1]))
+    if len(coords) < 2:
+        return None
+    xs = [c[0] for c in coords]
+    ys = [c[1] for c in coords]
+    return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+
 def parse_epcb2(path: str | Path) -> StaticResult:
     """静态解析一个 .epcb2。"""
     p = Path(path)
@@ -142,15 +181,11 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         if b.get("layerId") not in oids:
             continue
-        path_data = b.get("path")
-        if not isinstance(path_data, list) or len(path_data) < 5:
+        rect = _outline_from_path(b.get("path") or [])
+        if rect is None:
             continue
-        if path_data[0] == "R":
-            try:
-                x, y, w, hh = (float(v) for v in path_data[1:5])
-            except (TypeError, ValueError):
-                continue
-            cands.append((x * MIL, y * MIL, w * MIL, hh * MIL))
+        x, y, w, hh = rect
+        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL))
     if cands:
         x0, y0, w, hh = max(cands, key=lambda c: c[2] * c[3])
         res.board_ok = True
