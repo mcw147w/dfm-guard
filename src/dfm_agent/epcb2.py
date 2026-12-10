@@ -1,21 +1,78 @@
-"""从 .epcb2 静态解析 PCB 几何（不依赖编辑器）。
+"""静态解析 .epcb2 —— 定位与能力边界（重要）
 
-格式实测：
-  每条记录  {"type":"XXX","ticket":N,"id":"..."}||{数据}|
-  记录之间用 \n 分隔，行尾带 |
+## 能拿到什么
+  - 板框（OUTLINE 层的 POLY）
+  - 独立焊盘（PAD 记录，如测试点、定位盘）
+  - 过孔（VIA 记录）
+  - 走线（LINE 记录）
+  - 器件位置与封装名（COMPONENT + attrs.DeviceName）
+  - 拼板参数（PANELIZE 记录）
+  - 网络名（NET / PAD_NET）
 
-板框判定：找 layerType == "OUTLINE" 的 layerId，再取该层上的 POLY，
-读 path = ["R", x, y, w, h, ...]（单位 mil）。
-不能只看 polyType，官方板用的是 "NORMAL"。
+## **拿不到什么（关键）**
+  器件焊盘的几何形状。
+  .epcb2 里 COMPONENT 只记录「位置 + 角度 + 封装名」，
+  焊盘图形定义在封装库（LIB_Footprint）里，不随工程文件走。
+  COMPONENT.pinSwapInfo 列出的是 719 个焊盘 ID，但没有尺寸。
+
+  因此：静态模式的焊盘数 ≠ 实际焊盘数。
+  官方参考板静态只能解析 133 个独立焊盘，实际有 719 个。
+
+## 为什么要保留静态模式
+  CI 环境往往没有 GUI 编辑器。静态模式能在零依赖下检查
+  「板框、走线、过孔、独立焊盘」，并**明确报告未覆盖的部分**，
+  比假装查全更有价值。
+
+## 如何拿到完整几何
+  用 `lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()`
+  （见 scripts/extract_v2.js），由编辑器加载封装库后展开。
 """
 
 from __future__ import annotations
 
 import json
-import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MIL = 0.0254
+
+
+@dataclass
+class StaticResult:
+    """静态解析结果，含覆盖度自述。"""
+
+    board_ok: bool
+    width_mm: float = 0.0
+    height_mm: float = 0.0
+    x0_mm: float = 0.0
+    y0_mm: float = 0.0
+    pads: list[dict] = field(default_factory=list)
+    vias: list[dict] = field(default_factory=list)
+    tracks: list[dict] = field(default_factory=list)
+    components: list[dict] = field(default_factory=list)
+    panelize: dict | None = None
+    nets: dict[str, int] = field(default_factory=dict)
+    #: 焊盘总数（来自 pinSwapInfo），静态无法解析其几何
+    declared_pad_count: int = 0
+    #: 自述限制
+    limitations: list[str] = field(default_factory=list)
+
+    @property
+    def resolved_pad_count(self) -> int:
+        return len(self.pads)
+
+    @property
+    def unresolved_pad_count(self) -> int:
+        return max(0, self.declared_pad_count - self.resolved_pad_count)
+
+    def coverage_note(self) -> str:
+        if self.unresolved_pad_count:
+            return (
+                f"静态模式：已解析 {self.resolved_pad_count} 个独立焊盘，"
+                f"另有约 {self.unresolved_pad_count} 个器件焊盘因封装库未加载而**未纳入检查**。"
+                f"需要完整检查请用 --project 模式（需嘉立创EDA运行中）。"
+            )
+        return "静态模式：焊盘已全部解析。"
 
 
 def _parse_lines(text: str) -> list[tuple[dict, dict]]:
@@ -42,7 +99,6 @@ def _parse_lines(text: str) -> list[tuple[dict, dict]]:
 
 
 def _outline_layer_ids(recs) -> set[int]:
-    """找出所有 OUTLINE 图层的 layerId。"""
     ids = set()
     for h, b in recs:
         if h.get("type") == "LAYER" and isinstance(b, dict):
@@ -51,68 +107,196 @@ def _outline_layer_ids(recs) -> set[int]:
     return ids
 
 
-def extract_board(recs) -> dict:
-    """从板框多边形提取板框尺寸（mm）。"""
-    oids = _outline_layer_ids(recs)
-    if not oids:
-        return {"ok": False, "reason": "未找到 OUTLINE 图层"}
+def _copper_layer_ids(recs) -> tuple[int, int]:
+    """返回 (top_id, bottom_id)。找不到时退回 (1, 2)。"""
+    top = bottom = None
+    for h, b in recs:
+        if h.get("type") != "LAYER" or not isinstance(b, dict):
+            continue
+        lt = b.get("layerType")
+        lid = b.get("layerId")
+        if not isinstance(lid, int):
+            continue
+        if lt == "TOP":
+            top = lid
+        elif lt == "BOTTOM":
+            bottom = lid
+    return (top if top is not None else 1,
+            bottom if bottom is not None else 2)
 
-    candidates = []
+
+def parse_epcb2(path: str | Path) -> StaticResult:
+    """静态解析一个 .epcb2。"""
+    p = Path(path)
+    recs = _parse_lines(p.read_text(encoding="utf-8", errors="replace"))
+
+    oids = _outline_layer_ids(recs)
+    top_id, bottom_id = _copper_layer_ids(recs)
+
+    res = StaticResult(board_ok=False)
+
+    # ---- 板框 ----
+    cands = []
     for h, b in recs:
         if h.get("type") != "POLY" or not isinstance(b, dict):
             continue
         if b.get("layerId") not in oids:
             continue
-        path = b.get("path")
-        if not isinstance(path, list) or len(path) < 5:
+        path_data = b.get("path")
+        if not isinstance(path_data, list) or len(path_data) < 5:
             continue
-        if path[0] == "R":
-            # ["R", x, y, w, h, ...] 单位 mil
+        if path_data[0] == "R":
             try:
-                x, y, w, hgt = (float(v) for v in path[1:5])
+                x, y, w, hh = (float(v) for v in path_data[1:5])
             except (TypeError, ValueError):
                 continue
-            candidates.append({
-                "x0": x * MIL, "y0": y * MIL,
-                "w": w * MIL, "h": hgt * MIL,
-                "raw": path,
-            })
+            cands.append((x * MIL, y * MIL, w * MIL, hh * MIL))
+    if cands:
+        x0, y0, w, hh = max(cands, key=lambda c: c[2] * c[3])
+        res.board_ok = True
+        res.width_mm, res.height_mm = round(w, 4), round(hh, 4)
+        res.x0_mm, res.y0_mm = round(x0, 4), round(y0, 4)
 
-    if not candidates:
-        return {"ok": False, "reason": "板框层上无可用矩形 POLY"}
+    def to_world(cx: float, cy: float) -> tuple[float, float]:
+        return (mil(cx) + res.x0_mm, mil(cy) + res.y0_mm)
 
-    # 取面积最大的作为主板框（拼板时可能有多块）
-    main = max(candidates, key=lambda c: c["w"] * c["h"])
+    # ---- 独立焊盘 ----
+    for h, b in recs:
+        if h.get("type") != "PAD" or not isinstance(b, dict):
+            continue
+        dp = b.get("defaultPad")
+        if not isinstance(dp, dict):
+            continue
+        w, hh = dp.get("width"), dp.get("height")
+        cx, cy = b.get("centerX"), b.get("centerY")
+        if None in (w, hh, cx, cy):
+            continue
+        is_tht = isinstance(b.get("hole"), dict) and b.get("hole")
+        lid = b.get("layerId")
+        res.pads.append({
+            "id": str(h.get("id")),
+            "net": b.get("netName") or "",
+            "x": round(mil(cx) + res.x0_mm, 4),
+            "y": round(mil(cy) + res.y0_mm, 4),
+            "w": round(mil(w), 4),
+            "h": round(mil(hh), 4),
+            "shape": "rect",
+            "rot": float(b.get("padAngle") or 0),
+            "layer": "top" if lid == top_id else "bottom",
+            "is_smd": not is_tht,
+            "paste": not is_tht,
+        })
+
+    # ---- 过孔 ----
+    # 字段名实际是 centerX/centerY + holeDiameter + viaDiameter（不是 x/y/diameter）
+    for h, b in recs:
+        if h.get("type") != "VIA" or not isinstance(b, dict):
+            continue
+        drill = b.get("holeDiameter")
+        dia = b.get("viaDiameter") or b.get("diameter")
+        cx = b.get("centerX", b.get("x"))
+        cy = b.get("centerY", b.get("y"))
+        if None in (drill, dia, cx, cy):
+            continue
+        res.vias.append({
+            "id": str(h.get("id")),
+            "net": b.get("netName") or "",
+            "x": round(mil(cx) + res.x0_mm, 4),
+            "y": round(mil(cy) + res.y0_mm, 4),
+            "drill": round(mil(drill), 4),
+            "pad": round(mil(dia), 4),
+        })
+
+    # ---- 走线 ----
+    for h, b in recs:
+        if h.get("type") != "LINE" or not isinstance(b, dict):
+            continue
+        x1 = b.get("startX")
+        y1 = b.get("startY")
+        x2 = b.get("endX")
+        y2 = b.get("endY")
+        w = b.get("width")
+        if None in (x1, y1, x2, y2, w):
+            continue
+        lid = b.get("layerId")
+        res.tracks.append({
+            "id": str(h.get("id")),
+            "net": b.get("netName") or "",
+            "width": round(mil(w), 4),
+            "pts": [[round(mil(x1) + res.x0_mm, 4), round(mil(y1) + res.y0_mm, 4)],
+                    [round(mil(x2) + res.x0_mm, 4), round(mil(y2) + res.y0_mm, 4)]],
+            "layer": "top" if lid == top_id else "bottom",
+        })
+
+    # ---- 器件 + 声明焊盘数 ----
+    declared = 0
+    for h, b in recs:
+        if h.get("type") != "COMPONENT" or not isinstance(b, dict):
+            continue
+        psi = b.get("pinSwapInfo") or {}
+        declared += len(psi)
+        dev = ""
+        attrs = b.get("attrs") or {}
+        raw = attrs.get("DeviceName")
+        if isinstance(raw, str):
+            try:
+                dev = json.loads(raw).get("name", "")
+            except json.JSONDecodeError:
+                dev = ""
+        res.components.append({
+            "id": str(h.get("id")),
+            "x": round(mil(b.get("x") or 0) + res.x0_mm, 4),
+            "y": round(mil(b.get("y") or 0) + res.y0_mm, 4),
+            "angle": float(b.get("angle") or 0),
+            "device": dev,
+            "pads": len(psi),
+        })
+    res.declared_pad_count = declared
+
+    # ---- 拼板 ----
+    for h, b in recs:
+        if h.get("type") == "PANELIZE" and isinstance(b, dict):
+            res.panelize = b
+            break
+
+    # ---- 网络 ----
+    for h, b in recs:
+        if h.get("type") == "PAD_NET" and isinstance(b, dict):
+            net = b.get("padNet")
+            if net:
+                res.nets[net] = res.nets.get(net, 0) + 1
+
+    # ---- 限制自述 ----
+    if res.unresolved_pad_count > 0:
+        res.limitations.append(
+            f"{res.unresolved_pad_count} 个器件焊盘的几何在封装库中，"
+            f"静态模式无法解析（需 --project 模式）"
+        )
+    if not res.board_ok:
+        res.limitations.append("未找到板框（OUTLINE 层无矩形 POLY）")
+
+    return res
+
+
+def mil(v) -> float:
+    return float(v) * MIL
+
+
+def to_geometry_dict(res: StaticResult) -> dict:
+    """转成 dfm_agent 能吃的 extracted.json 结构。"""
+    layers = ["L1", "L2"]
     return {
-        "ok": True,
-        "width": round(main["w"], 4),
-        "height": round(main["h"], 4),
-        "x0": round(main["x0"], 4),
-        "y0": round(main["y0"], 4),
-        "count": len(candidates),
-        "raw_path": main["raw"],
+        "_comment": "静态解析（未加载封装库，器件焊盘未包含）",
+        "board": {
+            "width": res.width_mm,
+            "height": res.height_mm,
+            "layer_stack": layers,
+            "is_panel": bool(res.panelize and res.panelize.get("on")),
+            "vcut_enabled": False,
+        },
+        "pads": res.pads,
+        "vias": res.vias,
+        "tracks": res.tracks,
+        "silks": [],
+        "nets": res.nets,
     }
-
-
-def read_pcb(path: str | Path) -> dict:
-    """读取一个 .epcb2，返回 {board, records_count, ...}。"""
-    p = Path(path)
-    recs = _parse_lines(p.read_text(encoding="utf-8", errors="replace"))
-    return {
-        "file": str(p),
-        "records": len(recs),
-        "board": extract_board(recs),
-    }
-
-
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    for arg in sys.argv[1:]:
-        r = read_pcb(arg)
-        print(f"{Path(arg).name}: {r['records']} 条记录")
-        b = r["board"]
-        if b["ok"]:
-            print(f"  板框 {b['width']} x {b['height']} mm  "
-                  f"(原点 {b['x0']}, {b['y0']}; 共 {b['count']} 块)")
-        else:
-            print(f"  板框解析失败: {b['reason']}")
