@@ -187,6 +187,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="生成拼板工程到 DIR（会复制原工程，不改原作）")
     pz.add_argument("--overwrite", action="store_true",
                     help="生成前是否允许覆盖已存在的输出目录")
+    pz.add_argument("--no-validate", action="store_true",
+                    help="生成后跳过官方 format validate 校验（默认会校验）")
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
@@ -803,6 +805,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         qty_cmp = compare_max_vs_qty(bw, bh, args.qty, spec, price)
 
     gen_path = None
+    gen_check = None
     if args.generate and result.ok:
         from .panel_project import PanelGenError, generate_panel_project
         src = args.project
@@ -817,6 +820,17 @@ def cmd_panelize(args: argparse.Namespace) -> int:
                 )
             except PanelGenError as exc:
                 print(f"[生成失败] {exc}", file=sys.stderr)
+
+            # 生成后用官方 format validate 自校验
+            if gen_path and not getattr(args, "no_validate", False):
+                from .validate import compare
+                src_root = Path(src).parent if Path(src).is_file() else Path(src)
+                try:
+                    orig_epcb = next(Path(src_root).rglob("*.epcb2"))
+                    gen_epcb = next(Path(args.generate).rglob("*.epcb2"))
+                    gen_check = compare(orig_epcb, gen_epcb)
+                except StopIteration:
+                    pass
 
     # ---- JSON 输出 ----
     if args.json:
@@ -843,8 +857,12 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             "cost": cost,
             "qty_compare": qty_cmp,
             "generated": str(gen_path) if gen_path else None,
+            "generated_validation": gen_check.to_dict() if gen_check else None,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
+        # 生成后校验不干净 -> 退出码 1
+        if gen_check is not None and not gen_check.clean:
+            return 1
         return 0 if result.ok else 1
 
     # ---- 终端输出 ----
@@ -863,10 +881,26 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         print(f"  ✅ 拼板工程已生成: {gen_path}")
         print(f"     用 lceda-pro 打开该 .eprj3 即可看到拼板配置（行列已写入）")
         print()
+        if gen_check is not None:
+            if not gen_check.available:
+                print(f"  ⚠ 官方格式校验未执行：{gen_check.reason}")
+                print()
+            elif gen_check.clean:
+                print(f"  ✅ 官方格式校验通过（不新增问题）")
+                print(f"     {gen_check.summary()}")
+                print()
+            else:
+                print(f"  ⛔ 官方格式校验发现新增问题，请勿直接下单")
+                print(f"     {gen_check.summary()}")
+                if gen_check.new_codes:
+                    print(f"     新增错误码: {sorted(gen_check.new_codes)}")
+                print()
     elif args.generate:
         print("  ⚠ 未生成拼板工程（见上方错误）")
         print()
 
+    if gen_check is not None and not gen_check.clean:
+        return 1
     return 0 if result.ok else 1
 
 

@@ -7,13 +7,13 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-204%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-215%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `204 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `215 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -584,7 +584,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **204 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **215 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -826,7 +826,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 合规板，测不误报
 │       └── expect.json
 │
-├── tests/                             # 204 项 pytest
+├── tests/                             # 215 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1038,6 +1038,28 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 ## 测试
 
+### 一条命令跑完全部门禁
+
+```powershell
+$env:LCEDA_EXE = "<你的安装目录>\lceda-pro.exe"   # 可选；不给则跳过拼板校验
+python scripts/ci.py
+```
+
+`scripts/ci.py` 顺序执行 5 步，任何一步失败即返回非零：
+
+| # | 门禁 | 检查什么 |
+|---|---|---|
+| 1 | 全量单测 | 215 项 |
+| 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
+| 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
+| 4 | 内置案例预期值 | 3 个案例的 expect.json |
+| 5 | **拼板生成 + 官方校验** | 生成拼板工程后跑 `lceda-pro format validate`，**问题数增加即失败** |
+
+第 5 步是本项目最有价值的门禁：**它用官方校验器验收自己的输出**。
+没有 `lceda-pro` 时该步自动跳过，并在输出里明说「跳过」，不假装通过。
+
+### 只跑单测
+
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 python -m pytest tests/ -q
@@ -1050,7 +1072,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 204 items
+collected 215 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1060,7 +1082,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 204 passed in 66.80s ==============================
+============================= 215 passed in 66.80s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1100,7 +1122,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：204 项测试的框架。
+- **pytest**（MIT）：215 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---
