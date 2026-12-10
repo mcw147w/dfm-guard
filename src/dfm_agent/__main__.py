@@ -47,6 +47,13 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="把机器可读结果打印到 stdout")
     s.add_argument("--quiet", action="store_true", help="不打印摘要")
     s.add_argument(
+        "--ui", action="store_true",
+        help="以终端仪表盘形式输出（含聚类与成本），需要 TTY 才能上色",
+    )
+    s.add_argument(
+        "--no-color", action="store_true", help="禁用 ANSI 颜色",
+    )
+    s.add_argument(
         "--deterministic", action="store_true",
         help="确定性输出：省略耗时等运行态字段，同一输入两次扫描产出逐字节相同的 JSON",
     )
@@ -259,6 +266,27 @@ def cmd_scan(args: argparse.Namespace) -> int:
     det = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det)
     html_path = write_html(result, out_dir / "report.html")
+
+    # --ui: 终端仪表盘（含聚类 + 成本），优先于普通摘要
+    if getattr(args, "ui", False):
+        from .clustering import cluster as do_cluster
+        from .cost import estimate
+        from .terminal_ui import Term, render_dashboard
+
+        term = Term(color=not getattr(args, "no_color", False))
+        clusters = do_cluster(result.violations)
+        b = geo.board
+        cost = estimate(
+            width_mm=b.width, height_mm=b.height,
+            layers=cfg.get("profile_layers", 2) if isinstance(cfg, dict) else 2,
+            qty=5, finish="osp", fatal_count=result.fatal_count,
+        )
+        print(render_dashboard(result, clusters=clusters, cost=cost, term=term))
+        if not args.quiet:
+            print(f"  报告: {html_path}")
+            print(f"    JSON: {json_path}")
+        return result.exit_code()
+
     _print_scan(result, json_path, html_path, args.quiet,
                 getattr(args, "json", False), deterministic=det)
     return result.exit_code()
