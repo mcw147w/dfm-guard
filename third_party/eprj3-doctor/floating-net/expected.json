@@ -1,0 +1,11 @@
+{
+  "case": "floating-net",
+  "description": "坏板：R1 引脚脱离导线悬空，触发 E001（2 个引脚悬空 error）",
+  "strict": false,
+  "expected_exit_code": 1,
+  "expected_error": 2,
+  "expected_warning": 0,
+  "expected_rule_ids": [
+    "E001"
+  ]
+}

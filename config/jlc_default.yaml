@@ -20,14 +20,21 @@ version: "2026.12"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 
 # ---- 常规双面/多层板 ----
-min_pad_to_pad_mm: 0.15          # 同层异网焊盘最小间距（外层）
-min_via_to_pad_mm: 0.15          # 过孔到焊盘最小间距（官方参考板实测最小 0.165）
-min_annular_ring_mm: 0.10        # 过孔最小环宽（官方参考板 0.109；官方硬约束为孔径/外径，见文件头）
-min_drill_to_copper_mm: 0.20     # 孔壁到铜最小距离
-min_soldermask_bridge_mm: 0.10   # 阻焊桥最小宽度
+# 官方原文（vtechnology.html）：
+#   「最小线宽/线距（1oz）单双面板 0.10/0.10mm，多层板 0.09/0.09mm」
+#   「焊盘边到线边间距(1oz) ≧0.1mm，BGA焊盘到线最小0.09mm」
+#   「最小阻焊桥: 1oz 绿红黄蓝紫 焊盘间距≧0.10mm；黑白色油墨 ≧0.13mm；2oz ≧0.20mm」
+#   「锣边处走线和焊盘距板边距离≧0.2mm」「V割处 ≧0.4mm」
+#   「外径必须比内径大0.1mm，推荐大0.15mm以上」
+#   「过孔孔边到孔边最小间隙0.2mm」
+min_pad_to_pad_mm: 0.10          # 官方硬下限 0.10（原为 0.15 的经验值，会误报）
+min_via_to_pad_mm: 0.15          # 官方参考板实测最小 0.165，取 0.15 保守
+min_annular_ring_mm: 0.10        # 官方参考板 0.109；官方硬约束为孔径/外径，见文件头
+min_drill_to_copper_mm: 0.20     # 孔壁到铜最小距离（对应官方「孔边到孔边 0.2」）
+min_soldermask_bridge_mm: 0.10   # 官方 1oz 绿色油墨 0.10；黑白色需 0.13，见 profile
 soldermask_expansion_mm: 0.05    # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
-min_trace_width_mm: 0.10         # 最小线宽
-min_board_edge_margin_mm: 0.30   # 铜/孔到板边最小距离
+min_trace_width_mm: 0.10         # 官方 单双面 0.10；多层 0.09
+min_board_edge_margin_mm: 0.20   # 官方锣边 0.20（原为 0.30，明显偏严）
 
 # ---- 走线间距（补 WIDEN_TRACE 的安全缺口）----
 # 没有这条，「加宽走线」这类修复可能把线撞到邻线却复扫查不出来。
@@ -39,11 +46,16 @@ paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10   # 上限
 
 # ---- 拼板 ----
+# 官方：V割默认0间隙；邮票孔默认 1.6mm 或 2mm 拼板间隙；工艺边最小 3mm（SMT需5mm）
 min_panel_spacing_mm: 1.60       # 拼板间距下限（铣槽拼板）
+min_panel_rail_mm: 3.00          # 工艺边最小宽度
+min_panel_rail_smt_mm: 5.00      # SMT 需要的工艺边宽度
 
 # ---- V-CUT ----
-vcut_min_tab_mm: 3.00            # V-CUT 连接筋最小宽度
-vcut_clearance_mm: 0.50          # 器件/铜到 V-CUT 线最小距离
+# 官方 server_guide_69：「V割处走线和焊盘距板边距离≧0.4mm」
+#                    「相邻两条V割线间隔3mm(极限2mm)」
+vcut_min_tab_mm: 2.00            # V-CUT 连接筋最小宽度（官方极限 2mm）
+vcut_clearance_mm: 0.40          # 器件/铜到 V-CUT 线最小距离（官方 0.4）
 
 # ---- 严重级映射（哪一类规则算 fatal / cost / delay）----
 severity:

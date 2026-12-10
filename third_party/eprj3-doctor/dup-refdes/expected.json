@@ -1,0 +1,11 @@
+{
+  "case": "dup-refdes",
+  "description": "坏板：P1 中 R2 改为 R1 导致位号重复，触发 E002（2 条重复定位 error）",
+  "strict": false,
+  "expected_exit_code": 1,
+  "expected_error": 2,
+  "expected_warning": 0,
+  "expected_rule_ids": [
+    "E002"
+  ]
+}

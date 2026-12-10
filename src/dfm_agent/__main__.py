@@ -101,6 +101,33 @@ def _build_parser() -> argparse.ArgumentParser:
     # ---- doctor / version ----
     d = sub.add_parser("doctor", help="环境自检（CLI 是否可用）")
     d.add_argument("--exe", default=None)
+
+    # ---- group（告警聚类）----
+    g = sub.add_parser(
+        "group", help="把成堆违例聚成几组，告诉你「改一处能解几片」"
+    )
+    gsrc = g.add_mutually_exclusive_group(required=True)
+    gsrc.add_argument("--geometry", metavar="JSON")
+    gsrc.add_argument("--project", metavar="EPRJ3")
+    g.add_argument("--config", default=None)
+    g.add_argument("--radius", type=float, default=None,
+                   help="同根因判定半径 mm（默认 4.0）")
+    g.add_argument("--json", action="store_true")
+    g.add_argument("--exe", default=None)
+
+    # ---- cost（成本估算）----
+    cst = sub.add_parser("cost", help="按板框与层数估算下单成本，并对比表面处理")
+    csrc = cst.add_mutually_exclusive_group(required=True)
+    csrc.add_argument("--geometry", metavar="JSON")
+    csrc.add_argument("--project", metavar="EPRJ3")
+    cst.add_argument("--layers", type=int, default=2, help="层数（默认 2）")
+    cst.add_argument("--qty", type=int, default=5, help="片数（默认 5）")
+    cst.add_argument("--finish", default="osp",
+                     choices=["osp", "hasl_leadfree", "enig"],
+                     help="表面处理（默认 osp）")
+    cst.add_argument("--json", action="store_true")
+    cst.add_argument("--exe", default=None)
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -281,6 +308,113 @@ def cmd_ci(args: argparse.Namespace) -> int:
     return result.exit_code()
 
 
+def cmd_group(args: argparse.Namespace) -> int:
+    """告警聚类：把 N 条违例压成 M 组，给出「一改解一片」的动作。"""
+    from .clustering import cluster as do_cluster
+
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    result = scan(geo, cfg=cfg)
+    kwargs = {}
+    if args.radius is not None:
+        kwargs["adjacent_radius"] = args.radius
+    clusters = do_cluster(result.violations, **kwargs)
+
+    if args.json:
+        print(json.dumps(
+            {
+                "total_violations": len(result.violations),
+                "total_groups": len(clusters),
+                "compression": (
+                    f"{len(result.violations)} -> {len(clusters)}"
+                ),
+                "groups": [c.to_dict() for c in clusters],
+            },
+            ensure_ascii=False, indent=2,
+        ))
+        return result.exit_code()
+
+    n = len(result.violations)
+    m = len(clusters)
+    print(f"原始违例: {n} 条")
+    print(f"聚类后  : {m} 组")
+    if n and m:
+        print(f"压缩比  : {n/m:.1f} : 1  —— 工程师需处理 {m} 件事，而不是 {n} 件")
+    print()
+
+    for i, c in enumerate(clusters, 1):
+        print(f"[{i}] {c.rule_id}  ×{c.count}  ({c.severity})  实测 {c.measured_span}")
+        print(f"    → {c.action}")
+        if c.bbox:
+            x0, y0, x1, y1 = c.bbox
+            print(f"    位置 x[{x0:.1f},{x1:.1f}] y[{y0:.1f},{y1:.1f}]"
+                  f"  ({c.basis})")
+        print()
+    return result.exit_code()
+
+
+def cmd_cost(args: argparse.Namespace) -> int:
+    """按板框 + 层数估算成本，并对比表面处理。"""
+    from .cost import compare_finish, estimate
+
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    try:
+        cfg = load_config(None)
+    except ConfigError:
+        cfg = {}
+    result = scan(geo, cfg=cfg) if cfg else None
+    fatal = result.fatal_count if result else 0
+
+    b = geo.board
+    est = estimate(
+        width_mm=b.width, height_mm=b.height,
+        layers=args.layers, qty=args.qty,
+        finish=args.finish, fatal_count=fatal,
+    )
+    rows = compare_finish(b.width, b.height, args.layers, args.qty)
+
+    if args.json:
+        print(json.dumps(
+            {"board": {"w": b.width, "h": b.height},
+             "estimate": est.to_dict(),
+             "finish_compare": rows},
+            ensure_ascii=False, indent=2,
+        ))
+        return 0
+
+    print(f"板框  : {b.width:.2f} × {b.height:.2f} mm  "
+          f"({est.area_m2*1e4:.2f} cm²)")
+    print(f"数量  : {args.qty} 片   层数: {args.layers}")
+    print(f"板费  : ¥{est.board_cost_cny:.2f}")
+    print(f"表面处理: {est.finish}  ¥{est.finish_cost_cny:.2f}")
+    print(f"合计  : ¥{est.total_cny:.2f}")
+    if est.avoidable_rework_cny:
+        print(f"⚠ 返工风险: 存在 {fatal} 条致命项，"
+              f"一次改版返工约 ¥{est.avoidable_rework_cny:.0f}（远超板费）")
+    print("\n表面处理对比:")
+    for r in rows:
+        extra = f"  省 ¥{r['saving_vs_hasl_cny']:.2f}" if "saving_vs_hasl_cny" in r else ""
+        print(f"  {r['finish']:<16} ¥{r['total_cny']:.2f}{extra}")
+    print("\n说明: 以上为公开单价量级估算，实际以嘉立创下单系统报价为准。")
+    for note in est.notes:
+        print(f"  · {note}")
+    return 0
+
+
 def cmd_coverage(args: argparse.Namespace) -> int:
     """披露规则引擎支持范围 vs 特定输入源的覆盖范围。
 
@@ -427,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
         "rules": cmd_rules,
         "explain": cmd_explain,
         "coverage": cmd_coverage,
+        "group": cmd_group,
+        "cost": cmd_cost,
         "doctor": cmd_doctor,
         "version": cmd_version,
     }[args.cmd]

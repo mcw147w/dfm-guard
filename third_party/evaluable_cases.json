@@ -1,0 +1,101 @@
+[
+ {
+  "task": "T1-01",
+  "board": "m01_mcu_via_bite",
+  "verdict": "FAIL",
+  "total_findings": 2,
+  "my_findings": 2,
+  "my_rules": [
+   "via_to_pad"
+  ],
+  "source": "ground_truth.json"
+ },
+ {
+  "task": "T1-02",
+  "board": "m02_4l_missing_gbs",
+  "verdict": "FAIL",
+  "total_findings": 1,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "ground_truth.json"
+ },
+ {
+  "task": "T2-05",
+  "board": "m11_4l_mfg_and_cpl_drift",
+  "verdict": "FAIL",
+  "total_findings": 2,
+  "my_findings": 1,
+  "my_rules": [
+   "trace_width"
+  ],
+  "source": "ground_truth.json"
+ },
+ {
+  "task": "T2-06",
+  "board": "m12_fpc_multi_defect_triage",
+  "verdict": "FAIL",
+  "total_findings": 3,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "ground_truth.json"
+ },
+ {
+  "task": "R-T2-05",
+  "board": null,
+  "verdict": "FAIL",
+  "total_findings": 2,
+  "my_findings": 1,
+  "my_rules": [
+   "via_to_pad"
+  ],
+  "source": "real_ground_truth.json"
+ },
+ {
+  "task": "X-01",
+  "board": null,
+  "verdict": "FAIL",
+  "total_findings": 2,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "v3_extreme_ground_truth.json"
+ },
+ {
+  "task": "X-08",
+  "board": null,
+  "verdict": "FAIL",
+  "total_findings": 3,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "v3_extreme_ground_truth.json"
+ },
+ {
+  "task": "X-09",
+  "board": null,
+  "verdict": "FAIL",
+  "total_findings": 5,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "v3_extreme_ground_truth.json"
+ },
+ {
+  "task": "X-10",
+  "board": null,
+  "verdict": "FAIL",
+  "total_findings": 5,
+  "my_findings": 1,
+  "my_rules": [
+   "soldermask_bridge"
+  ],
+  "source": "v3_extreme_ground_truth.json"
+ }
+]

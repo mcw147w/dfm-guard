@@ -1,0 +1,380 @@
+{
+ "_comment": "第三方工程真实提取，来源 tp_good_raw.json",
+ "board": {
+  "width": 27.26,
+  "height": 21.46,
+  "layer_stack": [
+   "L1",
+   "L2"
+  ],
+  "is_panel": false,
+  "vcut_enabled": false
+ },
+ "pads": [
+  {
+   "id": "9cf03a61a5f6a497",
+   "net": "GND",
+   "x": 7.3419,
+   "y": 8.3373,
+   "w": 1.524,
+   "h": 1.524,
+   "shape": "rect",
+   "rot": 0.0,
+   "layer": "bottom",
+   "is_smd": false,
+   "paste": false
+  },
+  {
+   "id": "af904f310668056ee15",
+   "net": "VCC",
+   "x": 2.0003,
+   "y": 6.7041,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "af904f310668056ee16",
+   "net": "GND",
+   "x": 2.0003,
+   "y": 5.8659,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "5ccf9b954d8c22d0e15",
+   "net": "VCC",
+   "x": 5.9119,
+   "y": 2.9144,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "5ccf9b954d8c22d0e16",
+   "net": "GND",
+   "x": 5.9119,
+   "y": 2.0737,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "28ce0dbf19655c97e15",
+   "net": "VCC",
+   "x": 10.875,
+   "y": 2.9144,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "28ce0dbf19655c97e16",
+   "net": "GND",
+   "x": 10.875,
+   "y": 2.0737,
+   "w": 0.5004,
+   "h": 0.541,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "b87243e1ff41c974e9",
+   "net": "GND",
+   "x": 2.0003,
+   "y": 9.234,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "b87243e1ff41c974e10",
+   "net": "VCC",
+   "x": 2.0003,
+   "y": 16.2342,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "2951ee6307d3110be9",
+   "net": "GND",
+   "x": 13.956,
+   "y": 7.8217,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "2951ee6307d3110be10",
+   "net": "VCC",
+   "x": 13.956,
+   "y": 14.822,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "380bc0c935130ad2e9",
+   "net": "GND",
+   "x": 25.259,
+   "y": 7.0597,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "380bc0c935130ad2e10",
+   "net": "VCC",
+   "x": 25.259,
+   "y": 14.06,
+   "w": 2.9997,
+   "h": 3.5001,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "c38c215abc7bd2bee12",
+   "net": "VCC",
+   "x": 2.0003,
+   "y": 2.4826,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "c38c215abc7bd2bee13",
+   "net": "GND",
+   "x": 2.0003,
+   "y": 2.0,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "c42686f7d377f1cce12",
+   "net": "VCC",
+   "x": 2.0003,
+   "y": 4.3775,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "c42686f7d377f1cce13",
+   "net": "GND",
+   "x": 2.0003,
+   "y": 3.8949,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "1027f2d2d08df65fe12",
+   "net": "VCC",
+   "x": 10.1105,
+   "y": 19.4625,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "1027f2d2d08df65fe13",
+   "net": "GND",
+   "x": 10.1105,
+   "y": 18.9799,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "afaebda3f1ead7bce12",
+   "net": "VCC",
+   "x": 14.8552,
+   "y": 19.4625,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "afaebda3f1ead7bce13",
+   "net": "GND",
+   "x": 14.8552,
+   "y": 18.9799,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "22fe37b4a551c097e12",
+   "net": "VCC",
+   "x": 19.5974,
+   "y": 19.4625,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "22fe37b4a551c097e13",
+   "net": "GND",
+   "x": 19.5974,
+   "y": 18.9799,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "0135d3aac1cad663e12",
+   "net": "VCC",
+   "x": 24.3421,
+   "y": 19.4625,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  },
+  {
+   "id": "0135d3aac1cad663e13",
+   "net": "GND",
+   "x": 24.3421,
+   "y": 18.9799,
+   "w": 0.3023,
+   "h": 0.3251,
+   "shape": "rect",
+   "rot": 90.0,
+   "layer": "top",
+   "is_smd": true,
+   "paste": true
+  }
+ ],
+ "vias": [],
+ "tracks": [
+  {
+   "id": "62c924ee718e4734",
+   "net": "GND",
+   "width": 0.254,
+   "pts": [
+    [
+     2.0,
+     8.3386
+    ],
+    [
+     7.3429,
+     8.3386
+    ]
+   ],
+   "layer": "top"
+  },
+  {
+   "id": "b8119dca9fd1aa63",
+   "net": "GND",
+   "width": 0.254,
+   "pts": [
+    [
+     7.3429,
+     8.3386
+    ],
+    [
+     11.3964,
+     8.3386
+    ]
+   ],
+   "layer": "top"
+  }
+ ],
+ "silks": [],
+ "nets": {
+  "GND": 15,
+  "VCC": 12
+ }
+}

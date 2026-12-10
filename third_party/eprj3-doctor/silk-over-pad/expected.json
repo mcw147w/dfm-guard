@@ -1,0 +1,11 @@
+{
+  "case": "silk-over-pad",
+  "description": "坏板：C1 丝印移动至焊盘正上方（丝印压焊盘），strict 模式下触发 W001 并返回非零退出码",
+  "strict": true,
+  "expected_exit_code": 1,
+  "expected_error": 0,
+  "expected_warning": 1,
+  "expected_rule_ids": [
+    "W001"
+  ]
+}

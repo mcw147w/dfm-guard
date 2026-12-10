@@ -1,0 +1,9 @@
+{
+  "case": "good-board",
+  "description": "正常工程（好板），6 项规则全部通过且 0 误报",
+  "strict": false,
+  "expected_exit_code": 0,
+  "expected_error": 0,
+  "expected_warning": 0,
+  "expected_rule_ids": []
+}

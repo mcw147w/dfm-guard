@@ -37,17 +37,17 @@ def _run(rule_id: str, geo: Geometry, cfg: dict):
 # ---------------------------------------------------------------- clearance
 class TestClearancePadPad:
     def test_violation_when_below_limit(self, cfg):
-        # A 占 9.7~10.3，B 占 10.4~11.0，间距 0.10 < 0.15
+        # 官方硬下限 0.10mm。A 占 9.7~10.3，B 占 10.36~10.96 -> 间距 0.06
         geo = _geo(
             _board(),
             pads=[
                 Pad("A", "VCC", 10.0, 10.0, 1.0, 0.6),
-                Pad("B", "GND", 10.0, 10.7, 1.0, 0.6),
+                Pad("B", "GND", 10.0, 10.66, 1.0, 0.6),
             ],
         )
         hits = _run("clearance_pad_pad", geo, cfg)
         assert len(hits) == 1
-        assert hits[0].measured == pytest.approx(0.1, abs=1e-6)
+        assert hits[0].measured == pytest.approx(0.06, abs=1e-6)
 
     def test_no_violation_when_above_limit(self, cfg):
         geo = _geo(
@@ -234,7 +234,7 @@ class TestPanelAndVcut:
 
     def test_vcut_tab_too_narrow(self, cfg):
         board = _board(vcut_enabled=True)
-        board.vcut_tab_widths = [2.0]
+        board.vcut_tab_widths = [1.5]  # 官方极限 2.0mm，1.5 应触发
         geo = _geo(board)
         hits = _run("vcut_margin", geo, cfg)
         assert len(hits) == 1
