@@ -128,6 +128,33 @@ def _build_parser() -> argparse.ArgumentParser:
     cst.add_argument("--json", action="store_true")
     cst.add_argument("--exe", default=None)
 
+    # ---- baseline（基线快照与回归告警）----
+    bl = sub.add_parser(
+        "baseline",
+        help="基线快照与回归告警：save 存基线，diff 对比「这次改动改坏了什么」",
+    )
+    blsub = bl.add_subparsers(dest="bl_cmd", required=True)
+
+    bsave = blsub.add_parser("save", help="保存当前状态为基线")
+    bssrc = bsave.add_mutually_exclusive_group(required=True)
+    bssrc.add_argument("--geometry", metavar="JSON")
+    bssrc.add_argument("--project", metavar="EPRJ3")
+    bsave.add_argument("--config", default=None)
+    bsave.add_argument("--out", default=".dfm-baseline.json",
+                       help="基线文件路径（默认 .dfm-baseline.json）")
+    bsave.add_argument("--note", default="", help="备注，便于区分基线用途")
+    bsave.add_argument("--exe", default=None)
+
+    bdiff = blsub.add_parser("diff", help="与基线对比，报告退化/改善")
+    bdsrc = bdiff.add_mutually_exclusive_group(required=True)
+    bdsrc.add_argument("--geometry", metavar="JSON")
+    bdsrc.add_argument("--project", metavar="EPRJ3")
+    bdiff.add_argument("--config", default=None)
+    bdiff.add_argument("--base", default=".dfm-baseline.json",
+                       help="基线文件路径（默认 .dfm-baseline.json）")
+    bdiff.add_argument("--json", action="store_true")
+    bdiff.add_argument("--exe", default=None)
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -415,6 +442,136 @@ def cmd_cost(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_baseline_save(args: argparse.Namespace) -> int:
+    """把当前扫描结果存为基线快照。"""
+    from .baseline import make_snapshot, save_baseline
+    from . import __version__
+
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry,
+                            exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    result = scan(geo, cfg=cfg)
+    # 板框尺寸带进 config_used，便于快照记录
+    result.config_used["_board_w"] = geo.board.width
+    result.config_used["_board_h"] = geo.board.height
+
+    src = args.project or args.geometry or ""
+    snap = make_snapshot(result, source=src, tool_version=__version__)
+    if args.note:
+        snap["meta"]["note"] = args.note
+
+    path = save_baseline(snap, args.out)
+    s = result.by_severity()
+    print(f"基线已保存: {path}")
+    print(f"  违例 {len(result.violations)} 条"
+          f"（致命 {s['fatal']} / 加价 {s['cost']} / 拖延 {s['delay']}）")
+    print(f"  板框 {geo.board.width:.2f} × {geo.board.height:.2f} mm")
+    if args.note:
+        print(f"  备注: {args.note}")
+    print("\n下次改完后运行: dfm-guard baseline diff --project <同一工程>")
+    return 0
+
+
+def cmd_baseline_diff(args: argparse.Namespace) -> int:
+    """与基线对比，报告退化/改善/新增/消失。"""
+    from .baseline import compare, load_baseline
+
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+    try:
+        base = load_baseline(args.base)
+    except FileNotFoundError:
+        print(f"[基线不存在] {args.base}", file=sys.stderr)
+        print("先运行: dfm-guard baseline save --project <工程>", file=sys.stderr)
+        return 4
+    except ValueError as exc:
+        print(f"[基线无法读取] {exc}", file=sys.stderr)
+        return 4
+
+    try:
+        geo = load_geometry(project=args.project, snapshot=args.geometry,
+                            exe=args.exe)
+    except ExtractError as exc:
+        print(f"[提取失败] {exc}", file=sys.stderr)
+        return 3
+
+    result = scan(geo, cfg=cfg)
+    result.config_used["_board_w"] = geo.board.width
+    result.config_used["_board_h"] = geo.board.height
+    delta = compare(base, result)
+
+    if args.json:
+        print(json.dumps(delta.to_dict(), ensure_ascii=False, indent=2))
+        return delta.exit_code()
+
+    def fmt_item(it: dict) -> str:
+        loc = ""
+        if it.get("x") is not None:
+            loc = f" @({it['x']:.1f},{it['y']:.1f})"
+        m = f" {it['measured']:.4f}mm" if it.get("measured") is not None else ""
+        return f"{it['rule']}{m}{loc}"
+
+    print(f"基线时间: {delta.base_meta.get('created_at', '?')}")
+    print(f"基线违例: {delta.base_meta.get('violations', '?')} 条")
+    print(f"当前违例: {len(result.violations)} 条")
+    print()
+
+    if delta.worse == 0 and delta.better == 0:
+        print("✅ 无变化：与基线一致")
+        return 0
+
+    if delta.regressed:
+        print(f"📉 退化 {len(delta.regressed)} 处（同一对象变得更差）:")
+        for x in delta.regressed:
+            b, a = x["before"], x["after"]
+            bm = b.get("measured")
+            am = a.get("measured")
+            arrow = ""
+            if bm is not None and am is not None:
+                arrow = f"  {bm:.4f} → {am:.4f} mm"
+            print(f"    - {a['rule']} {','.join(a['objects'])}{arrow}")
+        print()
+
+    if delta.added:
+        print(f"🆕 新增 {len(delta.added)} 处（原本没有）:")
+        for it in delta.added:
+            print(f"    + {fmt_item(it)}")
+        print()
+
+    if delta.fixed:
+        print(f"📈 改善 {len(delta.fixed)} 处（同一对象变好）:")
+        for x in delta.fixed:
+            b, a = x["before"], x["after"]
+            bm, am = b.get("measured"), a.get("measured")
+            arrow = f"  {bm:.4f} → {am:.4f} mm" if bm is not None and am is not None else ""
+            print(f"    + {a['rule']} {','.join(a['objects'])}{arrow}")
+        print()
+
+    if delta.removed:
+        print(f"🗑 消失 {len(delta.removed)} 处（违例不再存在）:")
+        for it in delta.removed:
+            print(f"    - {fmt_item(it)}")
+        print()
+
+    print(f"未变: {delta.unchanged} 处")
+    print(f"结论: {delta.verdict()}")
+    if delta.exit_code():
+        print("⚠ 存在退化，建议先修复新增/恶化项再提交。")
+    return delta.exit_code()
+
+
 def cmd_coverage(args: argparse.Namespace) -> int:
     """披露规则引擎支持范围 vs 特定输入源的覆盖范围。
 
@@ -545,6 +702,16 @@ def cmd_version(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_baseline(args: argparse.Namespace) -> int:
+    """baseline 子命令分发：save / diff。"""
+    if getattr(args, "bl_cmd", None) == "save":
+        return cmd_baseline_save(args)
+    if getattr(args, "bl_cmd", None) == "diff":
+        return cmd_baseline_diff(args)
+    print("[用法] dfm-guard baseline {save|diff} ...", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows 控制台默认可能是 GBK；统一用 UTF-8，避免中文报告/摘要乱码。
     for stream in (sys.stdout, sys.stderr):
@@ -563,6 +730,7 @@ def main(argv: list[str] | None = None) -> int:
         "coverage": cmd_coverage,
         "group": cmd_group,
         "cost": cmd_cost,
+        "baseline": cmd_baseline,
         "doctor": cmd_doctor,
         "version": cmd_version,
     }[args.cmd]
