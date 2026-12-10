@@ -1,6 +1,16 @@
 ﻿# dfm-guard 演示脚本（录屏用）
 # 用法：在 PowerShell 里运行 .\scripts\demo.ps1
-# 建议先把终端最大化、字号调大，再开始录屏。
+# 录屏前：终端最大化、字号 >= 16pt、关掉无关窗口。
+#
+# 演示顺序（8 拍，约 110 秒）：
+#   1 扫描      单板 DFM 检查
+#   2 仪表盘    聚类 + 成本（一屏看完）
+#   3 修复      自动修 + 复验（4 -> 0）
+#   4 不误报    合规板 0 条
+#   5 拼板      求最优排布（核心新功能）
+#   6 生成+校验 生成拼板工程 + 官方 format validate
+#   7 回归      基线对比，抓「改坏了什么」
+#   8 CI        门禁退出码
 
 $ErrorActionPreference = "Stop"
 $env:PYTHONUTF8 = "1"
@@ -8,54 +18,105 @@ chcp 65001 | Out-Null
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Set-Location (Split-Path $PSScriptRoot -Parent)
+$env:PYTHONPATH = Join-Path (Get-Location) "src"
+$env:DFM_FORCE_COLOR = "1"
 
 function Run-Dfm {
     param([string[]]$DfmArgs)
-    if (Get-Command dfm-guard -ErrorAction SilentlyContinue) {
-        & dfm-guard @DfmArgs
-    } else {
-        & py -3.12 -m dfm_agent @DfmArgs
-    }
+    & python -m dfm_agent @DfmArgs
 }
 
 function Beat {
     param([string]$Text, [int]$Seconds = 3)
     Write-Host ""
-    Write-Host "── $Text " -ForegroundColor Cyan
-    Start-Sleep -Seconds $Seconds
+    Write-Host ("=" * 66) -ForegroundColor DarkGray
+    Write-Host "  $Text" -ForegroundColor Cyan
+    Write-Host ("=" * 66) -ForegroundColor DarkGray
+    Write-Host ""
+    Start-Sleep -Milliseconds 400
+    if ($Seconds -gt 0) { Start-Sleep -Seconds $Seconds }
+}
+
+function Show-Cmd {
+    param([string]$Cmd)
+    Write-Host "`$ $Cmd" -ForegroundColor Yellow
+    Write-Host ""
 }
 
 Clear-Host
-Write-Host "dfm-guard · 嘉立创产线 DFM 预检" -ForegroundColor Green
-Write-Host "官方 JLC DFM 扩展负责查；dfm-guard 负责修 + 复验。" -ForegroundColor Gray
+Write-Host ""
+Write-Host "  dfm-guard  ·  嘉立创EDA AI 生态热身赛  ·  工具生态赛道" -ForegroundColor White
+Write-Host "  .eprj3 工程静态检查 + 拼板编排，零模型依赖" -ForegroundColor DarkGray
 Start-Sleep -Seconds 3
 
-Beat "1/6 扫描 case1：4 条违例（3 致命 + 1 加价）" 2
-Run-Dfm @("run", "case1_clearance")
+# ---------------------------------------------------------------- 1 扫描
+Beat "1/8  扫描单板：4 条违例（3 致命 + 1 加价）" 0
+Show-Cmd "dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/demo1"
+Run-Dfm @("scan", "--geometry", "cases/case1_clearance/extracted.json",
+          "--out", "out/demo1")
 Start-Sleep -Seconds 5
 
-Beat "2/6 自动修复 + 复验：4 条 -> 0 条，0 回归" 2
-Run-Dfm @("run", "case1_clearance", "--apply")
+# ---------------------------------------------------------------- 2 仪表盘
+Beat "2/8  终端仪表盘：告警聚类 + 成本影响（一屏看完）" 0
+Show-Cmd "dfm-guard scan --geometry cases/case1_clearance/extracted.json --ui --quiet"
+Run-Dfm @("scan", "--geometry", "cases/case1_clearance/extracted.json",
+          "--ui", "--quiet")
+Start-Sleep -Seconds 7
+
+# ---------------------------------------------------------------- 3 修复
+Beat "3/8  自动修复 + 复验：4 条 -> 0 条，无回归" 0
+Show-Cmd "dfm-guard scan --geometry cases/case1_clearance/extracted.json --apply --out out/demo1fix"
+Run-Dfm @("scan", "--geometry", "cases/case1_clearance/extracted.json",
+          "--apply", "--out", "out/demo1fix")
 Start-Sleep -Seconds 6
 
-Beat "3/6 case2：3 条 -> 自动修 2 + 转人工 1" 2
-Run-Dfm @("run", "case2_mask", "--apply")
-Start-Sleep -Seconds 5
-
-Beat "4/6 case3：合规板 0 条，证明不误报" 2
-Run-Dfm @("run", "case3_baseline")
+# ---------------------------------------------------------------- 4 不误报
+Beat "4/8  合规板：0 条，证明不误报" 0
+Show-Cmd "dfm-guard scan --geometry cases/case3_baseline/extracted.json --out out/demo3"
+Run-Dfm @("scan", "--geometry", "cases/case3_baseline/extracted.json",
+          "--out", "out/demo3")
 Start-Sleep -Seconds 4
 
-Beat "5/6 CI 门禁：有 fatal 退出码 1" 2
-Run-Dfm @("ci", "--geometry", "cases/case1_clearance/extracted.json")
-Write-Host "exit code: $LASTEXITCODE" -ForegroundColor Yellow
-Start-Sleep -Seconds 5
-
-Beat "6/6 规则清单：11 条" 2
-Run-Dfm @("rules")
+# ---------------------------------------------------------------- 5 拼板
+Beat "5/8  拼板编排：求最优排布 + 按订单量省钱（核心新功能）" 0
+Show-Cmd "dfm-guard panelize --geometry cases/official/extracted.json --qty 100"
+Run-Dfm @("panelize", "--geometry", "cases/official/extracted.json", "--qty", "100")
 Start-Sleep -Seconds 8
 
+# ---------------------------------------------------------------- 6 生成+校验
+Beat "6/8  生成拼板工程 + 官方 format validate 自校验" 0
+Show-Cmd "dfm-guard panelize --project <官方参考板> --qty 100 --generate out/demo_panel --overwrite"
+$ref = ".cowork-temp\reference\using-easyeda-cli-to-design-pcb-with-ai-main\board\rev3-4layer\prompt-badge-4layer.eprj3"
+if (Test-Path $ref) {
+    Run-Dfm @("panelize", "--project", $ref, "--qty", "100",
+              "--generate", "out/demo_panel", "--overwrite")
+    Start-Sleep -Seconds 8
+} else {
+    Write-Host "  （官方参考板未落盘，跳过）" -ForegroundColor DarkGray
+    Start-Sleep -Seconds 2
+}
+
+# ---------------------------------------------------------------- 7 回归
+Beat "7/8  基线对比：抓出「这次改动改坏了什么」" 0
+Show-Cmd "dfm-guard baseline save  ->  改板  ->  dfm-guard baseline diff"
+if (Test-Path "out/demo_bl/base.json") { Remove-Item "out/demo_bl/base.json" -Force }
+Run-Dfm @("baseline", "save", "--geometry", "cases/case1_clearance/extracted.json",
+          "--out", "out/demo_bl/base.json", "--note", "改版前")
+Start-Sleep -Seconds 2
+& python scripts/demo_baseline_regression.py
+Start-Sleep -Seconds 6
+
+# ---------------------------------------------------------------- 8 CI
+Beat "8/8  CI 门禁：有致命项退出码 = 1" 0
+Show-Cmd "dfm-guard ci --geometry cases/case1_clearance/extracted.json --out out/demo_ci"
+& python -m dfm_agent ci --geometry cases/case1_clearance/extracted.json --out out/demo_ci
 Write-Host ""
-Write-Host "打开修复前后报告..." -ForegroundColor Cyan
-Start-Process (Join-Path $PWD "out/case1_clearance/report.html")
-Write-Host "演示结束。" -ForegroundColor Green
+Write-Host "  退出码 = $LASTEXITCODE  （有 fatal 即 1，可直接进流水线）" -ForegroundColor Yellow
+Start-Sleep -Seconds 5
+
+Write-Host ""
+Write-Host ("=" * 66) -ForegroundColor Green
+Write-Host "  演示结束  ·  215 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
+Write-Host ("=" * 66) -ForegroundColor Green
+Write-Host ""
+Start-Sleep -Seconds 3

@@ -40,12 +40,13 @@ dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deter
 - [和「AI 帮你画板」不是一回事](#和ai-帮你画板不是一回事)
 - [安装](#安装)
 - [运行命令](#运行命令)
+- [拼板与 V-CUT 编排](#拼板与-v-cut-编排)
 - [三个可运行的测试案例](#三个可运行的测试案例)
 - [目标验收表](#目标验收表)
 - [12 条工艺规则](#12-条工艺规则)
 - [架构](#架构)
 - [目录结构](#目录结构)
-- [与官方方向 6「AI 辅助 DFM 检查」的对应关系](#与官方方向-6ai-辅助-dfm-检查的对应关系)
+- [与官方方向的对应关系](#与官方方向的对应关系)
 - [工艺阈值从哪来](#工艺阈值从哪来)
 - [已知限制](#已知限制)
 - [测试](#测试)
@@ -798,21 +799,30 @@ jlc-dfm-agent/
 │
 ├── src/dfm_agent/
 │   ├── __init__.py                    # 版本号
-│   ├── __main__.py                    # CLI：scan/run/ci/rules/explain/doctor/version
-│   ├── models.py                      # 数据模型：Geometry/Pad/Via/Track/Violation/Fix
+│   ├── __main__.py                    # CLI：scan/run/ci/rules/explain/coverage/group/cost/panelize/baseline/doctor/version
+│   ├── models.py                      # 数据模型：Geometry/Pad/Via/Track/Violation/Fix + net_relation
 │   ├── geometry_engine.py             # 精确几何：Rect/Circle/Capsule/Polygon
 │   ├── config.py                      # YAML 加载与校验（缺键/负数/拼错直接报错）
-│   ├── extractor.py                   # 两级提取：lceda-pro invoke / 离线快照
+│   ├── extractor.py                   # 两级提取：lceda-pro invoke / 离线快照 / load_board_size 快速路径
+│   ├── epcb2.py                       # **静态解析 .epcb2**（不启编辑器：板框/过孔/走线/独立焊盘）
 │   ├── scanner.py                     # 规则编排 + 稳定排序
 │   ├── fixer.py                       # 修复动作生成 + apply_fixes（改深拷贝）
 │   ├── pipeline.py                    # 修复 → 复验，before/after 对比
 │   ├── reporter.py                    # JSON + 单文件 HTML 仪表盘
+│   ├── clustering.py                  # **告警聚类**（同根因合并，改一处解一片）
+│   ├── cost.py                        # **成本估算**（板费/表面处理/返工风险）
+│   ├── terminal_ui.py                 # **终端仪表盘**（零依赖 ANSI：比例条/聚类/成本/拼板图）
+│   ├── baseline.py                    # **基线快照 + 回归告警**（save/diff，退化退出码 1）
+│   ├── panelize.py                    # **拼板求解**（行式网格精确枚举/按量最优/V-CUT）
+│   ├── panel_project.py               # **拼板工程生成**（copy-first 写 PANELIZE）
+│   ├── validate.py                    # **官方 format validate 封装**（对比原始 vs 生成）
 │   └── rules/
 │       ├── __init__.py                # 导入即注册（顺序决定报告顺序）
 │       ├── base.py                    # Rule 基类 + RuleRegistry + 规则隔离
 │       ├── clearance.py               # 焊盘间距 / 过孔到焊盘 / 孔到铜
 │       ├── annular.py                 # 过孔环宽
 │       ├── soldermask.py              # 阻焊桥 / 钢网开窗比 / 丝印压焊盘
+│       ├── track_clearance.py         # 走线-走线 / 走线-焊盘间距
 │       └── geometry.py                # 线宽 / 板边距 / 拼板间距 / V-CUT 余量
 │
 ├── cases/
@@ -822,9 +832,12 @@ jlc-dfm-agent/
 │   ├── case2_mask/
 │   │   ├── extracted.json             # 四层板，3 埋点
 │   │   └── expect.json
-│   └── case3_baseline/
-│       ├── extracted.json             # 合规板，测不误报
-│       └── expect.json
+│   ├── case3_baseline/
+│   │   ├── extracted.json             # 合规板，测不误报
+│   │   └── expect.json
+│   └── official/                      # **真实板**：官方参考板提取结果
+│       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
+│       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
 │
 ├── tests/                             # 215 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
@@ -833,15 +846,33 @@ jlc-dfm-agent/
 │   ├── test_expectations.py           #  6 项：expect.json 与实测对齐
 │   ├── test_extractor.py              #  9 项：mil→mm / 形状解析 / session id
 │   ├── test_pipeline.py               #  3 项：修复 → 复验
-│   └── test_cli.py                    #  7 项：命令输出与退出码
+│   ├── test_cli.py                    #  7 项：命令输出与退出码
+│   ├── test_official_board.py         # 12 项：真实官方板数字锁定
+│   ├── test_track_clearance.py        #  9 项：走线间距
+│   ├── test_clustering_cost.py        # 14 项：聚类压缩比 / 成本计算
+│   ├── test_terminal_ui.py            # 18 项：宽度计算 / 颜色开关 / 渲染
+│   ├── test_baseline.py               # 14 项：确定性 / 退化改善新增消失
+│   ├── test_panelize.py               # 21 项：网格求解 / 按量最优 / V-CUT
+│   ├── test_panel_project.py          # 11 项：PANELIZE 写入 / copy-first
+│   ├── test_validate.py               # 11 项：clean 判据 / 不可用不谎报
+│   └── test_official_validation.py    #  3 项：官方校验零新增 + 无 CRLF
 │
 ├── docs/
 │   ├── PLAN.md                        # 立项方案（定位、赛道、时间表、风险）
 │   ├── DESIGN.md                      # 技术设计（数据模型、规则接口、稳定性）
 │   ├── RULES.md                       # 12 条规则逐条详解（公式/边界/依据 URL）
-│   └── SUBMIT.md                      # 提交清单 + 评审四维度自检
+│   ├── SUBMIT.md                      # 提交清单 + 评审四维度自检
+│   ├── COMPETITOR-REPORT.md           # **竞品调研**（71 仓库方向分布 + 空白分析）
+│   └── VIDEO-SCRIPT.md                # **演示视频脚本**（8 拍旁白 + 必录画面）
 │
 ├── scripts/
+│   ├── ci.py                          # **CI 门禁**（5 步：测试/自审/文档/案例/拼板+官方校验）
+│   ├── self_audit.py                  # 对抗自审 14 项
+│   ├── doc_consistency_audit.py        # 文档-代码一致性
+│   ├── demo.ps1                       # 演示脚本（8 拍，录屏用）
+│   ├── record_demo.ps1                # ffmpeg 抓屏 + 自动跑 demo
+│   ├── validate_panel.py              # 单文件官方校验
+│   ├── compare_validation.py          # 原始 vs 生成 对比
 │   ├── verify_cases.py                # 一次性核对三案例结果
 │   └── benchmark.py                   # 500 焊盘性能基准
 │
@@ -850,23 +881,42 @@ jlc-dfm-agent/
 
 ---
 
-## 与官方方向 6「AI 辅助 DFM 检查」的对应关系
+## 与官方方向的对应关系
 
-官方生态方向里，方向 6 是「AI 辅助 DFM 检查」。dfm-guard 是这条方向的直接实现，逐条对上：
+### 主体：方向 6「AI 辅助 DFM 检查」
+
+官方生态方向里，方向 6 是「AI 辅助 DFM 检查」。dfm-guard 的检查部分是这条方向的直接实现，逐条对上：
 
 | 方向 6 的要求 | dfm-guard 的做法 | 位置 |
 |---|---|---|
-| 用真实工艺边界做检查，不拍脑袋定阈值 | 12 个阈值全部外置到 YAML，附来源 URL 与抓取日期 | `config/jlc_default.yaml` |
+| 用真实工艺边界做检查，不拍脑袋定阈值 | 全部阈值外置到 YAML，**逐条附官网原文摘录**与抓取日期 | `config/jlc_default.yaml` |
 | 检查结果要落到具体对象 | 每条违例带 `objects[]`（焊盘/过孔/走线 ID）、`location` 坐标、`measured` 实测值、`limit` 限值 | `models.py::Violation` |
 | 要能区分严重程度 | 三档 `fatal` / `cost` / `delay`，可在配置里覆盖 | `models.py::Severity` |
 | 要给修复方向，不能只报错 | 每条带 `fix_hint`；能自动修的给明确参数（`move_pad dx/dy`、`resize_via new_pad`、`widen_trace new_width`），不能修的标 `manual` 并说明原因 | `fixer.py` |
 | 修完要能验证修好了 | `--apply` 把三步串起来：扫描 → 改深拷贝 → 复扫，输出 resolved / regressions / clean | `pipeline.py` |
 | 要能进工程流程 | `ci` 子命令，有 fatal 退出码 1，可直接串 GitHub Actions | `__main__.py::cmd_ci` |
 | 检查要基于真实工程数据 | 支持 `.eprj3` 直读（`lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()`） | `extractor.py::from_project` |
-| 要能在没有客户端的环境跑 | 两级提取兜底：CLI 不可用时降级到 `extracted.json`，规则引擎完全一致 | `extractor.py::load_geometry` |
-| 结果要人能看懂 | 单文件 HTML 仪表盘：指标卡 + 几何概况 + 规则命中分布 + 违例明细 + 修复方案，离线可看 | `reporter.py` |
+| 要能在没有客户端的环境跑 | 三级兜底：CLI → 静态解析 `.epcb2` → 离线快照 | `extractor.py` / `epcb2.py` |
+| 结果要人能看懂 | 单文件 HTML 仪表盘 + **零依赖终端仪表盘**（`--ui`） | `reporter.py` / `terminal_ui.py` |
 
 一个额外的设计选择：**坚持「不静默通过」**。CLI 连不上就抛错退出（码 3），配置缺键就抛错（码 2），规则崩了就产出 `delay` 违例而不是打条日志。DFM 工具最坏的行为是「什么都没报」而用户以为是「没问题」。
+
+### 差异化：拼板与 V-CUT 编排（自选方向）
+
+官方 23 个参考方向里**没有拼板**，而它是量产前最脏的活。调研 71 个参赛仓库后确认：
+**拼板编排是零覆盖的空白**（详见 [`docs/COMPETITOR-REPORT.md`](docs/COMPETITOR-REPORT.md)）。
+
+官方明说「不限制具体题目，自选题在立项审核、评审与获奖评比上完全一视同仁」，
+所以这条自选方向与方向 6 同等成立。
+
+| 拼板要解决的问题 | dfm-guard 的做法 | 位置 |
+|---|---|---|
+| 手工摆阵列费时 | 行式网格**精确枚举**，可证明最优 | `panelize.py::solve_grid` |
+| 最大利用率 ≠ 最省钱 | 按订单量反推最省料方案，实测省 28% | `panelize.py::solve_for_qty` |
+| 工艺边/间距/V-CUT 约束靠记 | 按官网原文校验，不合规直接提示 | `panelize.py::PanelSpec.validate` |
+| V-CUT 手工画 | 按排布自动生成 V-CUT 线与连接筋 | `panelize.py::vcut_plan` |
+| 拼板文件不会写 | copy-first 写入官方 `PANELIZE` 记录，原工程不动 | `panel_project.py` |
+| 写完不知道对不对 | **官方 `format validate` 自校验**，问题数增加即失败 | `validate.py` |
 
 ---
 
@@ -879,19 +929,23 @@ manufacturer: JLC
 version: "2026.12"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 
-min_pad_to_pad_mm: 0.15              # 同层异网焊盘最小间距（外层）
+min_pad_to_pad_mm: 0.10              # 官方 1oz 单双面板硬下限
 min_via_to_pad_mm: 0.15              # 过孔到焊盘最小间距（官方参考板实测最小 0.165）
 min_annular_ring_mm: 0.10            # 过孔最小环宽（官方参考板 0.109）
 min_drill_to_copper_mm: 0.20         # 孔壁到铜最小距离
-min_soldermask_bridge_mm: 0.10       # 阻焊桥最小宽度
+min_soldermask_bridge_mm: 0.10       # 阻焊桥最小宽度（1oz 彩色油墨；黑白需 0.13）
 soldermask_expansion_mm: 0.05        # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
-min_trace_width_mm: 0.10             # 最小线宽
-min_board_edge_margin_mm: 0.30       # 铜/孔到板边最小距离
+min_trace_width_mm: 0.10             # 最小线宽（单双面 0.10 / 多层 0.09）
+min_board_edge_margin_mm: 0.20       # 官方锣边 0.20（V 割处另需 0.40）
 paste_aperture_ratio_min: 0.90       # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10       # 上限
-min_panel_spacing_mm: 1.60           # 拼板间距下限
-vcut_min_tab_mm: 3.00                # V-CUT 连接筋最小宽度
-vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
+min_track_to_track_mm: 0.10          # 异网走线边到边最小间距
+min_track_to_pad_mm: 0.10            # 走线到异网焊盘最小间距
+min_panel_spacing_mm: 1.60           # 拼板间距下限（邮票孔默认 1.6/2）
+min_panel_rail_mm: 3.00              # 工艺边最小宽度
+min_panel_rail_smt_mm: 5.00          # SMT 需要的工艺边宽度
+vcut_min_tab_mm: 2.00                # V-CUT 连接筋最小宽度（官方极限 2mm）
+vcut_clearance_mm: 0.40              # 器件/铜到 V-CUT 线最小距离（官方 0.4）
 ```
 
 来源：
@@ -919,9 +973,16 @@ vcut_clearance_mm: 0.50              # 器件/铜到 V-CUT 线最小距离
 **校准记录（2026-12-09）：** 初次用默认 config 扫官方参考板报 **456 条 fatal**（380 环宽 / 33 阻焊桥 / 32 焊盘间距 / 11 过孔到焊盘）。逐步定位后发现两类问题：
 
 > ⚠️ **证据状态：历史观测，原始数据未随仓库发布。**
-> 下面这段是开发过程中的真实调试记录，但 `official_extracted.json` **不在本仓库里**（官方参考板 `.eprj3` 体积与授权原因未分发），所以评委**无法直接复现这些数字**。
-> 要复现：按 §安装 装好嘉立创EDA专业版 → `lceda-pro open` 打开官方参考板 `board/rev3-4layer` → `dfm-guard scan --project <路径>`。
-> 在补上可分发的数据快照之前，本段数字请当作**开发笔记**而非**验收证据**。
+> **证据状态：现已可复现。** 官方参考板的提取结果已随仓库发布：
+> `cases/official/extracted.json`（719 焊盘 / 380 过孔 / 2475 走线 / 74 网络）
+> 与 `cases/official/expected/violations.json`（检出结果）。
+> 复现只需一条命令，**不需要装编辑器**：
+>
+> ```powershell
+> dfm-guard scan --geometry cases/official/extracted.json
+> ```
+>
+> `tests/test_official_board.py` 的 12 项测试把这些数字锁死了，改错就红。
 
 1. **解析器 bug（假阳性主因）：** `getState_Pad()` 返回 `['OVAL', w, h]` 时，`_parse_pad_shape` 未识别 `OVAL` 标签，掉进兜底分支当成 24×24 mil 方块，把 0.27×1.50 mm 的引脚焊盘放大成大块，导致相邻引脚全部「重叠」（32 条焊盘间距 + 33 条阻焊桥）。已补 `OVAL/OBROUND/ROUND/CAPSULE` 分支，并让胶囊形焊盘应用 `getState_Rotation()`。
 2. **阈值与官方标准不一致：** 官方 DFM 扩展 `standards.ts` 对 FR4 ≥2 层只约束过孔孔径 ≥0.15 mm、外径 ≥0.25 mm，未规定固定环宽；官方参考板 380 个过孔全部是 0.305/0.523 mm（环宽 0.109），本身是可制造设计。因此 `min_annular_ring_mm` 从 0.13 调到 **0.10**，`min_via_to_pad_mm` 从 0.20 调到 **0.15**（官方板实测最小 0.165）。
