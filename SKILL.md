@@ -1,6 +1,6 @@
 ---
 name: dfm-guard
-description: 在嘉立创（JLC）下单前对 PCB 做可制造性（DFM）预检：用真实板厂/SMT 产线工艺边界扫描板子几何，输出「会报废 / 会加价 / 会拖延」三档违例，给出带参数的修复方案，修复后自动复验。当用户说「这板子能不能下单」「帮我做个 DFM 预检」「为什么被板厂退板」「焊盘间距/线宽/阻焊桥够不够」「这批打样会不会报废」时使用。
+description: 在嘉立创（JLC）下单前对 PCB 做可制造性（DFM）预检与拼板降本编排：用真实板厂/SMT 产线工艺边界扫描板子几何，输出「会报废 / 会加价 / 会拖延」三档违例、根因聚类与参数化修复方案（支持 copy-first 安全子集落盘写回），并联动板边几何求解 TOP-3 拼板方案（含 100×100mm 特价框评估、V-CUT/邮票孔自动切换与内联 SVG 报告）。当用户说「这板子能不能下单」「帮我做个 DFM 预检」「怎么拼板最省钱」「能不能卡进 100×100 特价板」「V-CUT 会不会切到焊盘」时使用。
 license: Apache-2.0
 ---
 
@@ -23,8 +23,10 @@ license: Apache-2.0
 | 「板厂为什么退我单 / 说间距不够 / 说线宽太细」 | 定向扫描 + 解释依据 |
 | 「这个焊盘间距 0.13 能不能过 / 0.15 是不是下限」 | 单规则判据查询 |
 | 「打样回来阻焊连桥了 / 上锡不良 / 丝印缺字」 | 阻焊 / 钢印 / 丝印相关规则 |
-| 「拼板间距够不够 / V-CUT 会不会切到器件」 | 拼板 / V-CUT 规则（注意需额外字段） |
-| 「改完这些要多少钱 / 会拖几天」 | **只能定性回答**（见 §7 禁止事项） |
+| 「拼板间距够不够 / V-CUT 会不会切到器件」 | 拼板 / V-CUT 规则（或走 §3.6 拼板联动预检） |
+| 「帮我拼板 / 怎么拼最省料 / 卡进 100×100 特价板」 | `panelize` TOP-3 拼板求解 + SVG 报告（见 §3.6） |
+| 「把能自动修的写回工程副本」 | `scan --apply --write-project` 安全子集落盘 |
+| 「改完这些要多少钱 / 会拖几天」 | **违例加价只能定性回答**；板材面积料费仅可引用公开平米单价量级估算（见 §7） |
 
 **不触发：** 让 AI 从需求生成一块新板（那是另一个方向）、纯电气问题（阻抗/压降/信号完整性）、Gerber 文件格式转换。
 
@@ -194,6 +196,35 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 ```
 
 读输出里的五个数：`修复前`、`已应用`、`转人工`、`已解决`、`新增回归`、`修复后`。**新增回归不为 0 时必须明确告警**——那说明修复引入了新问题。
+
+若用户提供了源 `.eprj3` 工程并要求落盘生成修复后的工程副本，使用 copy-first 写回：
+
+```powershell
+dfm-guard scan --geometry <快照>.json --apply --source-project <源>.eprj3 --write-project out/fixed_proj --out out/<项目名>
+```
+
+**必须如实汇报 `writeback` 边界：** 仅 `.epcb2` 顶层记录（`LINE` 线宽、`VIA` 外径与位移、独立 `PAD` 位移、`PANELIZE` 间距）直接写入副本并通过官方 `format validate` 校验；器件封装内部焊盘（`LIB_Footprint`）会列入 `deferred`，需用户在编辑器中微调。
+
+### Step 6（按需）— `panelize`：拼板 TOP-3 求解、板边联动与 SVG 报告
+
+当用户询问拼板方案、材料利用率、打样怎么省料或生成拼板工程时执行：
+
+```powershell
+# 1) 离线几何快照：自动启用「DFM × 拼板」板边冲突预检 + TOP-3 方案 + 单文件 SVG HTML 报告
+dfm-guard panelize --geometry <快照>.json --qty <目标片数> --auto-safe --html out/panel_report.html --json
+
+# 2) 有源 .eprj3 工程且需生成可打开的拼板工程副本（自动跑官方 format validate 校验）
+dfm-guard panelize --project <源>.eprj3 --qty <目标片数> --generate out/panel_proj --html out/panel_report.html --json
+```
+
+汇报 `panelize` 结果时必须检查并说明三件事：
+
+1. **`dfm_check` 板边联动结论**：
+   - `recommended_cut == "fix_board_first"`（存在 `<0.20 mm` 对象）：明确警告 V-CUT 与邮票孔均有铣边露铜风险，先改单板；
+   - `recommended_cut == "stamp"`（存在 `[0.20, 0.40) mm` 对象，或拼板外框 `<70 mm`）：说明 V-CUT 会切伤边缘铜皮或无法上机夹持，推荐使用邮票孔（`STAMP`，间距 `1.6 mm`）；
+   - `geometry_checked == false`（仅静态板框）：必须如实声明「仅读取了板框尺寸，未检查单板内部边缘铜皮」。
+2. **`top_plans` TOP-3 候选对比**：列出推荐方案与备选方案的切法、行列数、每板片数 × 板数、外形尺寸（标注是否 `≤100×100mm` 特价尺寸框）、材料利用率与料费，并声明料费按嘉立创公开平米单价估算。
+3. **交付产物**：指向生成的单文件 `panel_report.html`（含等比例内联 SVG 工程图）及新拼板工程路径（若有）。
 
 ---
 
@@ -376,27 +407,28 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 
 ### 7.6 不得修改 `src/` 来「修好」结果
 
-如果用户觉得某条不该报，正确做法是改 `config/jlc_default.yaml` 的阈值或 `severity`，**不是改规则代码**。改代码会让测试红掉（111 项测试钉住了三案例的预期值）。
+如果用户觉得某条不该报，正确做法是改 `config/jlc_default.yaml` 的阈值或 `severity`，**不是改规则代码**。改代码会让回归测试红掉（测试集钉住了三案例的预期值）。
 
 ---
 
 ## 8. 快速参考
 
-### 12 条规则速查
+### 12 条规则速查（对齐 `config/jlc_default.yaml`）
 
 | ID | 名称 | 默认级 | 关键阈值 |
 |---|---|---|---|
-| `clearance_pad_pad` | 焊盘间距 | fatal | ≥ 0.15 mm |
-| `via_to_pad` | 过孔到焊盘 | fatal | ≥ 0.20 mm |
+| `clearance_pad_pad` | 焊盘间距 | fatal | ≥ 0.10 mm |
+| `clearance_track` | 走线间距 | fatal | 线-线 ≥ 0.10 / 线-盘 ≥ 0.10 mm |
+| `via_to_pad` | 过孔到焊盘 | fatal | ≥ 0.15 mm |
 | `drill_to_copper` | 孔到铜 | fatal | ≥ 0.20 mm |
-| `via_annular_ring` | 过孔环宽 | fatal | ≥ 0.13 mm |
-| `soldermask_bridge` | 阻焊桥 | fatal | ≥ 0.10 mm |
-| `board_edge_margin` | 板边距 | fatal | ≥ 0.30 mm |
+| `via_annular_ring` | 过孔环宽 | fatal | ≥ 0.10 mm |
+| `soldermask_bridge` | 阻焊桥 | fatal | ≥ 0.10 mm（单边补偿 0.05 mm） |
+| `board_edge_margin` | 板边距 | fatal | ≥ 0.20 mm（锣边） |
 | `paste_aperture` | 钢网开窗比 | cost | 0.90 ~ 1.10 |
 | `silk_on_pad` | 丝印压焊盘 | cost | 不得相交 |
 | `trace_width` | 线宽 | cost | ≥ 0.10 mm |
 | `panel_spacing` | 拼板间距 | cost | ≥ 1.60 mm |
-| `vcut_margin` | V-CUT 余量 | cost | 筋 ≥3.00 / 距线 ≥0.50 mm |
+| `vcut_margin` | V-CUT 余量 | cost | 筋 ≥ 2.00 / 距线 ≥ 0.40 mm |
 
 查单条细节：`dfm-guard explain <rule_id>`
 
