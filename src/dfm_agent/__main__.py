@@ -208,6 +208,25 @@ def _build_parser() -> argparse.ArgumentParser:
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
+    # ---- mix-panel（多板混拼 Guillotine 求解）----
+    mp = sub.add_parser(
+        "mix-panel",
+        help="多板混拼求解：把多款不同尺寸小板混拼进一张整板（含 V-CUT 贯通校验与 SVG 图纸）",
+    )
+    mp.add_argument(
+        "--board", action="append", required=True, metavar="NAME:WxH[:QTY]",
+        help="待混拼子板，可重复指定，如 --board MCU:50x40:1 --board Key:35x20:2",
+    )
+    mp.add_argument("--panel-w", type=float, default=200.0, help="混拼最大宽 mm（默认 200）")
+    mp.add_argument("--panel-h", type=float, default=200.0, help="混拼最大高 mm（默认 200）")
+    mp.add_argument("--rail", type=float, default=5.0, help="工艺边宽度 mm（默认 5）")
+    mp.add_argument("--spacing", type=float, default=None, help="子板间距 mm（默认 vcut=0, stamp=1.6）")
+    mp.add_argument("--cut", default="vcut", choices=["vcut", "stamp", "none"])
+    mp.add_argument("--thickness", type=float, default=1.6, help="板厚 mm（默认 1.6）")
+    mp.add_argument("--layer", type=int, default=2, help="层数（默认 2）")
+    mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
+    mp.add_argument("--json", action="store_true")
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -1024,6 +1043,70 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def cmd_mix_panel(args: argparse.Namespace) -> int:
+    """多板混拼 Guillotine 求解与 V-CUT 贯通校验。"""
+    from .multi_panel import (
+        parse_board_spec,
+        render_multi_panel_html,
+        solve_multi_board,
+    )
+    from .panelize import CutType
+
+    try:
+        items = [parse_board_spec(b) for b in args.board]
+    except ValueError as exc:
+        print(f"[参数错误] {exc}", file=sys.stderr)
+        return 2
+
+    cut = CutType(args.cut)
+    spacing = args.spacing
+    if spacing is None:
+        spacing = 1.6 if cut == CutType.STAMP else 0.0
+    price = 410.0 if args.layer <= 2 else 460.0
+
+    res = solve_multi_board(
+        items,
+        max_w=args.panel_w,
+        max_h=args.panel_h,
+        rail=args.rail,
+        spacing=spacing,
+        cut=cut,
+        thickness_mm=args.thickness,
+        price_per_m2=price,
+    )
+
+    html_path = None
+    if args.html:
+        p = Path(args.html)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(render_multi_panel_html(res), encoding="utf-8")
+        html_path = str(p)
+
+    if args.json:
+        payload = res.to_dict()
+        payload["html_report"] = html_path
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0 if res.ok else 1
+
+    if not res.ok:
+        print(f"[混拼失败] {res.reason}", file=sys.stderr)
+        return 1
+
+    cc = res.cost_comparison
+    box_tag = " [≤100×100 特价框]" if res.within_100x100 else ""
+    print(f"多板混拼结果: {res.panel_w:.1f} × {res.panel_h:.1f} mm{box_tag}")
+    print(f"  整板利用率: {res.utilization * 100:.1f}%  |  较分批单出省板材面积: {cc.get('area_saving_pct', 0):.1f}%")
+    print(f"  全板贯通 V-CUT: {'✅ 可行' if res.full_vcut_feasible else '⚠ 受阻'}  |  推荐工艺: {res.recommended_cut.upper()}")
+    for p in res.placements:
+        rot = " (旋转90°)" if p.rotated else ""
+        print(f"  - {p.name}#{p.instance}: ({p.x:.1f}, {p.y:.1f})  {p.w:.1f}×{p.h:.1f} mm{rot}")
+    for w in res.warnings:
+        print(f"  ⚠ {w}")
+    if html_path:
+        print(f"  📊 多板混拼 SVG 报告: {html_path}")
+    return 0
+
+
 def cmd_baseline(args: argparse.Namespace) -> int:
     """baseline 子命令分发：save / diff。"""
     if getattr(args, "bl_cmd", None) == "save":
@@ -1053,6 +1136,7 @@ def main(argv: list[str] | None = None) -> int:
         "group": cmd_group,
         "cost": cmd_cost,
         "panelize": cmd_panelize,
+        "mix-panel": cmd_mix_panel,
         "baseline": cmd_baseline,
         "doctor": cmd_doctor,
         "version": cmd_version,
