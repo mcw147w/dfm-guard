@@ -354,6 +354,12 @@ class TestPanelSvgAndHtmlReport:
         assert "#嘉立创EDA AI生态热身赛" in txt
         assert "TOP-3 候选拼板方案对比" in txt
         assert "P_EDGE" in txt
+        # 交互式工作台要素（图层开关、方案切换模板与一键复制命令）
+        assert "toggleLayer" in txt
+        assert "selectPlan" in txt
+        assert "plan-svg-1" in txt
+        assert "layer-tooling" in txt
+        assert "copyCli" in txt
         # 零外部资源依赖（无外部 CDN 脚本或样式表）
         assert "<script src=" not in txt
         assert "<link rel=\"stylesheet\"" not in txt

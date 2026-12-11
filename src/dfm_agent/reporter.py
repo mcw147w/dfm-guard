@@ -471,11 +471,12 @@ def render_panel_svg(
     )
 
     rail_px = spec.rail * scale
-    # 四角定位孔（Ø2.0mm）与光学 Mark 点（Ø1.0mm）
+    # 四角定位孔（Ø2.0mm）与 3 个 L 形不对称光学 Mark 点（Ø1.0mm，符合嘉立创 SMT 防反规范）
     if spec.rail >= 3.0 and not compact:
         hole_r = max(2.2, 1.0 * scale)
         mark_r = max(1.5, 0.5 * scale)
         c_off = rail_px * 0.5
+        parts.append('<g class="layer-tooling">')
         corners = [
             (ox + c_off, oy + c_off),
             (ox + draw_w - c_off, oy + c_off),
@@ -489,12 +490,14 @@ def render_panel_svg(
             )
         for mx, my in [
             (ox + c_off * 2.4, oy + c_off),
+            (ox + c_off * 2.4, oy + draw_h - c_off),
             (ox + draw_w - c_off * 2.4, oy + draw_h - c_off),
         ]:
             parts.append(
                 f'<circle cx="{mx:.2f}" cy="{my:.2f}" r="{mark_r:.2f}" '
                 f'fill="#d4a017" stroke="#795548" stroke-width="0.6"/>'
             )
+        parts.append("</g>")
 
     # 2. 逐行绘制单板阵列（从左下原点向上映射到 SVG 坐标：svg_y = oy + draw_h - (y_mm + h_mm)*scale）
     y_mm = spec.rail
@@ -526,7 +529,7 @@ def render_panel_svg(
                 dx = (bx + bw_px - dot_pad) if row.rotated else (bx + dot_pad)
                 dy = by + dot_pad
                 parts.append(
-                    f'<circle cx="{dx:.2f}" cy="{dy:.2f}" r="{dot_r:.2f}" '
+                    f'<circle class="layer-labels" cx="{dx:.2f}" cy="{dy:.2f}" r="{dot_r:.2f}" '
                     f'fill="{stroke}" opacity="0.75"/>'
                 )
 
@@ -553,7 +556,7 @@ def render_panel_svg(
                     else:
                         lx1, ly1, lx2, ly2 = bx + bw_px, by, bx + bw_px, by + bh_px
                     parts.append(
-                        f'<line x1="{lx1:.2f}" y1="{ly1:.2f}" x2="{lx2:.2f}" y2="{ly2:.2f}" '
+                        f'<line class="layer-dfm" x1="{lx1:.2f}" y1="{ly1:.2f}" x2="{lx2:.2f}" y2="{ly2:.2f}" '
                         f'stroke="{ecol}" stroke-width="2.6"/>'
                     )
 
@@ -562,7 +565,7 @@ def render_panel_svg(
                 fsize = max(9, min(12, int(min(bw_px, bh_px) * 0.24)))
                 lbl = f"#{idx}" + (" ↻90°" if row.rotated else "")
                 parts.append(
-                    f'<text x="{bx + bw_px / 2:.2f}" y="{by + bh_px / 2 + fsize * 0.35:.2f}" '
+                    f'<text class="layer-labels" x="{bx + bw_px / 2:.2f}" y="{by + bh_px / 2 + fsize * 0.35:.2f}" '
                     f'text-anchor="middle" fill="#1f2328" font-size="{fsize}" '
                     f'font-family="Consolas,sans-serif" font-weight="600">'
                     f'{html.escape(lbl)}</text>'
@@ -594,6 +597,7 @@ def render_panel_svg(
             inner_top = round(ph - spec.rail, 3)
             v_xs = sorted(set(v_xs) | {round(spec.rail, 3), inner_right})
             h_ys = sorted(set(h_ys) | {round(spec.rail, 3), inner_top})
+        parts.append('<g class="layer-cuts">')
         for vx in v_xs:
             px = ox + vx * scale
             parts.append(
@@ -608,9 +612,11 @@ def render_panel_svg(
                 f'x2="{ox + draw_w + 4:.2f}" y2="{py:.2f}" '
                 f'stroke="#d32f2f" stroke-width="1.2" stroke-dasharray="5,3"/>'
             )
+        parts.append("</g>")
     elif spec.cut == CutType.STAMP:
         hole_r = max(1.1, 0.28 * scale)
         step_px = max(2.8, 1.0 * scale)
+        parts.append('<g class="layer-cuts">')
         for gx, gy, orient in stamp_bridges:
             for k in (-2, -1, 0, 1, 2):
                 hx = gx + (k * step_px if orient == "h" else 0.0)
@@ -619,6 +625,7 @@ def render_panel_svg(
                     f'<circle cx="{hx:.2f}" cy="{hy:.2f}" r="{hole_r:.2f}" '
                     f'fill="#ffffff" stroke="#546e7a" stroke-width="0.8"/>'
                 )
+        parts.append("</g>")
 
     # 4. 外框尺寸标注与图例
     if not compact:
@@ -724,8 +731,13 @@ def render_panel_html(
     if not dfm_rows_html:
         dfm_rows_html = '<tr><td colspan="4" class="ok">未检出板边几何冲突</td></tr>'
 
-    # TOP-3 候选方案卡片（每个方案带独立迷你 SVG 缩略图！）
+    # TOP-3 候选方案卡片（支持点击实时切换主画布 SVG 与 CLI 命令）
     plans_html = ""
+    templates_html = ""
+    default_cmd = (
+        f"dfm-guard panelize --project board.eprj3 --cut {spec.cut.value} "
+        f"--rail {spec.rail:g} --spacing {spec.spacing:g} --generate out/panel_proj"
+    )
     if top_plans:
         plan_cards = []
         for idx, p in enumerate(top_plans, 1):
@@ -749,10 +761,24 @@ def render_panel_html(
                     board_w, board_h, p.packing, p.spec,
                     dfm_check=dfm_check, max_px=210, compact=True,
                 )
+                full_svg = render_panel_svg(
+                    board_w, board_h, p.packing, p.spec,
+                    dfm_check=dfm_check, max_px=520, compact=False,
+                )
+                templates_html += f'<template id="plan-svg-{idx}">{full_svg}</template>'
             border_cls = "plan-card rec" if p.recommended else "plan-card"
             rot_txt = "混排" if p.mixed_rotation else ("旋转90°" if p.rotated else "0°统一")
+            plan_cmd = (
+                f"dfm-guard panelize --project board.eprj3 --cut {p.cut} "
+                f"--panel-w {p.panel_w:.1f} --panel-h {p.panel_h:.1f} "
+                f"--rail {p.rail_mm:g} --spacing {p.spacing_mm:g} "
+                f"--qty {p.eval_qty} --generate out/panel_{p.plan_id}"
+            )
             plan_cards.append(
-                f'<div class="{border_cls}">'
+                f'<div class="{border_cls}" data-plan-idx="{idx}" '
+                f'data-title="{html.escape(p.title)}" '
+                f'data-cmd="{html.escape(plan_cmd)}" '
+                f'onclick="selectPlan(this)" title="点击切换主画布预览该方案">'
                 f'<div style="margin-bottom:8px">{badge}{b100}{bsafe}</div>'
                 f'<div style="font-weight:700;font-size:15px;margin-bottom:6px">{html.escape(p.title)}</div>'
                 f'<div style="margin:10px 0;background:#fafbfc;border:1px solid #eef1f4;border-radius:6px;padding:6px">'
@@ -767,7 +793,7 @@ def render_panel_html(
                 f'</div></div>'
             )
         plans_html = (
-            '<section><h2>TOP-3 候选拼板方案对比（含 100×100mm 特价框评估）</h2>'
+            '<section><h2>TOP-3 候选拼板方案对比（点击任意卡片实时切换主画布）</h2>'
             '<div class="plans-grid">' + "".join(plan_cards) + "</div></section>"
         )
 
@@ -798,8 +824,23 @@ def render_panel_html(
         border-bottom: 1px solid var(--bd); }}
   .grid2 {{ display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }}
   .plans-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }}
-  .plan-card {{ border: 1px solid var(--bd); border-radius: 10px; padding: 14px; background: #fff; }}
+  .plan-card {{ border: 1px solid var(--bd); border-radius: 10px; padding: 14px; background: #fff; cursor: pointer; transition: box-shadow .15s, border-color .15s; }}
+  .plan-card:hover {{ box-shadow: 0 3px 12px rgba(0,0,0,.07); }}
   .plan-card.rec {{ border: 2px solid #2e7d32; background: #f9fdf9; }}
+  .plan-card.active {{ box-shadow: 0 0 0 3px rgba(25,118,210,.22); border-color: #1976d2; }}
+  .toolbar {{ display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px;
+              padding: 8px 12px; background: #f6f8fa; border: 1px solid var(--bd); border-radius: 8px; font-size: 12.5px; }}
+  .toolbar label {{ display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }}
+  .cmd-bar {{ display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 8px 10px;
+              background: #f0f3f6; border-radius: 6px; font-size: 12px; }}
+  .cmd-bar code {{ flex: 1; background: transparent; word-break: break-all; }}
+  .btn {{ border: 1px solid #1976d2; background: #1976d2; color: #fff; border-radius: 6px;
+          padding: 4px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }}
+  .btn:hover {{ background: #1565c0; }}
+  .hide-cuts .layer-cuts {{ display: none; }}
+  .hide-tooling .layer-tooling {{ display: none; }}
+  .hide-dfm .layer-dfm {{ display: none; }}
+  .hide-labels .layer-labels {{ display: none; }}
   .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px;
             font-weight: 600; background: #eef1f4; color: #37474f; }}
   .badge-rec {{ background: #2e7d32; color: #fff; }}
@@ -832,8 +873,18 @@ def render_panel_html(
 
   <div class="grid2">
     <section>
-      <h2>当前拼板工程排布图（等比例内联 SVG）</h2>
-      {svg_main}
+      <h2 id="main-svg-title">当前拼板工程排布图（离线交互式 SVG 工作台）</h2>
+      <div class="toolbar">
+        <label><input type="checkbox" checked onchange="toggleLayer('hide-cuts', !this.checked)"> V-CUT/邮票孔刀路</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('hide-tooling', !this.checked)"> 定位孔 &amp; L形Mark点</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('hide-dfm', !this.checked)"> 板边DFM冲突高亮</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('hide-labels', !this.checked)"> 编号 &amp; 旋转极性</label>
+      </div>
+      <div id="main-svg-host">{svg_main}</div>
+      <div class="cmd-bar">
+        <code id="cli-cmd">{html.escape(default_cmd)}</code>
+        <button class="btn" type="button" onclick="copyCli(this)">复制生成命令</button>
+      </div>
     </section>
     <section>
       <h2>DFM × 拼板板边联动预检</h2>
@@ -852,6 +903,41 @@ def render_panel_html(
     嘉立创EDA AI生态热身赛 · #嘉立创EDA AI生态热身赛
   </div>
 </div>
+{templates_html}
+<script>
+function toggleLayer(cls, hide) {{
+  var host = document.getElementById('main-svg-host');
+  if (!host) return;
+  if (hide) host.classList.add(cls); else host.classList.remove(cls);
+}}
+function selectPlan(el) {{
+  var idx = el.getAttribute('data-plan-idx');
+  var tpl = document.getElementById('plan-svg-' + idx);
+  var host = document.getElementById('main-svg-host');
+  if (tpl && host) {{
+    host.innerHTML = tpl.innerHTML;
+  }}
+  var titleEl = document.getElementById('main-svg-title');
+  if (titleEl) {{
+    titleEl.textContent = '工程排布图预览：' + (el.getAttribute('data-title') || '');
+  }}
+  var cmdEl = document.getElementById('cli-cmd');
+  if (cmdEl && el.getAttribute('data-cmd')) {{
+    cmdEl.textContent = el.getAttribute('data-cmd');
+  }}
+  document.querySelectorAll('.plan-card').forEach(function(c) {{ c.classList.remove('active'); }});
+  el.classList.add('active');
+}}
+function copyCli(btn) {{
+  var cmd = document.getElementById('cli-cmd').textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) {{
+    navigator.clipboard.writeText(cmd).then(function() {{
+      var old = btn.textContent; btn.textContent = '已复制 ✓';
+      setTimeout(function() {{ btn.textContent = old; }}, 1500);
+    }});
+  }}
+}}
+</script>
 </body>
 </html>
 """
