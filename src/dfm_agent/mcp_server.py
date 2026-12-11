@@ -1,0 +1,436 @@
+"""dfm-guard 零依赖 stdio MCP Server（JSON-RPC 2.0）。
+
+遵循 Model Context Protocol (2024-11-05)，纯 Python 标准库实现，零额外依赖：
+  - 支持标准逐行 JSON（NDJSON）以及 Content-Length 帧头两种 stdio 传输格式
+  - 不接入任何大模型，仅暴露确定性 DFM 检查、拼板求解、多板混拼与安全写回工具
+  - 适配 Claude Code / Antigravity / Cursor / Codex / DSH 等任意 MCP 宿主
+
+启动方式：
+    dfm-guard mcp
+    python -m dfm_agent mcp
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, Callable, TextIO
+
+from . import __version__
+from .clustering import cluster
+from .config import load_config
+from .extractor import from_json_file, load_board_size
+from .multi_panel import (
+    BoardItem,
+    render_multi_panel_html,
+    solve_multi_board,
+)
+from .panel_project import generate_panel_project
+from .panelize import (
+    CutType,
+    PanelSpec,
+    check_panel_dfm,
+    panel_cost,
+    recommend_panel_plans,
+    solve_grid,
+)
+from .pipeline import run_with_fixes
+from .project_writer import write_fixes_to_project
+from .reporter import write_panel_html
+from .scanner import available_rules, scan
+from .validate import compare as validate_compare
+from .validate import validate_file
+
+PROTOCOL_VERSION = "2024-11-05"
+
+
+def _tool_definitions() -> list[dict[str, Any]]:
+    return [
+        {
+            "name": "dfm_scan",
+            "description": "对 PCB 离线几何快照运行 12 条嘉立创工艺边界检查，返回违例、根因聚类、修复动作及可选复验结果。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string", "description": "extracted.json 路径"},
+                    "apply_fixes": {"type": "boolean", "default": False, "description": "是否在内存副本应用自动修复并复验"},
+                    "deterministic": {"type": "boolean", "default": True, "description": "是否省略运行态耗时字段"},
+                },
+                "required": ["geometry_path"],
+            },
+        },
+        {
+            "name": "dfm_rules",
+            "description": "列出 dfm-guard 全部 12 条已注册嘉立创工艺规则及其默认严重级与依据。",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "panelize_solve",
+            "description": "单板精确拼板求解：联动板边 DFM 冲突检测，输出 TOP-3 方案（含 ≤100×100mm 特价框）及可选离线交互式 SVG 报告。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string", "description": "extracted.json 路径（启用板边 DFM 联动）"},
+                    "project_path": {"type": "string", "description": ".eprj3 工程路径（静态快速读板框）"},
+                    "board_w": {"type": "number", "description": "直接指定单板宽 mm（可选）"},
+                    "board_h": {"type": "number", "description": "直接指定单板高 mm（可选）"},
+                    "qty": {"type": "integer", "default": 30, "description": "目标打样/量产片数"},
+                    "panel_w": {"type": "number", "default": 250.0},
+                    "panel_h": {"type": "number", "default": 250.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "layers": {"type": "integer", "default": 2},
+                    "html_out": {"type": "string", "description": "可选：写出交互式 SVG 工作台 HTML 路径"},
+                },
+            },
+        },
+        {
+            "name": "panelize_multi_board",
+            "description": "多板混拼 Guillotine 2D 装箱求解：将多款不同尺寸小板混拼成整板，自动判定 V-CUT 贯通可行性与嘉立创工艺约束。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "boards": {
+                        "type": "array",
+                        "description": "待混拼子板列表，每项含 name, w, h, qty(可选)",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "w": {"type": "number"},
+                                "h": {"type": "number"},
+                                "qty": {"type": "integer", "default": 1},
+                            },
+                            "required": ["name", "w", "h"],
+                        },
+                    },
+                    "panel_w": {"type": "number", "default": 100.0},
+                    "panel_h": {"type": "number", "default": 100.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "thickness_mm": {"type": "number", "default": 1.6},
+                    "html_out": {"type": "string", "description": "可选：写出多板混拼 SVG HTML 路径"},
+                },
+                "required": ["boards"],
+            },
+        },
+        {
+            "name": "panelize_generate_project",
+            "description": "Copy-first 复制源 .eprj3 工程，写入 PANELIZE 记录并自动运行官方 lceda-pro format validate 校验。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "source_project": {"type": "string"},
+                    "out_dir": {"type": "string"},
+                    "panel_w": {"type": "number", "default": 250.0},
+                    "panel_h": {"type": "number", "default": 250.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "overwrite": {"type": "boolean", "default": False},
+                },
+                "required": ["source_project", "out_dir"],
+            },
+        },
+        {
+            "name": "dfm_writeback_project",
+            "description": "Copy-first 将顶层安全修复子集（LINE/VIA/独立PAD/PANELIZE）写入新工程副本并运行官方格式校验。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string"},
+                    "source_project": {"type": "string"},
+                    "out_dir": {"type": "string"},
+                    "overwrite": {"type": "boolean", "default": False},
+                },
+                "required": ["geometry_path", "source_project", "out_dir"],
+            },
+        },
+        {
+            "name": "validate_epcb2",
+            "description": "调用官方 lceda-pro format validate 校验单个 .epcb2 或比对修改前后的问题增量。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "待校验 .epcb2 路径"},
+                    "before_path": {"type": "string", "description": "可选：原始 .epcb2 路径，传入后返回增量比对"},
+                },
+                "required": ["file_path"],
+            },
+        },
+    ]
+
+
+def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
+    geo = from_json_file(args["geometry_path"])
+    cfg = load_config(None)
+    det = bool(args.get("deterministic", True))
+    if args.get("apply_fixes"):
+        run = run_with_fixes(geo, cfg=cfg)
+        return {
+            "summary": run.summary(),
+            "before": run.before.to_dict(deterministic=det),
+            "after": run.after.to_dict(deterministic=det),
+        }
+    res = scan(geo, cfg=cfg, with_fixes=True)
+    out = res.to_dict(deterministic=det)
+    out["clusters"] = [c.to_dict() for c in cluster(res.violations)]
+    return out
+
+
+def _call_dfm_rules(_: dict[str, Any]) -> dict[str, Any]:
+    rules = available_rules()
+    return {"count": len(rules), "rules": rules}
+
+
+def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
+    geo = None
+    if args.get("geometry_path"):
+        geo = from_json_file(args["geometry_path"])
+        bw, bh = geo.board.width, geo.board.height
+    elif args.get("project_path"):
+        bw, bh, _ = load_board_size(project=args["project_path"])
+    elif args.get("board_w") and args.get("board_h"):
+        bw, bh = float(args["board_w"]), float(args["board_h"])
+    else:
+        raise ValueError("必须提供 geometry_path、project_path 或 (board_w, board_h)")
+
+    cut = CutType(args.get("cut", "vcut"))
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
+    spec = PanelSpec(
+        max_w=float(args.get("panel_w", 250.0)),
+        max_h=float(args.get("panel_h", 250.0)),
+        rail=float(args.get("rail", 5.0)),
+        spacing=spacing,
+        cut=cut,
+    )
+    qty = int(args.get("qty", 30))
+    layers = int(args.get("layers", 2))
+    price = 410.0 if layers <= 2 else 460.0
+
+    result = solve_grid(bw, bh, spec)
+    dfm_chk = check_panel_dfm(bw, bh, spec, result=result, geo=geo)
+    top_plans = recommend_panel_plans(
+        bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
+    )
+    cost = panel_cost(result, bw, bh, max(1, qty), spec, price) if result.ok else None
+
+    html_out = args.get("html_out")
+    if html_out:
+        write_panel_html(
+            html_out, bw, bh, result, spec,
+            cost=cost, dfm_check=dfm_chk, top_plans=top_plans,
+        )
+
+    return {
+        "board": {"w": bw, "h": bh},
+        "dfm_check": dfm_chk.to_dict(),
+        "top_plans": [p.to_dict() for p in top_plans],
+        "html_report": html_out,
+    }
+
+
+def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
+    raw_boards = args.get("boards") or []
+    items = [
+        BoardItem(
+            name=str(b["name"]),
+            w=float(b["w"]),
+            h=float(b["h"]),
+            qty=int(b.get("qty", 1)),
+        )
+        for b in raw_boards
+    ]
+    cut = CutType(args.get("cut", "vcut"))
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
+    res = solve_multi_board(
+        items,
+        max_w=float(args.get("panel_w", 100.0)),
+        max_h=float(args.get("panel_h", 100.0)),
+        rail=float(args.get("rail", 5.0)),
+        spacing=spacing,
+        cut=cut,
+        thickness_mm=float(args.get("thickness_mm", 1.6)),
+    )
+    html_out = args.get("html_out")
+    if html_out:
+        p = Path(html_out)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(render_multi_panel_html(res), encoding="utf-8")
+    out = res.to_dict()
+    out["html_report"] = html_out
+    return out
+
+
+def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
+    src = args["source_project"]
+    out_dir = args["out_dir"]
+    bw, bh, _ = load_board_size(project=src)
+    cut = CutType(args.get("cut", "vcut"))
+    spacing = 1.6 if cut == CutType.STAMP else 0.0
+    spec = PanelSpec(
+        max_w=float(args.get("panel_w", 250.0)),
+        max_h=float(args.get("panel_h", 250.0)),
+        rail=float(args.get("rail", 5.0)),
+        spacing=spacing,
+        cut=cut,
+    )
+    res = solve_grid(bw, bh, spec)
+    gen_path = generate_panel_project(
+        src, out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
+    )
+    src_root = Path(src).parent if Path(src).is_file() else Path(src)
+    val = None
+    try:
+        orig_epcb = next(src_root.rglob("*.epcb2"))
+        gen_epcb = next(Path(out_dir).rglob("*.epcb2"))
+        val = validate_compare(orig_epcb, gen_epcb).to_dict()
+    except StopIteration:
+        pass
+    return {"generated": str(gen_path), "validation": val}
+
+
+def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
+    geo = from_json_file(args["geometry_path"])
+    cfg = load_config(None)
+    run = run_with_fixes(geo, cfg=cfg)
+    src = args["source_project"]
+    wb = write_fixes_to_project(
+        src, args["out_dir"], run.before.fixes,
+        overwrite=bool(args.get("overwrite", False)),
+    )
+    src_root = Path(src).parent if Path(src).is_file() else Path(src)
+    val = None
+    try:
+        orig_epcb = next(src_root.rglob("*.epcb2"))
+        val = validate_compare(orig_epcb, wb.epcb2_files[0]).to_dict()
+    except (StopIteration, IndexError):
+        pass
+    return {"writeback": wb.to_dict(), "validation": val}
+
+
+def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("before_path"):
+        return validate_compare(args["before_path"], args["file_path"]).to_dict()
+    return validate_file(args["file_path"]).to_dict()
+
+
+_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "dfm_scan": _call_dfm_scan,
+    "dfm_rules": _call_dfm_rules,
+    "panelize_solve": _call_panelize_solve,
+    "panelize_multi_board": _call_panelize_multi_board,
+    "panelize_generate_project": _call_panelize_generate_project,
+    "dfm_writeback_project": _call_dfm_writeback_project,
+    "validate_epcb2": _call_validate_epcb2,
+}
+
+
+def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
+    """处理单条 JSON-RPC 2.0 MCP 请求；notification 返回 None。"""
+    method = req.get("method")
+    req_id = req.get("id")
+    params = req.get("params") or {}
+
+    # JSON-RPC notification（无 id）不回响应
+    if req_id is None and method in ("notifications/initialized", "notifications/cancelled"):
+        return None
+
+    def _ok(result: Any) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+    def _err(code: int, message: str) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+    if method == "initialize":
+        return _ok({
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "dfm-guard", "version": __version__},
+        })
+
+    if method == "ping":
+        return _ok({})
+
+    if method == "tools/list":
+        return _ok({"tools": _tool_definitions()})
+
+    if method == "tools/call":
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
+        handler = _HANDLERS.get(str(name))
+        if handler is None:
+            return _err(-32602, f"未知工具: {name!r}")
+        try:
+            data = handler(arguments)
+            return _ok({
+                "content": [{
+                    "type": "text",
+                    "text": json.dumps(data, ensure_ascii=False, indent=2),
+                }],
+                "isError": False,
+            })
+        except Exception as exc:
+            return _ok({
+                "content": [{"type": "text", "text": f"[错误] {exc}"}],
+                "isError": True,
+            })
+
+    if req_id is None:
+        return None
+    return _err(-32601, f"不支持的方法: {method!r}")
+
+
+def serve_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
+    """运行 stdio JSON-RPC 循环（自动兼容 NDJSON 与 Content-Length 帧头）。"""
+    inp = stdin or sys.stdin
+    out = stdout or sys.stdout
+
+    while True:
+        line = inp.readline()
+        if not line:
+            break
+        s = line.strip()
+        if not s:
+            continue
+
+        use_content_length = False
+        if s.lower().startswith("content-length:"):
+            use_content_length = True
+            length = int(s.split(":", 1)[1].strip())
+            # 跳过剩余 header 行直到空行
+            while True:
+                hdr = inp.readline()
+                if not hdr or hdr.strip() == "":
+                    break
+            raw = inp.read(length)
+        else:
+            raw = s
+
+        try:
+            req = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            resp = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"JSON 解析失败: {exc}"},
+            }
+        else:
+            resp = handle_request(req)
+
+        if resp is None:
+            continue
+
+        body = json.dumps(resp, ensure_ascii=False)
+        if use_content_length:
+            b_len = len(body.encode("utf-8"))
+            out.write(f"Content-Length: {b_len}\r\n\r\n{body}")
+        else:
+            out.write(body + "\n")
+        out.flush()
+
+    return 0

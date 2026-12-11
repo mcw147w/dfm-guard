@@ -227,6 +227,12 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
     mp.add_argument("--json", action="store_true")
 
+    # ---- mcp（零依赖 stdio MCP Server）----
+    sub.add_parser(
+        "mcp",
+        help="启动零依赖 stdio MCP Server（暴露 DFM 扫描、拼板求解、多板混拼与安全写回工具）",
+    )
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -1107,6 +1113,12 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(_: argparse.Namespace) -> int:
+    from .mcp_server import serve_stdio
+
+    return serve_stdio()
+
+
 def cmd_baseline(args: argparse.Namespace) -> int:
     """baseline 子命令分发：save / diff。"""
     if getattr(args, "bl_cmd", None) == "save":
@@ -1137,6 +1149,7 @@ def main(argv: list[str] | None = None) -> int:
         "cost": cmd_cost,
         "panelize": cmd_panelize,
         "mix-panel": cmd_mix_panel,
+        "mcp": cmd_mcp,
         "baseline": cmd_baseline,
         "doctor": cmd_doctor,
         "version": cmd_version,
