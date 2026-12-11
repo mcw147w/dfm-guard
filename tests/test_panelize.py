@@ -302,3 +302,82 @@ class TestTopPlansRecommendation:
         assert payload["spec"]["cut"] == "stamp"
         assert len(payload["top_plans"]) >= 1
         assert payload["top_plans"][0]["recommended"] is True
+
+
+class TestPanelSvgAndHtmlReport:
+    """拼板内联 SVG 工程图与单文件 HTML 报告测试。"""
+
+    def test_vcut_and_stamp_svg_elements(self):
+        from dfm_agent.reporter import render_panel_svg
+
+        # V-CUT 模式应画出虚线走刀线
+        spec_v = _spec(max_w=100, max_h=100, rail=5, cut=CutType.VCUT)
+        res_v = solve_grid(40.0, 30.0, spec_v)
+        svg_v = render_panel_svg(40.0, 30.0, res_v, spec_v)
+        assert svg_v.startswith("<svg") and svg_v.endswith("</svg>")
+        assert "stroke-dasharray" in svg_v
+        assert "≤100mm 特价框" in svg_v
+
+        # STAMP 邮票孔模式应画出圆孔桥接且无 V-CUT 虚线
+        spec_s = _spec(max_w=100, max_h=100, rail=5, spacing=1.6, cut=CutType.STAMP)
+        res_s = solve_grid(40.0, 30.0, spec_s)
+        svg_s = render_panel_svg(40.0, 30.0, res_s, spec_s)
+        assert "邮票孔桥接" in svg_s
+        assert "stroke-dasharray" not in svg_s
+
+    def test_infeasible_svg_fallback(self):
+        from dfm_agent.reporter import render_panel_svg
+
+        bad = solve_grid(400.0, 400.0, _spec())
+        svg = render_panel_svg(400.0, 400.0, bad, _spec())
+        assert "无法生成可行拼板排布" in svg
+
+    def test_panel_html_offline_and_topic_tag(self, tmp_path):
+        from dfm_agent.models import Board, Geometry, Pad
+        from dfm_agent.reporter import write_panel_html
+
+        geo = Geometry(
+            board=Board(width=40.0, height=30.0),
+            pads=[Pad("P_EDGE", "GND", x=0.75, y=15.0, w=1.0, h=1.0)],
+        )
+        spec = _spec()
+        res = solve_grid(40.0, 30.0, spec)
+        chk = check_panel_dfm(40.0, 30.0, spec, result=res, geo=geo)
+        plans = recommend_panel_plans(40.0, 30.0, spec, need_qty=30, geo=geo)
+        cost = panel_cost(res, 40.0, 30.0, 30, spec)
+
+        out_html = tmp_path / "panel_report.html"
+        write_panel_html(out_html, 40.0, 30.0, res, spec,
+                         cost=cost, dfm_check=chk, top_plans=plans)
+        txt = out_html.read_text(encoding="utf-8")
+        assert "<svg" in txt
+        assert "#嘉立创EDA AI生态热身赛" in txt
+        assert "TOP-3 候选拼板方案对比" in txt
+        assert "P_EDGE" in txt
+        # 零外部资源依赖（无外部 CDN 脚本或样式表）
+        assert "<script src=" not in txt
+        assert "<link rel=\"stylesheet\"" not in txt
+
+    def test_cli_panelize_writes_html_and_scan_shows_clusters(self, tmp_path):
+        from dfm_agent.__main__ import main
+
+        out_panel_html = tmp_path / "p.html"
+        rc = main([
+            "panelize",
+            "--geometry", "cases/case1_clearance/extracted.json",
+            "--qty", "30",
+            "--html", str(out_panel_html),
+        ])
+        assert rc == 0
+        assert out_panel_html.exists()
+        assert "<svg" in out_panel_html.read_text(encoding="utf-8")
+
+        out_scan = tmp_path / "scan_out"
+        main([
+            "scan",
+            "--geometry", "cases/case1_clearance/extracted.json",
+            "--out", str(out_scan),
+            "--quiet",
+        ])
+        scan_html = (out_scan / "report.html").read_text(encoding="utf-8")
+        assert "告警根因聚类" in scan_html

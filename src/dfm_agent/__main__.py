@@ -191,6 +191,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="生成前是否允许覆盖已存在的输出目录")
     pz.add_argument("--no-validate", action="store_true",
                     help="生成后跳过官方 format validate 校验（默认会校验）")
+    pz.add_argument("--html", metavar="HTML", default=None,
+                    help="写出单文件拼板 HTML 报告（内联 SVG 工程图 + TOP-3 方案对比）")
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
@@ -849,6 +851,14 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     gen_path = None
     gen_check = None
+    html_report_path = None
+    if getattr(args, "html", None):
+        from .reporter import write_panel_html
+        html_report_path = write_panel_html(
+            args.html, bw, bh, result, spec,
+            cost=cost, dfm_check=dfm_check, top_plans=top_plans,
+        )
+
     if args.generate and result.ok:
         from .panel_project import PanelGenError, generate_panel_project
         src = args.project
@@ -901,6 +911,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             "qty_compare": qty_cmp,
             "dfm_check": dfm_check.to_dict(),
             "top_plans": [p.to_dict() for p in top_plans],
+            "html_report": str(html_report_path) if html_report_path else None,
             "generated": str(gen_path) if gen_path else None,
             "generated_validation": gen_check.to_dict() if gen_check else None,
         }
@@ -921,6 +932,10 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     if problems:
         for p in problems:
             print(f"  ⚠ 规格问题: {p}")
+        print()
+
+    if html_report_path:
+        print(f"  📊 拼板 SVG 可视化报告已写出: {html_report_path}")
         print()
 
     if gen_path:
