@@ -5,6 +5,28 @@
 
 ---
 
+## 0. 官方条款核验（2026-12-11 直连官方页面复核）
+
+| 条款 | 官方口径 | 本项目 | 结论 |
+|---|---|---|---|
+| 赛道判别 | FAQ：「请按作品的**核心功能是否依赖大模型**选择」；AI Agent 赛道须接入大模型，工具赛道**不接模型也应可用**，模型只作增强 | 核心功能是确定性几何/规则求解，不接模型 | 报**工具生态赛道**成立 |
+| 选题 | 「参赛者可**自行选题**，选题灵感库仅供参考」；可只聚焦硬件开发中的一个环节，项目规模不是统一门槛 | 自选：工程规则检查 + 拼板编排 | 成立 |
+| 报名/提交窗口 | 2026-12-03 — **2027-02-12**，报名立项与作品提交同期，硬截止 | — | 约剩 2 个月 |
+| 开源交付 | GitHub **公开**仓库（开发期可私有，提交时必须公开；GitLab/Codeberg 不可替代） | <https://github.com/mcw147w/dfm-guard> | ✅ |
+| 中文 README + 目标验收表 | 必须 | `README.md` §目标验收表 | ✅ |
+| ≥3 个可运行案例 + 安装/运行/预期结果 | README 须写明 | `cases/case{1,2,3}_*` | ✅ |
+| 连续开发记录 | 「从项目启动起保留真实、连续的 Commit 或 PR，不得临近截止日期才一次性上传成品」 | 27 个提交，按功能切分 | ✅ |
+| 演示视频 | 评审期可访问；讲清目标用户/场景/输入输出/异常处理/完成情况 | 未录制 | ⬜ |
+| 统一话题 | README.md **与**视频话题或简介都须完整保留 `#嘉立创EDA AI生态热身赛` | README 已含；视频待录 | 🟡 |
+| 模型接入记录 | **仅 AI Agent 赛道强制**；工具生态「可按需接入」 | 不接模型 | 不适用 |
+| 红线 | 赛事期间新立项、原创、不得虚构功能/效果/技术成果 | 新立项；已知限制如实披露 | ✅ |
+
+官方来源：[活动页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem) · [FAQ](https://oshwhub.com/article/article_lmhssouw)（均于 2026-12-11 直连核对）
+
+**一处需要主动说清的口径**：官方 23 个参考方向里，「AI 辅助 DFM 检查」列在 **AI Agent 赛道**的 13 项中，工具生态赛道的 10 项里没有它。本项目不接模型，按判别标准报工具生态赛道，并把该方向作为**自选题**实现——依据是 FAQ 第 05 条「参赛者可自行选题，选题灵感库仅供参考」。README「与官方方向的对应关系」一节已按此口径改写，避免被理解为跨赛道申报。
+
+---
+
 ## 1. 硬性提交要求（组委会规定，缺一不可）
 
 | # | 要求 | 状态 | 证据 / 待办 |
@@ -41,7 +63,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.1.0
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 111 passed
+python -m pytest tests/ -q      # 215 passed
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -60,7 +82,7 @@ $env:PYTHONUTF8 = "1"
 | 2:45–3:15 | **案例 2**：3 条，演示「不是所有都能自动修」 | `dfm-guard run case2_mask --apply` |
 | 3:15–3:35 | **案例 3**：合规板 0 条，证明不误报 | `dfm-guard run case3_baseline` |
 | 3:35–4:00 | **CI 门禁**：有 fatal 返回 1 | `dfm-guard ci --geometry cases/case1_clearance/extracted.json` |
-| 4:00–4:30 | **测试**：111 passed | `python -m pytest tests/ -q` |
+| 4:00–4:30 | **测试**：215 passed | `python -m pytest tests/ -q` |
 | 4:30–5:00 | **收尾**：12 条规则、3 个案例、话题标签 | `dfm-guard rules` |
 
 ### 2.3 录制要点
@@ -199,7 +221,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 111 项，含几何、规则边界、端到端、可复现性 |
+| 测试覆盖 | ✅ | 215 项，含几何、规则边界、端到端、可复现性 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 列 14 条，含「fresh headless 竞态」「修复未写回工程」 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -231,7 +253,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 111 passed
+# 215 passed
 python -m pytest tests/ -q
 
 # case1 = 4 条（致命 3 / 加价 1）
@@ -285,7 +307,7 @@ git log --format="%ad %s" --date=short
 - [ ] 提交信息能看出做了什么（不是 `update` / `fix`）
 - [ ] 时间分布合理
 
-当前状态：**12+ 个 commit**（持续增加，最新见仓库首页）。后续按周持续提交。
+当前状态：**27 个 commit**（2026-12-08 → 2026-12-10，按功能切分，持续增加）。
 
 ### 5.6 仓库发布
 
@@ -299,12 +321,12 @@ git add README.md SKILL.md docs/ LICENSE .gitignore
 git commit -m "docs: add README, agent skill and design/plan/rules/submit docs"
 
 # 4. 推送
-git push -u origin master
+git push -u origin main
 
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 111 passed
+#    - 徽章显示 215 passed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
