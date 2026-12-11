@@ -44,6 +44,18 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
     s.add_argument("--no-fix", action="store_true", help="不生成修复方案")
     s.add_argument("--apply", action="store_true", help="应用可自动修复项并复验（before/after）")
+    s.add_argument(
+        "--source-project", metavar="EPRJ3", default=None,
+        help="配合 --geometry --apply --write-project 使用，指定被复制的源 .eprj3 工程",
+    )
+    s.add_argument(
+        "--write-project", metavar="DIR", default=None,
+        help="将安全修复子集（走线宽/过孔外径与位移/独立焊盘/拼板间距）copy-first 写回新工程目录",
+    )
+    s.add_argument(
+        "--overwrite", action="store_true",
+        help="允许覆盖已存在的 --write-project 输出工程目录",
+    )
     s.add_argument("--json", action="store_true", help="把机器可读结果打印到 stdout")
     s.add_argument("--quiet", action="store_true", help="不打印摘要")
     s.add_argument(
@@ -263,15 +275,49 @@ def cmd_scan(args: argparse.Namespace) -> int:
             run, out_dir,
             deterministic=getattr(args, "deterministic", False),
         )
+
+        wb_res = None
+        wb_check = None
+        wb_target_dir = getattr(args, "write_project", None)
+        if wb_target_dir:
+            src_proj = getattr(args, "source_project", None) or getattr(args, "project", None)
+            if not src_proj:
+                print(
+                    "[写回需源工程] --write-project 需要 --project 或 --source-project 指定源 .eprj3",
+                    file=sys.stderr,
+                )
+                return 2
+            from .project_writer import ProjectWriteError, write_fixes_to_project
+            try:
+                wb_res = write_fixes_to_project(
+                    src_proj, wb_target_dir, run.before.fixes,
+                    overwrite=getattr(args, "overwrite", False),
+                )
+            except ProjectWriteError as exc:
+                print(f"[写回失败] {exc}", file=sys.stderr)
+                return 4
+
+            from .validate import compare
+            src_root = Path(src_proj).parent if Path(src_proj).is_file() else Path(src_proj)
+            try:
+                orig_epcb = next(Path(src_root).rglob("*.epcb2"))
+                gen_epcb = wb_res.epcb2_files[0]
+                wb_check = compare(orig_epcb, gen_epcb)
+            except (StopIteration, IndexError):
+                pass
+
         if getattr(args, "json", False):
-            print(json.dumps(
-                {
-                    "summary": run.summary(),
-                    "before": run.before.to_dict(),
-                    "after": run.after.to_dict(),
-                },
-                ensure_ascii=False, indent=2,
-            ))
+            payload = {
+                "summary": run.summary(),
+                "before": run.before.to_dict(),
+                "after": run.after.to_dict(),
+            }
+            if wb_res is not None:
+                payload["writeback"] = wb_res.to_dict()
+                payload["writeback_validation"] = (
+                    wb_check.to_dict() if wb_check else None
+                )
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
         elif not getattr(args, "quiet", False):
             s = run.summary()
             print(f"修复前: 共 {s['before']['total']} 条 "
@@ -284,13 +330,26 @@ def cmd_scan(args: argparse.Namespace) -> int:
             print(f"        {paths['before_json']}")
             print(f"        {paths['after_json']}")
             print(f"        {paths['fix_plan']}")
-            # 修复只发生在内存 Geometry 上，不写回 .eprj3。
-            # 不声明这一点，用户会以为工程文件已被改动——演示现场必被问穿。
-            _print_scope_notice()
+            if wb_res is not None:
+                print(f"\n【工程写回（copy-first，原工程未改动）】")
+                print(f"  新工程  : {wb_res.project_path}")
+                print(f"  已落盘  : {len(wb_res.written)} 条（顶层 LINE/VIA/独立PAD/PANELIZE）")
+                print(f"  待人工  : {len(wb_res.deferred)} 条（封装库内部焊盘或人工确认项）")
+                if wb_check is not None:
+                    if not wb_check.available:
+                        print(f"  官方校验: 未执行（{wb_check.reason}）")
+                    elif wb_check.clean:
+                        print(f"  ✅ 官方格式校验通过：{wb_check.summary()}")
+                    else:
+                        print(f"  ⛔ 官方格式校验新增问题：{wb_check.summary()}")
+            else:
+                _print_scope_notice()
             if run.clean:
                 print("\n✅ 修复后无致命违例，可进入下单前人工复核。")
             else:
                 print(f"\n⚠ 仍有 {run.after.fatal_count} 条致命违例，需人工处理。")
+        if wb_check is not None and wb_check.available and not wb_check.clean:
+            return 1
         return 1 if run.after.fatal_count else 0
 
     result = scan(

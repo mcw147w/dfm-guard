@@ -431,8 +431,24 @@ dfm-guard panelize --project board.eprj3 --qty 100
 3. **TOP-3 方案同屏算账**：同时评估「`100×100mm` 特价尺寸框方案」「按订单量最省料方案」「满幅高利用率 / 邮票孔安全分板方案」（加 `--auto-safe` 可直接采用 TOP-1 安全推荐方案参与后续工程生成；料费均按公开平米板材单价折算，不虚构动态报价）。
 
 ```bash
-dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --auto-safe
+dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --auto-safe --html out/panel_report.html
 ```
+
+加 `--html` 会产出一份**零外部依赖的单文件 HTML 拼板报告**：包含等比例内联 SVG 工程图（区分 0° 与 `↻90°` 旋转极性、四周工艺边与定位孔/Mark 点、红色虚线 V-CUT 走刀线或邮票孔排孔、板边冲突高亮）以及 TOP-3 方案的并排 SVG 缩略图对比。
+
+#### 多板型拼板与板边联动实测矩阵
+
+运行 `python scripts/panel_matrix_bench.py` 可一键复现以下 5 类板型的联动评估结果：
+
+| 板型 | 单板尺寸 (mm) | 层数/目标量 | DFM 违例 | 板边最小距 | TOP-1 推荐方案 | 外形 (mm) | 利用率 | 预计料费 |
+|---|---|---|---|---|---|---|---|---|
+| 官方 4 层参考板 (`prompt-badge-4layer`) | 96.52×49.53 | 4层 / 100片 | 1 条 (fatal 1) | 0.965 mm | VCUT 3×2 (6片/板×17板) | 203.0×158.6 | 89.1% | ¥251.80 |
+| 双层贴边接口小板（传感器模块） | 28.00×18.00 | 2层 / 30片 | 0 条 (fatal 0) | 0.250 mm | STAMP 6×5 (30片/板×1板) | 156.4×126.0 | 76.7% | ¥8.08 |
+| 双层常规控制板 (`case1_clearance`) | 40.00×30.00 | 2层 / 30片 | 4 条 (fatal 3) | 4.020 mm | VCUT 6×5 (30片/板×1板) | 210.0×190.0 | 90.2% | ¥16.36 |
+| 双层合规基准板 (`case3_baseline`) | 50.00×40.00 | 2层 / 50片 | 0 条 (fatal 0) | 4.875 mm | VCUT 5×2 (10片/板×5板) | 110.0×210.0 | 86.6% | ¥47.36 |
+| 四层主控板 (`case2_mask`) | 60.00×45.00 | 4层 / 50片 | 3 条 (fatal 1) | 9.750 mm | VCUT 5×2 (10片/板×5板) | 130.0×235.0 | 88.4% | ¥70.27 |
+
+> 注：第二行传感器模块最小板边距 `0.250 mm` 满足锣边 `≥0.20 mm`（故单板 DFM 0 违例），但低于 V-CUT `≥0.40 mm` 余量，联动求解器因此自动将 TOP-1 切换为 `STAMP`（邮票孔 1.6 mm 间距）。
 
 ### 生成可打开的拼板工程
 
@@ -1091,11 +1107,13 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 现在能说「这条是 `cost` 级，会加价」，但**说不出具体加多少钱、拖几天**。报告里没有金额，也没有天数。接嘉立创公开报价接口 / `eext-pcb-price-calculator` 是下一步。
 
-### 12. 修复在几何深拷贝上做，没有写回工程
+### 12. 修复写回仅覆盖顶层安全子集，封装内部焊盘仍需手工微调
 
-`--apply` 改的是内存里的 `Geometry` 深拷贝（`fixer.py::apply_fixes`），产物是 `after.json` + 新 HTML，**不会写回 `.eprj3`**。
+默认 `--apply` 改的是内存里的 `Geometry` 深拷贝（`fixer.py::apply_fixes`），产物是 `after.json` + 修复对比 HTML，默认不触碰源工程。
 
-现在的工作流是「看报告 → 自己动手改 → 重新导出 → 再扫一遍」。`FixAction` 的设计能一一映射到官方 `modify()`，但映射代码没写。
+若显式传入 `--source-project <源.eprj3> --write-project <输出目录>`，`project_writer.py` 会按 **copy-first + 纯 LF 写回** 将 `.epcb2` 顶层记录可直接表达的安全子集（`LINE` 走线线宽、`VIA` 过孔外径与位移、独立 `PAD` 位移、`PANELIZE` 拼板间距）写入新工程副本，并自动跑官方 `lceda-pro format validate` 校验零新增错误。
+
+**限制边界仍在**：器件焊盘图形定义在封装库（`LIB_Footprint`）中，静态写回**不会越权篡改封装库**；涉及封装内部焊盘位移、丝印或钢网层的动作会如实归入 `writeback.deferred`，仍需工程师按 `fix_plan.json` 在编辑器中落地。
 
 ### 13. 违例 ID 跨进程可能变化
 
