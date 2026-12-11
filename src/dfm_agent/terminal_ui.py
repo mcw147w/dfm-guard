@@ -176,6 +176,8 @@ def bar(count: int, total: int, width: int = 24, term: Term | None = None,
 def render_panel_plan(board_w: float, board_h: float, result, spec,
                       cost: dict | None = None,
                       qty_cmp: dict | None = None,
+                      dfm_check=None,
+                      top_plans: list | None = None,
                       term: Term | None = None,
                       width: int = 72) -> str:
     """渲染拼板方案：ASCII 拼板图 + 数字。
@@ -247,6 +249,53 @@ def render_panel_plan(board_w: float, board_h: float, result, spec,
             f"（{qty_cmp['saving_pct']}%）", C.GREEN))
         out.append(f"    改用 {qo['rows']}行×{qo['cols']}列 = {qo['per_panel']}块/拼板 "
                    f"× {qo['panels']}块 = {qo['produced']}片（余 {qo['surplus']}）")
+        out.append("")
+
+    # ---- DFM × 拼板联动预检 ----
+    if dfm_check is not None:
+        out.append(term.bold("  【DFM × 拼板联动预检】"))
+        if not dfm_check.stamp_safe:
+            out.append(term.fatal("    ⛔ 板边存在 <0.20mm 露铜风险（V-CUT 与邮票孔均不安全）"))
+        elif not dfm_check.vcut_safe:
+            out.append(term.cost(
+                "    ⚠ V-CUT 存在工艺冲突，推荐切换为 STAMP（邮票孔 1.6mm）"
+            ))
+        elif dfm_check.geometry_checked:
+            out.append(term.ok("    ✅ 板边几何与外框尺寸均满足 V-CUT 工艺要求"))
+        for note in dfm_check.notes:
+            out.append("    · " + note)
+        for c in dfm_check.conflicts[:5]:
+            out.append(term.dim(
+                f"      - [{c.kind}] {c.object_id} 距 {c.edge} 边 "
+                f"{c.distance_mm:.3f}mm < 限值 {c.limit_mm:.2f}mm"
+            ))
+        if len(dfm_check.conflicts) > 5:
+            out.append(term.dim(f"      … 另有 {len(dfm_check.conflicts) - 5} 处板边冲突"))
+        out.append("")
+
+    # ---- TOP-3 候选方案对比 ----
+    if top_plans:
+        out.append(term.bold("  【TOP-3 候选方案对比（含 100×100mm 特价框评估）】"))
+        for idx, p in enumerate(top_plans, 1):
+            star = term.ok("★ 推荐") if p.recommended else term.dim(f"#{idx}")
+            box_tag = " [≤100×100]" if p.within_100x100 else ""
+            safe_tag = "" if p.dfm_safe else " [⚠工艺风险]"
+            rot_tag = " (混排)" if p.mixed_rotation else (" (旋转90°)" if p.rotated else "")
+            out.append(
+                f"    {star} {term.bold(p.title)}{box_tag}{safe_tag}"
+            )
+            out.append(
+                f"       {p.cut.upper()} (间距 {p.spacing_mm:.1f}mm) | "
+                f"{p.rows}行×{p.cols}列{rot_tag} = {p.per_panel}片/板 × {p.panels_needed}板 "
+                f"= {p.produced}片"
+            )
+            out.append(
+                f"       拼板 {p.panel_w:.1f}×{p.panel_h:.1f}mm | "
+                f"利用率 {p.utilization*100:.1f}% | "
+                f"料费 ¥{p.total_cost_cny:.2f} (均摊 ¥{p.unit_cost_cny:.2f}/片)"
+            )
+            if p.reason:
+                out.append(term.dim(f"       理由：{p.reason}"))
         out.append("")
 
     out.append(term.dim("  拼板参数已符合嘉立创官方约束；实际下单前请复核工艺边与 V-CUT 间距。"))

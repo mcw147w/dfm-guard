@@ -32,6 +32,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 MIL_PER_MM = 1.0 / 0.0254
 
@@ -499,3 +500,705 @@ def to_panelize_record(result: PackingResult, spec: PanelSpec) -> dict:
             "混合排布需在编辑器中手动确认" if mixed else ""
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# DFM × 拼板 联动预检
+# ---------------------------------------------------------------------------
+@dataclass
+class EdgeConflict:
+    """单板边缘与拼板分离工艺（V-CUT / 锣边邮票孔）的几何冲突。"""
+
+    object_id: str
+    kind: str            # "pad" | "via" | "track"
+    edge: str            # "bottom" | "right" | "top" | "left"
+    distance_mm: float
+    limit_mm: float
+    conflict_type: str   # "route_margin" (<0.20mm) | "vcut_margin" (<0.40mm)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "object_id": self.object_id,
+            "kind": self.kind,
+            "edge": self.edge,
+            "distance_mm": round(self.distance_mm, 4),
+            "limit_mm": round(self.limit_mm, 4),
+            "conflict_type": self.conflict_type,
+        }
+
+
+@dataclass
+class PanelDfmCheck:
+    """拼板前的板边 DFM 与尺寸可行性联动检查结果。"""
+
+    geometry_checked: bool
+    min_edge_margin_mm: float | None = None
+    vcut_safe: bool = True
+    stamp_safe: bool = True
+    recommended_cut: str = "vcut"   # "vcut" | "stamp" | "fix_board_first"
+    conflicts: list[EdgeConflict] = field(default_factory=list)
+    size_issues: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "geometry_checked": self.geometry_checked,
+            "min_edge_margin_mm": (
+                round(self.min_edge_margin_mm, 4)
+                if self.min_edge_margin_mm is not None else None
+            ),
+            "vcut_safe": self.vcut_safe,
+            "stamp_safe": self.stamp_safe,
+            "recommended_cut": self.recommended_cut,
+            "conflict_count": len(self.conflicts),
+            "conflicts": [c.to_dict() for c in self.conflicts],
+            "size_issues": list(self.size_issues),
+            "notes": list(self.notes),
+        }
+
+
+def check_panel_dfm(
+    board_w: float,
+    board_h: float,
+    spec: PanelSpec,
+    result: PackingResult | None = None,
+    geo: Any | None = None,
+    vcut_clearance: float = 0.40,
+    route_clearance: float = 0.20,
+) -> PanelDfmCheck:
+    """联动检查单板边缘几何与拼板切法（V-CUT vs 邮票孔）是否冲突。
+
+    工艺依据（嘉立创公开工艺规范）：
+      - 锣边/邮票孔铣槽处铜皮/焊盘距板边 >= 0.20 mm
+      - V-CUT 处走线和焊盘距板边 >= 0.40 mm
+      - V-CUT 拼板总外形尺寸需在 [70, 475] mm 范围内（单块不割除外）
+    """
+    conflicts: list[EdgeConflict] = []
+    min_margin: float | None = None
+    notes: list[str] = []
+
+    if geo is not None and board_w > 0 and board_h > 0:
+        from .geometry_engine import (
+            pad_shape,
+            shape_to_segment,
+            track_shapes,
+            via_pad_shape,
+        )
+        from .models import Point
+
+        bw = float(getattr(geo.board, "width", board_w) or board_w)
+        bh = float(getattr(geo.board, "height", board_h) or board_h)
+        edges = [
+            ("bottom", Point(0.0, 0.0), Point(bw, 0.0)),
+            ("right", Point(bw, 0.0), Point(bw, bh)),
+            ("top", Point(bw, bh), Point(0.0, bh)),
+            ("left", Point(0.0, bh), Point(0.0, 0.0)),
+        ]
+
+        def _closest_edge(shapes_iter) -> tuple[float, str] | None:
+            best_d = float("inf")
+            best_e = "bottom"
+            any_shape = False
+            for sh in shapes_iter:
+                any_shape = True
+                for ename, p1, p2 in edges:
+                    d = shape_to_segment(sh, p1, p2)
+                    if d < best_d:
+                        best_d = d
+                        best_e = ename
+            return (best_d, best_e) if any_shape else None
+
+        candidates: list[tuple[str, str, tuple[float, str] | None]] = []
+        for pad in getattr(geo, "pads", []):
+            candidates.append((pad.id, "pad", _closest_edge([pad_shape(pad)])))
+        for via in getattr(geo, "vias", []):
+            candidates.append((via.id, "via", _closest_edge([via_pad_shape(via)])))
+        for tr in getattr(geo, "tracks", []):
+            caps = track_shapes(tr)
+            candidates.append((tr.id, "track", _closest_edge(caps)))
+
+        for oid, kind, hit in candidates:
+            if hit is None:
+                continue
+            d, ename = hit
+            if min_margin is None or d < min_margin:
+                min_margin = d
+            if d < route_clearance - 1e-12:
+                conflicts.append(EdgeConflict(
+                    object_id=oid, kind=kind, edge=ename,
+                    distance_mm=d, limit_mm=route_clearance,
+                    conflict_type="route_margin",
+                ))
+            elif d < vcut_clearance - 1e-12:
+                conflicts.append(EdgeConflict(
+                    object_id=oid, kind=kind, edge=ename,
+                    distance_mm=d, limit_mm=vcut_clearance,
+                    conflict_type="vcut_margin",
+                ))
+
+        conflicts.sort(key=lambda c: (round(c.distance_mm, 6), c.kind, c.object_id))
+        geometry_checked = True
+    else:
+        geometry_checked = False
+        notes.append(
+            "未提供单板内部几何（当前仅板框尺寸），跳过板边铜皮/焊盘冲突检查；"
+            "传入 --geometry 快照可启用 V-CUT/邮票孔板边联动预检"
+        )
+
+    size_issues: list[str] = []
+    vcut_size_ok = True
+    if result is not None and result.ok and result.total > 1:
+        if (result.panel_w < spec.vcut_min_panel - 1e-9
+                or result.panel_h < spec.vcut_min_panel - 1e-9):
+            vcut_size_ok = False
+            msg = (
+                f"拼板外形 {result.panel_w:.2f}×{result.panel_h:.2f}mm "
+                f"小于嘉立创 V-CUT 最小夹持尺寸 {spec.vcut_min_panel:.0f}mm"
+            )
+            if spec.cut == CutType.VCUT:
+                size_issues.append(msg)
+        if (result.panel_w > spec.vcut_max_panel + 1e-9
+                or result.panel_h > spec.vcut_max_panel + 1e-9):
+            vcut_size_ok = False
+            msg = (
+                f"拼板外形 {result.panel_w:.2f}×{result.panel_h:.2f}mm "
+                f"超过嘉立创 V-CUT 最大尺寸 {spec.vcut_max_panel:.0f}mm"
+            )
+            if spec.cut == CutType.VCUT:
+                size_issues.append(msg)
+
+    route_hits = [c for c in conflicts if c.conflict_type == "route_margin"]
+    vcut_hits = [c for c in conflicts if c.conflict_type == "vcut_margin"]
+
+    stamp_safe = len(route_hits) == 0
+    vcut_safe = stamp_safe and (len(vcut_hits) == 0) and vcut_size_ok
+
+    if not stamp_safe:
+        recommended_cut = "fix_board_first"
+        worst = route_hits[0]
+        notes.append(
+            f"检出 {len(route_hits)} 处对象距板边 < {route_clearance:.2f}mm"
+            f"（最窄 {worst.object_id} 仅 {worst.distance_mm:.3f}mm @ {worst.edge}），"
+            "低于锣边最小安全下限；V-CUT 与邮票孔均有露铜风险，请先内移器件/铜皮或外扩板框"
+        )
+    elif not vcut_safe:
+        recommended_cut = "stamp"
+        if vcut_hits:
+            worst = vcut_hits[0]
+            notes.append(
+                f"检出 {len(vcut_hits)} 处对象距板边在 "
+                f"[{route_clearance:.2f}, {vcut_clearance:.2f})mm 区间"
+                f"（最窄 {worst.object_id} 为 {worst.distance_mm:.3f}mm @ {worst.edge}）："
+                "V-CUT 会切伤边缘铜皮，建议切换为邮票孔（STAMP，间距 1.6mm）"
+            )
+        if not vcut_size_ok and result is not None and result.ok:
+            notes.append(
+                f"当前排布外形 {result.panel_w:.2f}×{result.panel_h:.2f}mm "
+                f"不满足 V-CUT 机台 [{spec.vcut_min_panel:.0f}, {spec.vcut_max_panel:.0f}]mm 限制，"
+                "建议改用邮票孔（STAMP）或调整拼板行列数"
+            )
+    else:
+        recommended_cut = "vcut"
+        if geometry_checked:
+            margin_txt = (
+                f"最小板边距 {min_margin:.3f}mm >= {vcut_clearance:.2f}mm"
+                if min_margin is not None else "板内无边缘铜对象"
+            )
+            notes.append(f"板边几何满足 V-CUT 余量要求（{margin_txt}），可安全使用 V-CUT 0 间距省料拼板")
+
+    return PanelDfmCheck(
+        geometry_checked=geometry_checked,
+        min_edge_margin_mm=min_margin,
+        vcut_safe=vcut_safe,
+        stamp_safe=stamp_safe,
+        recommended_cut=recommended_cut,
+        conflicts=conflicts,
+        size_issues=size_issues,
+        notes=notes,
+    )
+
+
+# ---------------------------------------------------------------------------
+# TOP-3 多方案经济与工艺协同求解（含 100×100mm 特价框评估）
+# ---------------------------------------------------------------------------
+JLC_SPECIAL_MAX_MM = 100.0
+
+
+@dataclass
+class PanelPlanOption:
+    """一个候选拼板方案（含排布、100×100 特价框判定、均摊料费与 DFM 安全性）。"""
+
+    plan_id: str
+    title: str
+    cut: str
+    spacing_mm: float
+    rail_mm: float
+    rows: int
+    cols: int
+    rotated: bool
+    mixed_rotation: bool
+    per_panel: int
+    panels_needed: int
+    produced: int
+    surplus: int
+    panel_w: float
+    panel_h: float
+    within_100x100: bool
+    utilization: float
+    total_cost_cny: float
+    unit_cost_cny: float
+    eval_qty: int
+    dfm_safe: bool
+    dfm_issues: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    recommended: bool = False
+    reason: str = ""
+    packing: PackingResult | None = field(default=None, repr=False)
+    spec: PanelSpec | None = field(default=None, repr=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "plan_id": self.plan_id,
+            "title": self.title,
+            "cut": self.cut,
+            "spacing_mm": round(self.spacing_mm, 3),
+            "rail_mm": round(self.rail_mm, 3),
+            "rows": self.rows,
+            "cols": self.cols,
+            "rotated": self.rotated,
+            "mixed_rotation": self.mixed_rotation,
+            "per_panel": self.per_panel,
+            "panels_needed": self.panels_needed,
+            "produced": self.produced,
+            "surplus": self.surplus,
+            "panel_w": round(self.panel_w, 3),
+            "panel_h": round(self.panel_h, 3),
+            "within_100x100": self.within_100x100,
+            "utilization": round(self.utilization, 4),
+            "eval_qty": self.eval_qty,
+            "total_cost_cny": round(self.total_cost_cny, 2),
+            "unit_cost_cny": round(self.unit_cost_cny, 4),
+            "dfm_safe": self.dfm_safe,
+            "dfm_issues": list(self.dfm_issues),
+            "tags": list(self.tags),
+            "recommended": self.recommended,
+            "reason": self.reason,
+        }
+
+
+def _make_uniform_packing(
+    board_w: float,
+    board_h: float,
+    rows_n: int,
+    cols_n: int,
+    rotated: bool,
+    spec: PanelSpec,
+) -> PackingResult:
+    bw = board_h if rotated else board_w
+    bh = board_w if rotated else board_h
+    rows = [
+        Row(rotated=rotated, count=cols_n, board_w=bw, board_h=bh)
+        for _ in range(rows_n)
+    ]
+    total = rows_n * cols_n
+    inner_w = cols_n * bw + max(0, cols_n - 1) * spec.spacing
+    inner_h = rows_n * bh + max(0, rows_n - 1) * spec.spacing
+    pw = inner_w + 2 * spec.rail
+    ph = inner_h + 2 * spec.rail
+    board_area = board_w * board_h
+    panel_area = pw * ph
+    usable_area = inner_w * inner_h
+    return PackingResult(
+        ok=True,
+        rows=rows,
+        total=total,
+        panel_w=round(pw, 3),
+        panel_h=round(ph, 3),
+        utilization=round(total * board_area / panel_area, 4) if panel_area else 0.0,
+        usable_utilization=round(total * board_area / usable_area, 4) if usable_area else 0.0,
+    )
+
+
+def _eval_plan_safety(
+    packing: PackingResult,
+    plan_spec: PanelSpec,
+    has_route_conflict: bool,
+    has_vcut_edge_conflict: bool,
+) -> tuple[bool, list[str]]:
+    issues: list[str] = []
+    if has_route_conflict:
+        issues.append("单板边缘存在 <0.20mm 铜皮/焊盘，有铣边露铜风险")
+    if plan_spec.cut == CutType.VCUT:
+        if has_vcut_edge_conflict:
+            issues.append("单板边缘存在 <0.40mm 铜皮/焊盘，V-CUT 易切伤边缘")
+        if packing.total > 1:
+            if (packing.panel_w < plan_spec.vcut_min_panel - 1e-9
+                    or packing.panel_h < plan_spec.vcut_min_panel - 1e-9):
+                issues.append(
+                    f"拼板 {packing.panel_w:.1f}×{packing.panel_h:.1f}mm "
+                    f"< V-CUT 最小夹持尺寸 {plan_spec.vcut_min_panel:.0f}mm"
+                )
+            if (packing.panel_w > plan_spec.vcut_max_panel + 1e-9
+                    or packing.panel_h > plan_spec.vcut_max_panel + 1e-9):
+                issues.append(
+                    f"拼板超出 V-CUT 最大尺寸 {plan_spec.vcut_max_panel:.0f}mm"
+                )
+    elif plan_spec.cut == CutType.STAMP:
+        if plan_spec.spacing < 1.6 - 1e-9:
+            issues.append(f"邮票孔间距 {plan_spec.spacing:.2f}mm < 官方最小 1.60mm")
+    return (len(issues) == 0), issues
+
+
+def _pack_to_option(
+    plan_id: str,
+    title: str,
+    tag: str,
+    board_w: float,
+    board_h: float,
+    packing: PackingResult,
+    plan_spec: PanelSpec,
+    eval_qty: int,
+    price_per_m2: float,
+    has_route_conflict: bool,
+    has_vcut_edge_conflict: bool,
+) -> PanelPlanOption | None:
+    if not packing.ok or packing.total <= 0:
+        return None
+    per = packing.total
+    panels = math.ceil(eval_qty / per)
+    produced = panels * per
+    surplus = produced - eval_qty
+    area_m2 = panels * packing.panel_w * packing.panel_h / 1e6
+    total_cost = round(area_m2 * price_per_m2, 2)
+    unit_cost = round(total_cost / eval_qty, 4) if eval_qty > 0 else 0.0
+    rots = {r.rotated for r in packing.rows}
+    mixed = len(rots) > 1
+    rotated = (True in rots) and not mixed
+    within_100 = (
+        packing.panel_w <= JLC_SPECIAL_MAX_MM + 1e-6
+        and packing.panel_h <= JLC_SPECIAL_MAX_MM + 1e-6
+    )
+    safe, issues = _eval_plan_safety(
+        packing, plan_spec, has_route_conflict, has_vcut_edge_conflict,
+    )
+    tags = [tag]
+    if within_100 and "100×100特价框" not in tags:
+        tags.append("100×100特价框")
+    return PanelPlanOption(
+        plan_id=plan_id,
+        title=title,
+        cut=plan_spec.cut.value,
+        spacing_mm=plan_spec.spacing,
+        rail_mm=plan_spec.rail,
+        rows=packing.row_count,
+        cols=packing.max_cols,
+        rotated=rotated,
+        mixed_rotation=mixed,
+        per_panel=per,
+        panels_needed=panels,
+        produced=produced,
+        surplus=surplus,
+        panel_w=packing.panel_w,
+        panel_h=packing.panel_h,
+        within_100x100=within_100,
+        utilization=packing.utilization,
+        total_cost_cny=total_cost,
+        unit_cost_cny=unit_cost,
+        eval_qty=eval_qty,
+        dfm_safe=safe,
+        dfm_issues=issues,
+        tags=tags,
+        packing=packing,
+        spec=plan_spec,
+    )
+
+
+def _solve_qty_safe(
+    board_w: float,
+    board_h: float,
+    need_qty: int,
+    plan_spec: PanelSpec,
+    price_per_m2: float,
+    has_route_conflict: bool,
+    has_vcut_edge_conflict: bool,
+    max_surplus_ratio: float = 0.30,
+) -> PackingResult | None:
+    """按订单量枚举行列，优先选取满足工艺尺寸/边距约束且总料费最低的排布。"""
+    usable_w = plan_spec.max_w - 2 * plan_spec.rail
+    usable_h = plan_spec.max_h - 2 * plan_spec.rail
+    if usable_w <= 0 or usable_h <= 0 or need_qty <= 0:
+        return None
+
+    best_safe: tuple[tuple[float, int, float], PackingResult] | None = None
+    best_any: tuple[tuple[float, int, float], PackingResult] | None = None
+
+    for rotated in ((False, True) if plan_spec.allow_rotate else (False,)):
+        bw = board_h if rotated else board_w
+        bh = board_w if rotated else board_h
+        max_c = int((usable_w + plan_spec.spacing) // (bw + plan_spec.spacing))
+        max_r = int((usable_h + plan_spec.spacing) // (bh + plan_spec.spacing))
+        if max_c <= 0 or max_r <= 0:
+            continue
+        for r in range(1, max_r + 1):
+            for c in range(1, max_c + 1):
+                per = r * c
+                panels = math.ceil(need_qty / per)
+                produced = panels * per
+                surplus = produced - need_qty
+                if surplus > need_qty * max_surplus_ratio and need_qty >= per:
+                    continue
+                pk = _make_uniform_packing(board_w, board_h, r, c, rotated, plan_spec)
+                cost = round((panels * pk.panel_w * pk.panel_h / 1e6) * price_per_m2, 2)
+                key = (cost, surplus, -pk.utilization)
+                safe, _ = _eval_plan_safety(
+                    pk, plan_spec, has_route_conflict, has_vcut_edge_conflict,
+                )
+                if best_any is None or key < best_any[0]:
+                    best_any = (key, pk)
+                if safe and (best_safe is None or key < best_safe[0]):
+                    best_safe = (key, pk)
+
+    if best_safe is not None:
+        return best_safe[1]
+    if best_any is not None:
+        return best_any[1]
+    return None
+
+
+def recommend_panel_plans(
+    board_w: float,
+    board_h: float,
+    spec: PanelSpec,
+    need_qty: int = 0,
+    price_per_m2: float = 410.0,
+    geo: Any | None = None,
+    vcut_clearance: float = 0.40,
+    route_clearance: float = 0.20,
+    top_k: int = 3,
+) -> list[PanelPlanOption]:
+    """综合 100×100mm 特价尺寸框、目标需求量与板边 DFM 约束，生成 TOP-K 候选拼板方案。
+
+    候选维度：
+      1. 100×100mm 特价框方案：外框卡入 <=100×100mm（若 <70mm 或板边冲突自动切换邮票孔）
+      2. 订单量最省料方案（当 need_qty > 0）：按需求量反推总料费最低与余量最小方案
+      3. 满幅高利用率方案：在最大拼板尺寸内最大化单板装载率
+      4. 邮票孔安全替代 / 统一朝向 SMT 方案：解决 V-CUT 板边冲突或满足统一贴片极性
+
+    成本口径声明：总料费与单板均摊料费均严格按公开平米板材单价计算，不虚构未公开的动态报价。
+    """
+    if board_w <= 0 or board_h <= 0 or top_k <= 0:
+        return []
+
+    eval_qty = need_qty if need_qty > 0 else 30
+    pre_dfm = check_panel_dfm(
+        board_w, board_h, spec, result=None, geo=geo,
+        vcut_clearance=vcut_clearance, route_clearance=route_clearance,
+    )
+    has_route_conflict = any(
+        c.conflict_type == "route_margin" for c in pre_dfm.conflicts
+    )
+    has_vcut_edge_conflict = any(
+        c.conflict_type == "vcut_margin" for c in pre_dfm.conflicts
+    )
+
+    def _clone_spec(**overrides) -> PanelSpec:
+        d = dict(spec.__dict__)
+        d.update(overrides)
+        return PanelSpec(**d)
+
+    raw_options: list[PanelPlanOption] = []
+
+    # ---- 1) 100×100mm 特价尺寸框最优 ----
+    cap_w = min(JLC_SPECIAL_MAX_MM, spec.max_w)
+    cap_h = min(JLC_SPECIAL_MAX_MM, spec.max_h)
+    spec_100 = _clone_spec(max_w=cap_w, max_h=cap_h)
+    pk_100 = (
+        _solve_qty_safe(
+            board_w, board_h, need_qty, spec_100, price_per_m2,
+            has_route_conflict, has_vcut_edge_conflict,
+        )
+        if need_qty > 0 else solve_grid(board_w, board_h, spec_100)
+    )
+    opt_100 = (
+        _pack_to_option(
+            "special_100x100", "100×100mm 特价框方案", "100×100特价框",
+            board_w, board_h, pk_100, spec_100, eval_qty, price_per_m2,
+            has_route_conflict, has_vcut_edge_conflict,
+        )
+        if pk_100 and pk_100.ok else None
+    )
+    # 若 100×100 下 V-CUT 因 <70mm 或板边冲突不安全，自动尝试 100×100 邮票孔安全版
+    if spec_100.cut == CutType.VCUT and (opt_100 is None or not opt_100.dfm_safe):
+        stamp_sp = max(1.6, spec.spacing)
+        spec_100_st = _clone_spec(
+            max_w=cap_w, max_h=cap_h, cut=CutType.STAMP, spacing=stamp_sp,
+        )
+        pk_100_st = (
+            _solve_qty_safe(
+                board_w, board_h, need_qty, spec_100_st, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if need_qty > 0 else solve_grid(board_w, board_h, spec_100_st)
+        )
+        if pk_100_st and pk_100_st.ok:
+            opt_100_st = _pack_to_option(
+                "special_100x100", "100×100mm 特价框方案（邮票孔）", "100×100特价框",
+                board_w, board_h, pk_100_st, spec_100_st, eval_qty, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if opt_100_st is not None and (opt_100 is None or opt_100_st.dfm_safe):
+                opt_100 = opt_100_st
+    if opt_100 is not None:
+        raw_options.append(opt_100)
+
+    # ---- 2) 按订单量最省料方案（当指定 need_qty > 0）----
+    if need_qty > 0:
+        pk_qty = _solve_qty_safe(
+            board_w, board_h, need_qty, spec, price_per_m2,
+            has_route_conflict, has_vcut_edge_conflict,
+        )
+        if pk_qty and pk_qty.ok:
+            opt_qty = _pack_to_option(
+                "qty_optimal", f"按 {need_qty} 片订单最省料方案", "按量省料",
+                board_w, board_h, pk_qty, spec, eval_qty, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if opt_qty is not None:
+                raw_options.append(opt_qty)
+
+    # ---- 3) 满幅最高利用率方案 ----
+    pk_max = solve_grid(board_w, board_h, spec)
+    if pk_max.ok:
+        opt_max = _pack_to_option(
+            "max_utilization", "满幅最高利用率方案", "高利用率",
+            board_w, board_h, pk_max, spec, eval_qty, price_per_m2,
+            has_route_conflict, has_vcut_edge_conflict,
+        )
+        if opt_max is not None:
+            raw_options.append(opt_max)
+
+    # ---- 4) 邮票孔工艺安全替代方案 ----
+    if spec.cut != CutType.STAMP:
+        stamp_sp = max(1.6, spec.spacing)
+        spec_st = _clone_spec(cut=CutType.STAMP, spacing=stamp_sp)
+        pk_st = (
+            _solve_qty_safe(
+                board_w, board_h, need_qty, spec_st, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if need_qty > 0 else solve_grid(board_w, board_h, spec_st)
+        )
+        if pk_st and pk_st.ok:
+            opt_st = _pack_to_option(
+                "safe_stamp", "邮票孔安全分板方案", "邮票孔防切伤",
+                board_w, board_h, pk_st, spec_st, eval_qty, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if opt_st is not None:
+                raw_options.append(opt_st)
+
+    # ---- 5) 统一 0° 朝向 SMT 友好方案（补充对比维度）----
+    if spec.allow_rotate:
+        base_for_uni = (
+            _clone_spec(
+                cut=CutType.STAMP,
+                spacing=max(1.6, spec.spacing),
+                allow_rotate=False,
+            )
+            if (has_vcut_edge_conflict and spec.cut == CutType.VCUT)
+            else _clone_spec(allow_rotate=False)
+        )
+        pk_uni = (
+            _solve_qty_safe(
+                board_w, board_h, need_qty, base_for_uni, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if need_qty > 0 else solve_grid(board_w, board_h, base_for_uni)
+        )
+        if pk_uni and pk_uni.ok:
+            opt_uni = _pack_to_option(
+                "uniform_smt", "统一朝向 SMT 方案", "统一0°极性",
+                board_w, board_h, pk_uni, base_for_uni, eval_qty, price_per_m2,
+                has_route_conflict, has_vcut_edge_conflict,
+            )
+            if opt_uni is not None:
+                raw_options.append(opt_uni)
+
+    # ---- 去重并合并标签 ----
+    dedup: dict[tuple, PanelPlanOption] = {}
+    for opt in raw_options:
+        key = (
+            opt.cut,
+            round(opt.spacing_mm, 3),
+            opt.rows,
+            opt.cols,
+            opt.rotated,
+            opt.mixed_rotation,
+            round(opt.panel_w, 2),
+            round(opt.panel_h, 2),
+        )
+        if key not in dedup:
+            dedup[key] = opt
+        else:
+            existing = dedup[key]
+            for t in opt.tags:
+                if t not in existing.tags:
+                    existing.tags.append(t)
+
+    unique_opts = list(dedup.values())
+    if not unique_opts:
+        return []
+
+    if need_qty > 0:
+        unique_opts.sort(
+            key=lambda o: (
+                not o.dfm_safe,
+                o.total_cost_cny,
+                o.surplus,
+                not o.within_100x100,
+                -o.utilization,
+            )
+        )
+    else:
+        unique_opts.sort(
+            key=lambda o: (
+                not o.dfm_safe,
+                -o.utilization,
+                not o.within_100x100,
+                o.total_cost_cny,
+            )
+        )
+
+    selected = unique_opts[:top_k]
+    for idx, opt in enumerate(selected):
+        reasons: list[str] = []
+        if idx == 0:
+            opt.recommended = True
+            if opt.dfm_safe and has_vcut_edge_conflict and opt.cut == "stamp":
+                reasons.append("自动切换邮票孔规避板边 <0.40mm 切伤风险")
+            elif opt.within_100x100:
+                reasons.append("卡入 100×100mm 特价打样尺寸框")
+            if need_qty > 0:
+                reasons.append(
+                    f"满足 {need_qty} 片需求且总料费最低（¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片）"
+                )
+            else:
+                reasons.append(f"材料利用率 {opt.utilization * 100:.1f}%")
+            if not opt.dfm_safe and opt.dfm_issues:
+                reasons.append(f"注意：{opt.dfm_issues[0]}")
+        else:
+            if opt.within_100x100:
+                reasons.append("满足 <=100×100mm 打样尺寸上限")
+            if opt.cut == "stamp" and spec.cut == CutType.VCUT:
+                reasons.append("邮票孔 1.6mm 间距，适合板边有悬挑接口或敏感铜皮")
+            if "高利用率" in opt.tags:
+                reasons.append(f"单板装载 {opt.per_panel} 片/板（利用率 {opt.utilization * 100:.1f}%）")
+            if "统一0°极性" in opt.tags and not opt.rotated and not opt.mixed_rotation:
+                reasons.append("全板 0° 统一朝向，便于 SMT 贴装与极性目检")
+            if not opt.dfm_safe and opt.dfm_issues:
+                reasons.append(f"工艺风险：{opt.dfm_issues[0]}")
+            if not reasons:
+                reasons.append(f"均摊料费 ¥{opt.unit_cost_cny:.2f}/片")
+        opt.reason = "；".join(reasons)
+
+    return selected

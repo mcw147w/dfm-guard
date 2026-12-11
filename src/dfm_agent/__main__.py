@@ -183,6 +183,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="订单数量；给了就会算「按量最省料」方案")
     pz.add_argument("--price", type=float, default=None,
                     help="板材单价 元/㎡（默认按层数取官网价）")
+    pz.add_argument("--auto-safe", action="store_true",
+                    help="当检测到 V-CUT 冲突或按量更优时，自动采用 TOP-1 安全推荐方案")
     pz.add_argument("--generate", metavar="DIR", default=None,
                     help="生成拼板工程到 DIR（会复制原工程，不改原作）")
     pz.add_argument("--overwrite", action="store_true",
@@ -761,17 +763,29 @@ def cmd_version(_: argparse.Namespace) -> int:
 
 
 def cmd_panelize(args: argparse.Namespace) -> int:
-    """拼板编排：求解最优排布、算成本、可选生成拼板工程。"""
+    """拼板编排：求解最优排布、联动板边 DFM 预检、输出 TOP-3 方案、可选生成拼板工程。"""
     from .panelize import (
-        CutType, PanelSpec, compare_max_vs_qty, panel_cost, solve_grid,
+        CutType,
+        PanelSpec,
+        check_panel_dfm,
+        compare_max_vs_qty,
+        panel_cost,
+        recommend_panel_plans,
+        solve_grid,
     )
 
-    # 取单板尺寸：拼板只需要板框，走静态快速路径
+    geo = None
+    # 若提供了离线几何快照，直接加载完整几何以启用板边 DFM 联动预检；否则走快速板框路径
     try:
-        from .extractor import load_board_size
-        bw, bh, size_src = load_board_size(
-            project=args.project, snapshot=args.geometry, exe=args.exe
-        )
+        if args.geometry:
+            from .extractor import from_json_file
+            geo = from_json_file(args.geometry)
+            bw, bh = geo.board.width, geo.board.height
+        else:
+            from .extractor import load_board_size
+            bw, bh, _ = load_board_size(
+                project=args.project, snapshot=args.geometry, exe=args.exe
+            )
     except ExtractError as exc:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
@@ -781,6 +795,13 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     if bw <= 0 or bh <= 0:
         print(f"[尺寸无效] 板框为 {bw}×{bh}，无法拼板", file=sys.stderr)
         return 3
+
+    try:
+        cfg = load_config(None)
+        vcut_clr = float(cfg.get("vcut_clearance_mm", 0.40))
+        route_clr = float(cfg.get("min_board_edge_margin_mm", 0.20))
+    except Exception:
+        vcut_clr, route_clr = 0.40, 0.20
 
     cut = CutType(args.cut)
     spacing = args.spacing
@@ -792,12 +813,34 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         rail=args.rail, spacing=spacing, cut=cut,
     )
 
-    problems = spec.validate()
-    result = solve_grid(bw, bh, spec)
-
     price = args.price
     if price is None:
         price = 410.0 if args.layer <= 2 else 460.0
+
+    top_plans = recommend_panel_plans(
+        bw, bh, spec,
+        need_qty=args.qty or 0,
+        price_per_m2=price,
+        geo=geo,
+        vcut_clearance=vcut_clr,
+        route_clearance=route_clr,
+    )
+
+    if getattr(args, "auto_safe", False) and top_plans:
+        top1 = top_plans[0]
+        if top1.packing is not None and top1.spec is not None:
+            spec = top1.spec
+            result = top1.packing
+        else:
+            result = solve_grid(bw, bh, spec)
+    else:
+        result = solve_grid(bw, bh, spec)
+
+    problems = spec.validate()
+    dfm_check = check_panel_dfm(
+        bw, bh, spec, result=result, geo=geo,
+        vcut_clearance=vcut_clr, route_clearance=route_clr,
+    )
 
     cost = panel_cost(result, bw, bh, args.qty or 1, spec, price) if result.ok else None
     qty_cmp = None
@@ -856,6 +899,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             ),
             "cost": cost,
             "qty_compare": qty_cmp,
+            "dfm_check": dfm_check.to_dict(),
+            "top_plans": [p.to_dict() for p in top_plans],
             "generated": str(gen_path) if gen_path else None,
             "generated_validation": gen_check.to_dict() if gen_check else None,
         }
@@ -870,6 +915,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     term = Term(color=True)
     print(render_panel_plan(bw, bh, result, spec, cost=cost, qty_cmp=qty_cmp,
+                            dfm_check=dfm_check, top_plans=top_plans,
                             term=term))
 
     if problems:

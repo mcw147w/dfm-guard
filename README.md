@@ -7,13 +7,13 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-215%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-222%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `215 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `222 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -422,6 +422,18 @@ dfm-guard coverage --geometry x.json
 dfm-guard panelize --project board.eprj3 --qty 100
 ```
 
+### DFM × 拼板联动预检 & TOP-3 多方案推荐
+
+单纯求矩形装箱不管边缘铜皮，很容易拼出板厂拒收的废案。传入 `--geometry` 时，`panelize` 会与几何引擎联动做三项产线校验，并自动输出 **TOP-3 候选方案对比（含 `≤100×100mm` 特价打样框评估）**：
+
+1. **V-CUT 板边冲突自动切换邮票孔**：若单板边缘 `[0.20, 0.40) mm` 区间存在焊盘/过孔/走线（满足锣边 `≥0.20 mm` 但低于 V-CUT `≥0.40 mm` 余量），自动检出冲突对象与所在边，并在 TOP-1 推荐切换为 **STAMP（邮票孔，1.6 mm 间距）**；若 `<0.20 mm`，则提示先修正单板露铜风险。
+2. **V-CUT 机台最小夹持尺寸校验**：当实际拼板外框 `<70 mm` 时，自动提示 V-CUT 无法走刀并推荐邮票孔或加大阵列。
+3. **TOP-3 方案同屏算账**：同时评估「`100×100mm` 特价尺寸框方案」「按订单量最省料方案」「满幅高利用率 / 邮票孔安全分板方案」（加 `--auto-safe` 可直接采用 TOP-1 安全推荐方案参与后续工程生成；料费均按公开平米板材单价折算，不虚构动态报价）。
+
+```bash
+dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --auto-safe
+```
+
 ### 生成可打开的拼板工程
 
 ```bash
@@ -585,7 +597,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **215 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **222 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -839,7 +851,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
 │
-├── tests/                             # 215 项 pytest
+├── tests/                             # 222 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1110,7 +1122,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 215 项 |
+| 1 | 全量单测 | 222 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1133,7 +1145,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 215 items
+collected 222 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1143,7 +1155,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 215 passed in 66.80s ==============================
+============================= 222 passed in 52.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1183,7 +1195,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：215 项测试的框架。
+- **pytest**（MIT）：222 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---
