@@ -78,18 +78,19 @@ Run-Dfm @("scan", "--geometry", "cases/case3_baseline/extracted.json",
 Start-Sleep -Seconds 4
 
 # ---------------------------------------------------------------- 5 拼板
-Beat "5/8  拼板编排：求最优排布 + 按订单量省钱（核心新功能）" 0
-Show-Cmd "dfm-guard panelize --geometry cases/official/extracted.json --qty 100"
-Run-Dfm @("panelize", "--geometry", "cases/official/extracted.json", "--qty", "100")
+Beat "5/8  拼板编排：板边 DFM 联动 + TOP-3 特价框方案 + SVG 报告（核心新功能）" 0
+Show-Cmd "dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/demo_panel_30.html"
+Run-Dfm @("panelize", "--geometry", "cases/case1_clearance/extracted.json",
+          "--qty", "30", "--html", "out/demo_panel_30.html")
 Start-Sleep -Seconds 8
 
 # ---------------------------------------------------------------- 6 生成+校验
 Beat "6/8  生成拼板工程 + 官方 format validate 自校验" 0
-Show-Cmd "dfm-guard panelize --project <官方参考板> --qty 100 --generate out/demo_panel --overwrite"
+Show-Cmd "dfm-guard panelize --project <官方参考板> --qty 100 --generate out/demo_panel --html out/demo_official_panel.html --overwrite"
 $ref = ".cowork-temp\reference\using-easyeda-cli-to-design-pcb-with-ai-main\board\rev3-4layer\prompt-badge-4layer.eprj3"
 if (Test-Path $ref) {
     Run-Dfm @("panelize", "--project", $ref, "--qty", "100",
-              "--generate", "out/demo_panel", "--overwrite")
+              "--generate", "out/demo_panel", "--html", "out/demo_official_panel.html", "--overwrite")
     Start-Sleep -Seconds 8
 } else {
     Write-Host "  （官方参考板未落盘，跳过）" -ForegroundColor DarkGray
@@ -116,7 +117,7 @@ Start-Sleep -Seconds 5
 
 Write-Host ""
 Write-Host ("=" * 66) -ForegroundColor Green
-Write-Host "  演示结束  ·  215 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
+Write-Host "  演示结束  ·  233 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
 Write-Host ("=" * 66) -ForegroundColor Green
 Write-Host ""
 Start-Sleep -Seconds 3
