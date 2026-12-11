@@ -63,7 +63,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.1.0
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 233 passed
+python -m pytest tests/ -q      # 241 passed
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -82,7 +82,7 @@ $env:PYTHONUTF8 = "1"
 | 2:45–3:15 | **案例 2**：3 条，演示「不是所有都能自动修」 | `dfm-guard run case2_mask --apply` |
 | 3:15–3:35 | **案例 3**：合规板 0 条，证明不误报 | `dfm-guard run case3_baseline` |
 | 3:35–4:00 | **CI 门禁**：有 fatal 返回 1 | `dfm-guard ci --geometry cases/case1_clearance/extracted.json` |
-| 4:00–4:30 | **测试**：233 passed | `python -m pytest tests/ -q` |
+| 4:00–4:30 | **测试**：241 passed | `python -m pytest tests/ -q` |
 | 4:30–5:00 | **收尾**：12 条规则、3 个案例、话题标签 | `dfm-guard rules` |
 
 ### 2.3 录制要点
@@ -221,7 +221,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 233 项，含几何、规则边界、端到端、可复现性、拼板 DFM 联动、SVG 报告与工程写回 |
+| 测试覆盖 | ✅ | 241 项，含几何、规则边界、端到端、拼板 DFM 联动、多板混拼、交互式 SVG 工作台、MCP Server 与工程写回 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 列 14 条，含「fresh headless 竞态」「修复未写回工程」 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -253,7 +253,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 233 passed
+# 241 passed
 python -m pytest tests/ -q
 
 # case1 = 4 条（致命 3 / 加价 1）
@@ -326,7 +326,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 233 passed
+#    - 徽章显示 241 passed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
