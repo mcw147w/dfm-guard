@@ -359,7 +359,8 @@ git push -u origin main
 | 技术设计文档 | `docs/DESIGN.md` | ✅ |
 | 规则详解 | `docs/RULES.md` | ✅ |
 | 立项方案 | `docs/PLAN.md` | ✅ |
-| 性能基准 | `scripts/benchmark.py` + README 扩展性表 | ✅ |
+| 性能基准 | `scripts/benchmark.py` + `scripts/generate_benchmarks.py` + `docs/BENCHMARKS.md` | ✅ |
+| 7 大核心功能实测报告 | `scripts/run_feature_showcase.py` + `docs/SHOWCASE_DATA.md` | ✅ |
 | CI 门禁能力 | `dfm-guard ci` | ✅ |
 
 ---

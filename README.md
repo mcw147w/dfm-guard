@@ -18,6 +18,7 @@
 > - **零安装在线体验**：开启 GitHub Pages（`docs/demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)
 > - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**275 passed**）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
+> - **全套实测与压测报告**：[7 大核心功能现场实测 (`docs/SHOWCASE_DATA.md`)](docs/SHOWCASE_DATA.md) · [万级图元扩展性与 10 场景降本测算 (`docs/BENCHMARKS.md`)](docs/BENCHMARKS.md)
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
