@@ -38,6 +38,8 @@ REQUIRED_KEYS = (
     "min_pad_to_pad_mm",
     "min_via_to_pad_mm",
     "min_annular_ring_mm",
+    "min_pth_annular_ring_mm",
+    "min_pth_hole_to_hole_mm",
     "min_drill_to_copper_mm",
     "min_soldermask_bridge_mm",
     "soldermask_expansion_mm",

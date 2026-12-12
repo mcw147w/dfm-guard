@@ -4,6 +4,7 @@
 #   板厂工艺参数页  https://www.jlc.com/portal/vtechnology.html
 #   SMT 工艺能力     https://www.jlcsmt.com/
 #   官方 DFM 标准    https://github.com/easyeda/eext-jlc-order-dfm-checker/blob/main/src/dfm/standards.ts
+#   抓取日期        2026-12-08
 #
 # 官方原文核对：
 #   1. 线宽/线距：1oz 单双面板极限 0.10/0.10 mm，多层板极限 0.09/0.09 mm（低于极限无法生产 -> fatal）
@@ -25,6 +26,8 @@ min_via_to_pad_mm: 0.10          # 官方 standards.ts：过孔焊盘到异网�
 min_via_to_via_mm: 0.10          # 异网过孔焊盘边到边最小间距 0.10 mm（防过孔短路）
 min_hole_to_hole_mm: 0.20        # 官方原文：「过孔孔边到孔边最小间隙 0.20 mm」
 min_annular_ring_mm: 0.05        # 官方原文：「外径比内径大 0.10 mm」= 单边环宽 0.05 mm（最小 0.15/0.25 合规）
+min_pth_annular_ring_mm: 0.18    # 有铜插件孔单边焊环极限（官方双面极限 0.18 / 建议 0.25）
+min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙（官方 0.45，过孔仍按 0.20）
 min_drill_to_copper_mm: 0.20     # 钻孔壁到异网铜最小距离 0.20 mm
 min_soldermask_bridge_mm: 0.10   # 官方 1oz 绿/红/黄/蓝/紫油墨焊盘间距 ≥0.10 mm；黑白油墨 0.13 见 profile
 soldermask_expansion_mm: 0.0     # 嘉立创 LDI 1:1 阻焊开窗（旧工艺 0.05 mm 补偿已淘汰）

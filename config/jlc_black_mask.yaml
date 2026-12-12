@@ -12,6 +12,8 @@ min_via_to_pad_mm: 0.10
 min_via_to_via_mm: 0.10
 min_hole_to_hole_mm: 0.20
 min_annular_ring_mm: 0.05
+min_pth_annular_ring_mm: 0.18    # 有铜插件孔单边焊环极限（双面 0.18）
+min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙
 min_drill_to_copper_mm: 0.20
 min_soldermask_bridge_mm: 0.13
 soldermask_expansion_mm: 0.0

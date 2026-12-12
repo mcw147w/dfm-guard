@@ -82,22 +82,38 @@ class ClearancePadPad(Rule):
         limit = float(cfg["min_pad_to_pad_mm"])
         out: list[Violation] = []
 
+        def _is_through(p) -> bool:
+            return (
+                str(p.layer).lower() in ("through", "multi", "all", "12", "99")
+                or p.hole_diameter is not None
+            )
+
+        copper_layers = {p.layer for p in geo.pads if not _is_through(p)} | {"top", "bottom"}
         by_layer: dict[str, list] = {}
         for pad in geo.pads:
-            by_layer.setdefault(pad.layer, []).append(pad)
+            if _is_through(pad):
+                for lyr in copper_layers:
+                    by_layer.setdefault(lyr, []).append(pad)
+            else:
+                by_layer.setdefault(pad.layer, []).append(pad)
 
+        seen_pairs: set[tuple[str, str]] = set()
         for layer, pads in by_layer.items():
             shapes = {p.id: pad_shape(p) for p in pads}
             items = [(p.id, shape_aabb(shapes[p.id])) for p in pads]
             by_id = {p.id: p for p in pads}
 
             for id_a, id_b in candidate_pairs(items, reach=limit):
+                pk = (min(id_a, id_b), max(id_a, id_b))
+                if pk in seen_pairs:
+                    continue
                 pa, pb = by_id[id_a], by_id[id_b]
                 if net_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
                 if d >= limit - 1e-12:
                     continue
+                seen_pairs.add(pk)
                 if d <= 1e-9:
                     msg = (
                         f"焊盘 {pa.id} 与 {pb.id} 重叠/接触"
@@ -132,7 +148,7 @@ class ClearancePadPad(Rule):
                 zbox = shape_aabb(zpoly)
                 # 1) 铺铜 <-> 同层异网焊盘
                 for pad in geo.pads:
-                    if pad.layer != zone.layer or net_relation(pad.net, zone.net) != "diff":
+                    if (pad.layer != zone.layer and not _is_through(pad)) or net_relation(pad.net, zone.net) != "diff":
                         continue
                     ps = pad_shape(pad)
                     if not _aabb_within(zbox, shape_aabb(ps), limit + 1e-6):
@@ -488,24 +504,27 @@ class ClearanceViaVia(Rule):
             ]
             h_map = {f"{kind}:{oid}": (kind, oid, net, x, y, sh) for kind, oid, net, x, y, sh in all_holes}
             h_items = [(k, shape_aabb(v[5])) for k, v in h_map.items()]
-            for ka, kb in candidate_pairs(h_items, reach=hole_lim):
+            pth_hole_lim = float(cfg.get("min_pth_hole_to_hole_mm", 0.45))
+            h_reach = max(hole_lim, pth_hole_lim)
+            for ka, kb in candidate_pairs(h_items, reach=h_reach):
                 ta, ida, na, xa, ya, sha = h_map[ka]
                 tb, idb, nb, xb, yb, shb = h_map[kb]
                 if ta == "via" and tb == "via":
                     continue  # 已在步骤 1 检查
+                pair_lim = pth_hole_lim if (ta == "pth" and tb == "pth") else hole_lim
                 d_hole = shape_distance(sha, shb)
-                if d_hole >= hole_lim - 1e-12:
+                if d_hole >= pair_lim - 1e-12:
                     continue
                 out.append(
                     self.violate(
-                        f"钻孔/槽孔 {ida} 与 {idb} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {hole_lim:.3f} mm"
+                        f"钻孔/槽孔 {ida} 与 {idb} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {pair_lim:.3f} mm"
                         f"（网络 {na}/{nb}）",
                         [ida, idb],
                         cfg,
                         location=Point((xa + xb) / 2.0, (ya + yb) / 2.0),
                         measured=d_hole,
-                        limit=hole_lim,
-                        fix_hint=f"拉开 {ida} 与 {idb} 钻孔/槽孔间距，确保孔边到孔边 ≥{hole_lim:.2f} mm",
+                        limit=pair_lim,
+                        fix_hint=f"拉开 {ida} 与 {idb} 钻孔/槽孔间距，确保孔边到孔边 ≥{pair_lim:.2f} mm",
                     )
                 )
         return out

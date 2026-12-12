@@ -127,11 +127,22 @@ class SilkOnPad(Rule):
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         out: list[Violation] = []
-        pad_shapes = {p.id: pad_shape(p) for p in geo.pads}
+        if not geo.silks or not geo.pads:
+            return out
+        pad_info = [(p, pad_shape(p), shape_aabb(pad_shape(p))) for p in geo.pads]
         for silk in geo.silks:
+            sl = str(silk.layer or "top_silk").lower()
+            target_side = "bottom" if "bottom" in sl else "top"
             for sshape in silk_shapes(silk):
-                for pad in geo.pads:
-                    if not shape_intersects(sshape, pad_shapes[pad.id]):
+                sbox = shape_aabb(sshape)
+                for pad, pshape, pbox in pad_info:
+                    pl = str(pad.layer or "top").lower()
+                    is_th = pl in ("through", "multi", "all", "12", "99") or pad.hole_diameter is not None
+                    if not is_th and pl != target_side:
+                        continue
+                    if sbox[2] < pbox[0] or pbox[2] < sbox[0] or sbox[3] < pbox[1] or pbox[3] < sbox[1]:
+                        continue
+                    if not shape_intersects(sshape, pshape):
                         continue
                     out.append(
                         self.violate(

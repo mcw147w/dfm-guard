@@ -73,7 +73,7 @@
   "expected_after_apply": {
     "total": 1,
     "fatal": 0,
-    "applied": 3,
+    "applied": 2,
     "skipped": 1,
     "regressions": 0
   }

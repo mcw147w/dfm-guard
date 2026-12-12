@@ -44,4 +44,25 @@ class ViaAnnularRing(Rule):
                     ),
                 )
             )
+        # 插件孔焊环检查（嘉立创官方极限：单双面 >=0.18mm，多层 >=0.15mm）
+        layers = int(cfg.get("profile_layers", 2))
+        pth_lim = float(cfg.get("min_pth_annular_ring_mm", 0.15 if layers >= 4 else 0.18))
+        for pad in geo.pads:
+            if pad.hole_diameter is None or pad.hole_diameter <= 0:
+                continue
+            ring = (min(pad.w, pad.h) - pad.hole_diameter) / 2.0
+            if ring >= pth_lim - 1e-12:
+                continue
+            out.append(
+                self.violate(
+                    f"插件焊盘 {pad.id} 焊环仅 {ring:.3f} mm < 下限 {pth_lim:.3f} mm"
+                    f"（焊盘最小边 {min(pad.w, pad.h):.3f} / 孔径 {pad.hole_diameter:.3f}）",
+                    [pad.id],
+                    cfg,
+                    location=Point(pad.x, pad.y),
+                    measured=ring,
+                    limit=pth_lim,
+                    fix_hint=f"增大插件焊盘 {pad.id} 外径至 ≥{pad.hole_diameter + 2 * pth_lim:.3f} mm",
+                )
+            )
         return out

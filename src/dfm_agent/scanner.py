@@ -46,8 +46,16 @@ def scan(
     fixes = generate_fixes(violations, geo, cfg) if with_fixes else []
     elapsed = int((time.perf_counter() - started) * 1000)
 
+    gstats = geo.stats()
+    un_pads = sum(1 for p in geo.pads if not (p.net or "").strip())
+    un_vias = sum(1 for v in geo.vias if not (v.net or "").strip())
+    un_tracks = sum(1 for t in geo.tracks if not (t.net or "").strip())
+    if un_pads or un_vias or un_tracks:
+        gstats["unassigned_net_pads"] = un_pads
+        gstats["unassigned_net_vias"] = un_vias
+        gstats["unassigned_net_tracks"] = un_tracks
     return ScanResult(
-        geometry_stats=geo.stats(),
+        geometry_stats=gstats,
         violations=violations,
         fixes=fixes,
         elapsed_ms=elapsed,

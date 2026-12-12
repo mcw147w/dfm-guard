@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +133,22 @@ for pattern in ("**/*.md", "**/*.py", "**/*.yaml", "**/*.toml"):
             if bad in txt:
                 leaked.append(f"{f.relative_to(ROOT)}: {bad}")
 check("无本机绝对路径", len(leaked) == 0, str(leaked[:3]))
+
+print("\n=== H. README 阈值块与 config 一致 ===")
+m = re.search(r"## 工艺阈值从哪来.*?```yaml\n(.*?)```", readme, re.S)
+check("README 含可解析的阈值 YAML 块", m is not None)
+if m:
+    try:
+        block = yaml.safe_load(m.group(1))
+    except Exception as exc:  # noqa: BLE001
+        block = None
+        check("README 阈值 YAML 可解析", False, str(exc))
+    if isinstance(block, dict):
+        cfg_all = load_config()
+        diffs = [(k, v, cfg_all.get(k)) for k, v in block.items() if cfg_all.get(k) != v]
+        check("README 阈值块逐键等于 config", not diffs, f"不一致: {diffs}")
+        missing = [k for k in cfg_all if k != "severity" and k not in block]
+        check("README 阈值块覆盖 config 全部阈值键", not missing, f"缺少: {missing}")
 
 print("\n" + "=" * 50)
 if FAILS:

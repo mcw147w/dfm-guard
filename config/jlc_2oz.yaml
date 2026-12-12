@@ -12,13 +12,15 @@ min_via_to_pad_mm: 0.15
 min_via_to_via_mm: 0.15
 min_hole_to_hole_mm: 0.25
 min_annular_ring_mm: 0.075
+min_pth_annular_ring_mm: 0.18    # 2oz 双面有铜插件孔单边焊环极限
+min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙
 min_drill_to_copper_mm: 0.25
 min_soldermask_bridge_mm: 0.20
 soldermask_expansion_mm: 0.0
-min_trace_width_mm: 0.15
+min_trace_width_mm: 0.16
 min_board_edge_margin_mm: 0.25
-min_track_to_track_mm: 0.15
-min_track_to_pad_mm: 0.15
+min_track_to_track_mm: 0.16
+min_track_to_pad_mm: 0.16
 paste_aperture_ratio_min: 0.90
 paste_aperture_ratio_max: 1.10
 min_panel_spacing_mm: 1.60

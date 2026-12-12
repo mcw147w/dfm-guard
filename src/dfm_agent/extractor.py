@@ -457,14 +457,59 @@ def _outline_mm(data: dict[str, Any]) -> tuple[float, float, float, float]:
     return bw, bh, 0.0, 0.0
 
 
+
+
+def _normalize_lceda_layer(raw_layer: Any, *, has_hole: bool = False) -> str:
+    """将 EasyEDA Pro 数字层号/名称归一化为标准铜层名（防止 1/2/99 与 top/bottom 失配导致插件焊盘漏检）。"""
+    if raw_layer is None:
+        return "through" if has_hole else "top"
+    s = str(raw_layer).strip().lower()
+    if s in ("1", "top", "toplayer", "l1"):
+        return "top"
+    if s in ("2", "bottom", "bottomlayer", "l2"):
+        return "bottom"
+    if s in ("12", "99", "multi", "multilayer", "through", "all", "pth"):
+        return "through"
+    if s.isdigit():
+        return f"inner_{s}"
+    return s
+
+
+def _parse_lceda_hole_mm(raw_hole: Any, mil: float = 0.0254) -> tuple[float | None, float | None]:
+    """解析 getState_Hole() 返回的孔/槽孔尺寸（mil -> mm）。"""
+    if not raw_hole:
+        return (None, None)
+    if isinstance(raw_hole, (int, float)) and float(raw_hole) > 0:
+        return (round(float(raw_hole) * mil, 4), None)
+    if isinstance(raw_hole, dict):
+        d = raw_hole.get("diameter") or raw_hole.get("width") or raw_hole.get("holeDiameter")
+        l = raw_hole.get("length") or raw_hole.get("height") or raw_hole.get("holeLength")
+        hd = round(float(d) * mil, 4) if isinstance(d, (int, float)) and float(d) > 0 else None
+        hl = round(float(l) * mil, 4) if isinstance(l, (int, float)) and float(l) > 0 else None
+        if hd is not None and hl is not None and hl < hd:
+            hd, hl = hl, hd
+        return (hd, hl)
+    if isinstance(raw_hole, (list, tuple)):
+        nums = [float(x) for x in raw_hole if isinstance(x, (int, float)) and float(x) > 0]
+        if len(nums) == 1:
+            return (round(nums[0] * mil, 4), None)
+        if len(nums) >= 2:
+            d_mm, l_mm = round(min(nums[0], nums[1]) * mil, 4), round(max(nums[0], nums[1]) * mil, 4)
+            return (d_mm, l_mm if l_mm > d_mm + 1e-4 else None)
+    return (None, None)
+
+
 def from_lceda_payload(data: dict[str, Any]) -> Geometry:
-    """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry。"""
+    """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry（含层号归一化与插件孔/槽孔提取）。"""
     mil = 0.0254
     bw, bh, ox, oy = _outline_mm(data)
 
     pads: list[Pad] = []
     for raw in data.get("pads", []):
         shape, w, h, pts = _parse_pad_shape(raw.get("pad"))
+        hole_d, hole_l = _parse_lceda_hole_mm(raw.get("hole"), mil=mil)
+        norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None))
+        is_through = (norm_layer == "through") or (hole_d is not None)
         pads.append(Pad(
             id=str(raw.get("id") or f"P{len(pads)}"),
             net=str(raw.get("net") or ""),
@@ -472,7 +517,11 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
             y=float(raw.get("y") or 0.0) * mil - oy,
             w=w * mil, h=h * mil,
             shape=shape, rot=float(raw.get("rot") or 0.0),
-            layer=str(raw.get("layer") if raw.get("layer") is not None else "top"),
+            layer=norm_layer,
+            is_smd=not is_through,
+            paste=not is_through,
+            hole_diameter=hole_d,
+            hole_length=hole_l,
             points=[Point(p.x * mil - ox, p.y * mil - oy) for p in pts] if pts else None,
         ))
 
@@ -500,7 +549,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
             net=str(raw.get("net") or ""),
             width=float(raw.get("width") or 0.0) * mil,
             pts=[Point(x1, y1), Point(x2, y2)],
-            layer=str(raw.get("layer") if raw.get("layer") is not None else "top"),
+            layer=_normalize_lceda_layer(raw.get("layer")),
         ))
 
     return Geometry(

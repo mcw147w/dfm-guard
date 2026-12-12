@@ -61,7 +61,7 @@ class TestHoleToHole2x2Matrix:
             board=Board(width=25.0, height=20.0),
             pads=[
                 Pad("H1", "GND", x=10.00, y=10.0, w=1.2, h=1.2, is_smd=False, hole_diameter=0.80),
-                Pad("H2", "GND", x=11.05, y=10.0, w=1.2, h=1.2, is_smd=False, hole_diameter=0.80),
+                Pad("H2", "GND", x=11.30, y=10.0, w=1.2, h=1.2, is_smd=False, hole_diameter=0.80),
             ],
         )
         assert scan(good, load_config(), only=["clearance_via_via"]).violations == []

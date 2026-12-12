@@ -78,7 +78,7 @@ def _track_centerline_distance(a, b) -> float:
 
 
 def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
-    """线段到焊盘的精确距离：非矩形焊盘（圆/椭圆胶囊/多边形）走精确形状解析，旋转矩形变换至局部系做 OBB 求解。"""
+    """线段到焊盘的精确距离：非矩形焊盘走精确形状解析，旋转矩形变换至局部坐标系做 OBB 求解。"""
     shape_kind = (getattr(pad, "shape", "rect") or "rect").lower()
     if shape_kind != "rect":
         return shape_to_segment(pad_shape(pad), p1, p2)
@@ -212,9 +212,19 @@ class ClearanceTrack(Rule):
         if not geo.pads:
             return out
 
+        track_layers = {t.layer for t in geo.tracks} | {"top", "bottom"}
         pads_by_layer: dict[str, list[tuple[int, Any, tuple[float, float, float, float]]]] = {}
         for pi, pad in enumerate(geo.pads):
-            pads_by_layer.setdefault(pad.layer, []).append((pi, pad, pad_aabb(pad)))
+            pbox = pad_aabb(pad)
+            is_th = (
+                str(pad.layer).lower() in ("through", "multi", "all", "12", "99")
+                or pad.hole_diameter is not None
+            )
+            if is_th:
+                for lyr in track_layers:
+                    pads_by_layer.setdefault(lyr, []).append((pi, pad, pbox))
+            else:
+                pads_by_layer.setdefault(pad.layer, []).append((pi, pad, pbox))
 
         pad_grids: dict[str, dict[tuple[int, int], list[tuple[int, Any, tuple[float, float, float, float]]]]] = {}
         for layer, entries in pads_by_layer.items():
