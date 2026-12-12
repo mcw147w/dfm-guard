@@ -458,7 +458,7 @@ def point_in_polygon(p: Point, poly: Sequence[Point]) -> bool:
         a = poly[i]
         b = poly[(i + 1) % n]
         # 点恰好在边上视为在内部（距离为 0 由距边计算捕获）
-        if point_segment_dist(p, a, b) <= EPS:
+        if point_segment(p, a, b) <= EPS:
             return True
         if ((a.y > p.y) != (b.y > p.y)):
             x_inter = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)
