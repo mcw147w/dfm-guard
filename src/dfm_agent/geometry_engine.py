@@ -172,7 +172,7 @@ def _point_in_polygon(p: Point, poly: Polygon) -> bool:
     n = len(pts)
     for i in range(n):
         a, b = pts[i], pts[(i + 1) % n]
-        if _on_segment(a, b, p):
+        if point_segment(p, a, b) <= EPS:
             return True
         if (a.y > p.y) != (b.y > p.y):
             x = (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x

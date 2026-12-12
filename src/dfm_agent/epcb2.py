@@ -40,6 +40,8 @@ class StaticResult:
     vias: list[dict] = field(default_factory=list)
     tracks: list[dict] = field(default_factory=list)
     zones: list[dict] = field(default_factory=list)
+    silks: list[dict] = field(default_factory=list)
+    layer_stack: list[str] = field(default_factory=lambda: ["L1", "L2"])
     components: list[dict] = field(default_factory=list)
     panelize: dict | None = None
     nets: dict[str, int] = field(default_factory=dict)
@@ -154,6 +156,26 @@ def _copper_layer_names(recs, top_id: int, bottom_id: int) -> dict[int, str]:
         lt = str(b.get("layerType") or "").upper()
         if lt in ("SIGNAL", "PLANE", "INNER"):
             names[lid] = f"inner_{lid}"
+    return names
+
+
+def _silk_layer_names(recs) -> dict[int, str]:
+    """构建丝印层映射（顶层丝印 / 底层丝印），支持真实 .epcb2 丝印提取。"""
+    names: dict[int, str] = {}
+    for h, b in recs:
+        if h.get("type") != "LAYER" or not isinstance(b, dict):
+            continue
+        lid = _record_layer_id(h, b)
+        if not isinstance(lid, int):
+            continue
+        lt = str(b.get("layerType") or "").upper()
+        if lt in ("TOP_SILK", "TOPSILK", "SILK_TOP", "TOP_SILKSCREEN"):
+            names[lid] = "top_silk"
+        elif lt in ("BOTTOM_SILK", "BOTTOMSILK", "SILK_BOTTOM", "BOTTOM_SILKSCREEN"):
+            names[lid] = "bottom_silk"
+    if not names:
+        # EasyEDA Pro 标准默认丝印层 ID：3=顶层丝印，4=底层丝印
+        names = {3: "top_silk", 4: "bottom_silk"}
     return names
 
 
@@ -407,8 +429,12 @@ def parse_epcb2(path: str | Path) -> StaticResult:
     oids = _outline_layer_ids(recs)
     top_id, bottom_id = _copper_layer_ids(recs)
     copper_names = _copper_layer_names(recs, top_id, bottom_id)
+    silk_names = _silk_layer_names(recs)
 
-    res = StaticResult(board_ok=False)
+    res = StaticResult(
+        board_ok=False,
+        layer_stack=[f"L{i}" for i in range(1, max(2, len(copper_names)) + 1)],
+    )
 
     # ---- 板框 ----
     cands = []
@@ -707,6 +733,44 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "pts": pts_mm,
         })
 
+    # ---- 丝印（STRING / TEXT / 丝印层 POLY） ----
+    for h, b in recs:
+        rt = h.get("type")
+        if rt not in ("STRING", "TEXT", "POLY") or not isinstance(b, dict):
+            continue
+        lid = b.get("layerId")
+        if lid not in silk_names:
+            continue
+        slayer = silk_names[lid]
+        if rt == "POLY":
+            rect = _outline_from_path(b.get("path") or [])
+            if rect is None:
+                continue
+            rx, ry, rw, rh = rect
+            w_mm = round(mil(abs(rw)), 4)
+            h_mm = round(mil(abs(rh)), 4)
+            cx_mm = round(mil(rx + rw / 2.0) - res.x0_mm, 4)
+            cy_mm = round(mil(ry + rh / 2.0) - res.y0_mm, 4)
+        else:
+            raw_x = b.get("x") if b.get("x") is not None else b.get("centerX")
+            raw_y = b.get("y") if b.get("y") is not None else b.get("centerY")
+            if raw_x is None or raw_y is None:
+                continue
+            text_val = str(b.get("text") or b.get("value") or "T")
+            font_mil = float(b.get("fontSize") or b.get("height") or 40.0)
+            h_mm = round(max(0.30, mil(font_mil)), 4)
+            w_mm = round(max(0.30, h_mm * 0.65 * max(1, len(text_val))), 4)
+            cx_mm = round(mil(raw_x) - res.x0_mm, 4)
+            cy_mm = round(mil(raw_y) - res.y0_mm, 4)
+        res.silks.append({
+            "id": str(h.get("id") or f"SILK_{len(res.silks) + 1}"),
+            "x": cx_mm,
+            "y": cy_mm,
+            "w": w_mm,
+            "h": h_mm,
+            "layer": slayer,
+        })
+
     # ---- 拼板 ----
     for h, b in recs:
         if h.get("type") == "PANELIZE" and isinstance(b, dict):
@@ -782,7 +846,7 @@ def _extract_panel_board_fields(res: StaticResult) -> dict:
 
 def to_geometry_dict(res: StaticResult) -> dict:
     """转成 dfm_agent 能吃的 extracted.json 结构。"""
-    layers = ["L1", "L2"]
+    layers = list(res.layer_stack) if res.layer_stack else ["L1", "L2"]
     board_dict = {
         "width": res.width_mm,
         "height": res.height_mm,
@@ -802,6 +866,6 @@ def to_geometry_dict(res: StaticResult) -> dict:
         "vias": res.vias,
         "tracks": res.tracks,
         "zones": res.zones,
-        "silks": [],
+        "silks": res.silks,
         "nets": res.nets,
     }

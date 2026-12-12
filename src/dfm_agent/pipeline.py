@@ -3,8 +3,10 @@
 这是“修复闭环”的核心：
   1. 先扫一遍，拿到违例和修复方案；
   2. 在几何副本上**逐条事务式**试应用可自动执行的修复；
-     每次试应用后立刻全量复扫，一旦引入任何新增违例（例如放大过孔撞到邻近异网过孔）
-     或导致 fatal 数上升，立即回滚该条修复并转人工（绝不把坏板修出短路还盖通过章）；
+     - 小/中板（图元总数 <= incremental_threshold）：逐条全量复扫；
+     - 大板（图元总数 > incremental_threshold）：对局部图元修复采用「受影响对象 + 邻域半径」
+       增量复扫拦截回归，全部应用后再执行 1 次全板终验，兼顾零回归与大板性能；
+     一旦引入任何新增违例、已有违例恶化或 fatal 数上升，立即回滚该条修复并转人工；
   3. 输出最终 before / after 对比与零回归确认。
 """
 
@@ -14,8 +16,17 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
 from .fixer import apply_fixes
+from .geometry_engine import pad_shape, shape_aabb, via_pad_shape
 from .models import Fix, FixAction, Geometry, ScanResult, Violation
 from .scanner import scan
+
+LOCAL_FIX_ACTIONS = frozenset({
+    FixAction.MOVE_PAD,
+    FixAction.MOVE_COMPONENT,
+    FixAction.RESIZE_VIA,
+    FixAction.WIDEN_TRACE,
+    FixAction.SHIFT_SILK,
+})
 
 
 def _key(v: Violation) -> tuple[str, tuple[str, ...]]:
@@ -84,16 +95,82 @@ def _worsened_violations(
         if bv is None or bv.measured is None or av.measured is None:
             continue
         if av.rule_id == "paste_aperture":
-            # 钢网开窗比以偏离 [0.90, 1.10] 的距离判定是否恶化
             def _dev(val: float) -> float:
                 return max(0.0, 0.90 - val, val - 1.10)
             if _dev(av.measured) > _dev(bv.measured) + 1e-6:
                 worsened.append(f"{av.rule_id}({bv.measured:.3f}->{av.measured:.3f})")
         else:
-            # 间距/环宽/阻焊桥/线宽/板边距均为「越大越安全」，measured 变小即恶化
             if av.measured < bv.measured - 1e-6:
                 worsened.append(f"{av.rule_id}({bv.measured:.3f}->{av.measured:.3f})")
     return worsened
+
+
+def _target_aabb(geo: Geometry, target_id: str) -> tuple[float, float, float, float] | None:
+    for p in geo.pads:
+        if p.id == target_id:
+            return shape_aabb(pad_shape(p))
+    for vi in geo.vias:
+        if vi.id == target_id:
+            return shape_aabb(via_pad_shape(vi))
+    for tr in geo.tracks:
+        if tr.id == target_id and tr.pts:
+            r = tr.width / 2.0
+            xs = [pt.x for pt in tr.pts]
+            ys = [pt.y for pt in tr.pts]
+            return (min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r)
+    for sk in geo.silks:
+        if sk.id == target_id:
+            return (sk.x - sk.w / 2.0, sk.y - sk.h / 2.0, sk.x + sk.w / 2.0, sk.y + sk.h / 2.0)
+    return None
+
+
+def _box_overlap(
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
+) -> bool:
+    return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
+
+
+def _extract_local_geometry(
+    geo: Geometry,
+    window: tuple[float, float, float, float],
+) -> Geometry:
+    """截取与局部窗口相交的全部图元子集，用于大板增量安全门预检。"""
+    pads = [p for p in geo.pads if _box_overlap(shape_aabb(pad_shape(p)), window)]
+    vias = [v for v in geo.vias if _box_overlap(shape_aabb(via_pad_shape(v)), window)]
+    tracks = []
+    for tr in geo.tracks:
+        if not tr.pts:
+            continue
+        r = tr.width / 2.0
+        xs = [pt.x for pt in tr.pts]
+        ys = [pt.y for pt in tr.pts]
+        if _box_overlap((min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r), window):
+            tracks.append(tr)
+    silks = [
+        sk for sk in geo.silks
+        if _box_overlap(
+            (sk.x - sk.w / 2.0, sk.y - sk.h / 2.0, sk.x + sk.w / 2.0, sk.y + sk.h / 2.0),
+            window,
+        )
+    ]
+    zones = []
+    for z in geo.zones:
+        if not z.pts:
+            continue
+        xs = [pt.x for pt in z.pts]
+        ys = [pt.y for pt in z.pts]
+        if _box_overlap((min(xs), min(ys), max(xs), max(ys)), window):
+            zones.append(z)
+    return Geometry(
+        board=geo.board,
+        pads=pads,
+        vias=vias,
+        tracks=tracks,
+        silks=silks,
+        zones=zones,
+        nets=geo.nets,
+    )
 
 
 def run_with_fixes(
@@ -101,11 +178,18 @@ def run_with_fixes(
     cfg: dict[str, Any] | None = None,
     only: Iterable[str] | None = None,
     skip: Iterable[str] | None = None,
+    incremental_threshold: int = 500,
 ) -> FixRun:
     before = scan(geo, cfg=cfg, only=only, skip=skip, with_fixes=True)
     cur_geo = geo
     cur_scan = before
     cur_keys = {_key(v) for v in before.violations}
+
+    total_prims = (
+        len(geo.pads) + len(geo.vias) + len(geo.tracks) + len(geo.silks) + len(geo.zones)
+    )
+    use_incremental = total_prims > incremental_threshold
+    did_incremental = False
 
     applied: list[Fix] = []
     skipped: list[Fix] = []
@@ -120,20 +204,44 @@ def run_with_fixes(
             skipped.extend(step_skipped)
             continue
 
-        cand_scan = scan(cand_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
-        cand_keys = {_key(v) for v in cand_scan.violations}
-        new_keys = cand_keys - cur_keys
+        local_checked = False
+        if use_incremental and f.action in LOCAL_FIX_ACTIONS:
+            b_box = _target_aabb(cur_geo, f.target)
+            a_box = _target_aabb(cand_geo, f.target)
+            if b_box is not None and a_box is not None:
+                rad = 5.0
+                win = (
+                    min(b_box[0], a_box[0]) - rad,
+                    min(b_box[1], a_box[1]) - rad,
+                    max(b_box[2], a_box[2]) + rad,
+                    max(b_box[3], a_box[3]) + rad,
+                )
+                sub_before = _extract_local_geometry(cur_geo, win)
+                sub_after = _extract_local_geometry(cand_geo, win)
+                loc_before_scan = scan(sub_before, cfg=cfg, only=only, skip=skip, with_fixes=False)
+                loc_after_scan = scan(sub_after, cfg=cfg, only=only, skip=skip, with_fixes=False)
+                loc_before_keys = {_key(v) for v in loc_before_scan.violations}
+                loc_after_keys = {_key(v) for v in loc_after_scan.violations}
+                new_keys = loc_after_keys - loc_before_keys
+                worsened = _worsened_violations(loc_before_scan.violations, loc_after_scan.violations)
+                fatal_up = loc_after_scan.fatal_count > loc_before_scan.fatal_count
+                local_checked = True
+                did_incremental = True
 
-        worsened = _worsened_violations(cur_scan.violations, cand_scan.violations)
+        if not local_checked:
+            cand_scan = scan(cand_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
+            cand_keys = {_key(v) for v in cand_scan.violations}
+            new_keys = cand_keys - cur_keys
+            worsened = _worsened_violations(cur_scan.violations, cand_scan.violations)
+            fatal_up = cand_scan.fatal_count > cur_scan.fatal_count
 
-        # 事务回滚门禁：引入任何新增违例、导致已有违例恶化、或 fatal 数上升，立即回滚该条修复并转人工
-        if new_keys or worsened or cand_scan.fatal_count > cur_scan.fatal_count:
+        if new_keys or worsened or fatal_up:
             reasons: list[str] = []
             if new_keys:
                 reasons.append("新增违例(" + ", ".join(sorted({rid for rid, _ in new_keys})) + ")")
             if worsened:
                 reasons.append("已有违例恶化(" + ", ".join(worsened) + ")")
-            if cand_scan.fatal_count > cur_scan.fatal_count and not new_keys:
+            if fatal_up and not new_keys:
                 reasons.append("fatal数上升")
             rolled_back = replace(
                 f,
@@ -145,8 +253,12 @@ def run_with_fixes(
             continue
 
         cur_geo = cand_geo
-        cur_scan = cand_scan
-        cur_keys = cand_keys
+        if not local_checked:
+            cur_scan = cand_scan
+            cur_keys = cand_keys
         applied.extend(step_applied)
+
+    if did_incremental:
+        cur_scan = scan(cur_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
 
     return FixRun(before=before, after=cur_scan, applied=applied, skipped=skipped)

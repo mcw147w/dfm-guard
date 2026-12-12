@@ -9,12 +9,21 @@
 from __future__ import annotations
 
 import copy
+import math
 from typing import Any
 
+from .geometry_engine import (
+    pad_shape,
+    shape_distance,
+    shape_to_board_edge,
+    via_pad_shape,
+)
 from .models import (
     Fix,
     FixAction,
     Geometry,
+    Pad,
+    Via,
     Violation,
     pad_aabb,
 )
@@ -89,21 +98,16 @@ def _fix_one(
             else cfg["min_soldermask_bridge_mm"]
         )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
-        # 沿两盘中心连线方向外移较小的那颗
-        dx, dy = p2.x - p1.x, p2.y - p1.y
-        dist = (dx * dx + dy * dy) ** 0.5
-        if dist < 1e-9:
-            # 完全重合，沿 X 轴退开
-            ux, uy = 1.0, 0.0
-        else:
-            ux, uy = dx / dist, dy / dist
+        shift_dx, shift_dy, sector_note = _choose_feasible_pad_shift(
+            p2, p1, need, limit, pads, vias, board, cfg
+        )
         return Fix(
             violation_id=v.vid,
             action=FixAction.MOVE_PAD,
             target=p2.id,
-            params={"dx": ux * need, "dy": uy * need},
-            expect=f"间距 {(v.measured or 0):.3f} → {(v.measured or 0) + need:.3f} mm",
-            confidence=0.9,  # 可能撞到别的东西，需复验
+            params={"dx": shift_dx, "dy": shift_dy},
+            expect=f"间距 {(v.measured or 0):.3f} → ≥{limit:.3f} mm{sector_note}",
+            confidence=0.92,
         )
 
     if rid in ("via_to_pad", "drill_to_copper"):
@@ -317,3 +321,95 @@ def apply_fixes(
         skipped.append(f)
 
     return new, applied, skipped
+
+
+def _choose_feasible_pad_shift(
+    moving: Pad,
+    other: Pad,
+    need: float,
+    limit: float,
+    pads: dict[str, Pad],
+    vias: dict[str, Via],
+    board: Any,
+    cfg: dict[str, Any],
+) -> tuple[float, float, str]:
+    """可行方向扇区预检：优先沿连线外移；若该方向会撞邻近异网焊盘/过孔或越板边，
+    则在 12 个候选扇区方向中挑选净空最大的自由方向，避免密集板上盲推回滚。
+    """
+    from dataclasses import replace as _dc_replace
+
+    dx0, dy0 = moving.x - other.x, moving.y - other.y
+    dist0 = math.hypot(dx0, dy0)
+    base_ang = 0.0 if dist0 < 1e-9 else math.atan2(dy0, dx0)
+    ux, uy = math.cos(base_ang), math.sin(base_ang)
+
+    edge_limit = float(cfg.get("min_board_edge_margin_mm", 0.20))
+    via_limit = float(cfg.get("min_via_to_pad_mm", limit))
+
+    neighbor_pads = [
+        p for p in pads.values()
+        if p.id not in (moving.id, other.id)
+        and p.layer == moving.layer
+        and (not moving.net or not p.net or p.net != moving.net)
+        and math.hypot(p.x - moving.x, p.y - moving.y) <= max(p.w, p.h) + max(moving.w, moving.h) + need * 5.0 + 2.0
+    ]
+    neighbor_vias = [
+        vi for vi in vias.values()
+        if (not moving.net or not vi.net or vi.net != moving.net)
+        and math.hypot(vi.x - moving.x, vi.y - moving.y) <= vi.pad + max(moving.w, moving.h) + need * 5.0 + 2.0
+    ]
+
+    other_sh = pad_shape(other)
+    has_board = board is not None and getattr(board, "width", 0.0) > 0 and getattr(board, "height", 0.0) > 0
+
+    def _eval(cand_dx: float, cand_dy: float) -> tuple[bool, bool, float]:
+        cand = _dc_replace(moving, x=moving.x + cand_dx, y=moving.y + cand_dy)
+        sh = pad_shape(cand)
+        solves_target = shape_distance(sh, other_sh) >= limit - 1e-4
+        in_board = True
+        if has_board:
+            in_board = shape_to_board_edge(sh, board) >= edge_limit - 1e-4
+        min_clr = float("inf")
+        for np in neighbor_pads:
+            d = shape_distance(sh, pad_shape(np)) - limit
+            if d < min_clr:
+                min_clr = d
+        for nv in neighbor_vias:
+            d = shape_distance(sh, via_pad_shape(nv)) - via_limit
+            if d < min_clr:
+                min_clr = d
+        return solves_target, in_board, min_clr
+
+    # 1. 快速路径：原始 0° 方向无碰撞且不越板边，直接沿用
+    ok_t, ok_b, clr0 = _eval(ux * need, uy * need)
+    if ok_t and ok_b and clr0 >= -1e-4:
+        return (ux * need, uy * need, "")
+
+    # 2. 扇区预检：搜索 12 个方向 × 多步长，找净空最大的自由方向
+    best_score: tuple[int, int, float, float, float] | None = None
+    best_shift = (ux * need, uy * need)
+    best_ang = 0
+
+    angles = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)
+    base_span = max(moving.w, moving.h, other.w, other.h) + limit
+    steps = (need, need * 1.5, need * 2.5, max(need * 4.0, base_span * 0.55), base_span)
+
+    for deg in angles:
+        rad = base_ang + math.radians(deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        for st in steps:
+            cdx, cdy = ca * st, sa * st
+            ok_t, ok_b, mclr = _eval(cdx, cdy)
+            if not ok_t:
+                continue
+            clr_ok = 1 if mclr >= -1e-4 else 0
+            score = (1 if ok_b else 0, clr_ok, min(mclr, 0.5), -st, -abs(deg))
+            if best_score is None or score > best_score:
+                best_score = score
+                best_shift = (cdx, cdy)
+                best_ang = deg
+            if ok_b and clr_ok:
+                break
+
+    note = f"（扇区避障 {best_ang:+d}°）" if best_ang != 0 else ""
+    return (best_shift[0], best_shift[1], note)
