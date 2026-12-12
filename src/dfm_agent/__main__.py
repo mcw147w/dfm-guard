@@ -208,14 +208,18 @@ def _build_parser() -> argparse.ArgumentParser:
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
-    # ---- mix-panel（多板混拼 Guillotine 求解）----
+    # ---- mix-panel（多板混拼 Guillotine 求解 + 实体工程合并）----
     mp = sub.add_parser(
         "mix-panel",
-        help="多板混拼求解：把多款不同尺寸小板混拼进一张整板（含 V-CUT 贯通校验与 SVG 图纸）",
+        help="多板混拼求解：把多款不同尺寸小板混拼进一张整板（支持真实 .eprj3 实体合并导出）",
     )
     mp.add_argument(
-        "--board", action="append", required=True, metavar="NAME:WxH[:QTY]",
-        help="待混拼子板，可重复指定，如 --board MCU:50x40:1 --board Key:35x20:2",
+        "--board", action="append", default=None, metavar="NAME:WxH[:QTY]",
+        help="纯尺寸子板规格，可重复指定，如 --board MCU:50x40:1 --board Key:35x20:2",
+    )
+    mp.add_argument(
+        "--project-board", action="append", default=None, metavar="EPRJ3[:QTY]",
+        help="真实 .eprj3 源工程（自动读板框，配合 --generate 实体合并导出新 .eprj3）",
     )
     mp.add_argument("--panel-w", type=float, default=200.0, help="混拼最大宽 mm（默认 200）")
     mp.add_argument("--panel-h", type=float, default=200.0, help="混拼最大高 mm（默认 200）")
@@ -224,6 +228,9 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--cut", default="vcut", choices=["vcut", "stamp", "none"])
     mp.add_argument("--thickness", type=float, default=1.6, help="板厚 mm（默认 1.6）")
     mp.add_argument("--layer", type=int, default=2, help="层数（默认 2）")
+    mp.add_argument("--generate", metavar="DIR", default=None,
+                    help="将 --project-board 指定的真实 .eprj3 实体合并输出到新工程目录 DIR")
+    mp.add_argument("--overwrite", action="store_true", help="允许覆盖已存在的 --generate 目录")
     mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
     mp.add_argument("--json", action="store_true")
 
@@ -1050,7 +1057,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
 
 def cmd_mix_panel(args: argparse.Namespace) -> int:
-    """多板混拼 Guillotine 求解与 V-CUT 贯通校验。"""
+    """多板混拼 Guillotine 求解、V-CUT 贯通校验与可选真实 .eprj3 实体合并。"""
     from .multi_panel import (
         parse_board_spec,
         render_multi_panel_html,
@@ -1058,28 +1065,86 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     )
     from .panelize import CutType
 
-    try:
-        items = [parse_board_spec(b) for b in args.board]
-    except ValueError as exc:
-        print(f"[参数错误] {exc}", file=sys.stderr)
-        return 2
-
     cut = CutType(args.cut)
     spacing = args.spacing
     if spacing is None:
         spacing = 1.6 if cut == CutType.STAMP else 0.0
     price = 410.0 if args.layer <= 2 else 460.0
 
-    res = solve_multi_board(
-        items,
-        max_w=args.panel_w,
-        max_h=args.panel_h,
-        rail=args.rail,
-        spacing=spacing,
-        cut=cut,
-        thickness_mm=args.thickness,
-        price_per_m2=price,
-    )
+    proj_specs = getattr(args, "project_board", None) or []
+    dim_specs = getattr(args, "board", None) or []
+    if not proj_specs and not dim_specs:
+        print("[参数错误] 必须提供至少一个 --board 或 --project-board", file=sys.stderr)
+        return 2
+
+    gen_res = None
+    gen_val = None
+    if proj_specs:
+        from .multi_panel_project import (
+            MultiPanelGenError,
+            generate_multi_panel_project,
+            load_source_board,
+        )
+        from .validate import validate_file
+
+        sources = []
+        for idx, raw in enumerate(proj_specs, 1):
+            # 兼容 Windows 盘符路径如 D:\a\b.eprj3:2
+            qty = 1
+            path_str = raw
+            if ":" in raw and raw.rsplit(":", 1)[1].isdigit():
+                cand_path, cand_qty = raw.rsplit(":", 1)
+                if Path(cand_path).exists():
+                    path_str, qty = cand_path, int(cand_qty)
+            try:
+                sources.append(load_source_board(path_str, name=f"Board{idx}_{Path(path_str).stem}", qty=qty))
+            except MultiPanelGenError as exc:
+                print(f"[加载源工程失败] {exc}", file=sys.stderr)
+                return 3
+
+        if getattr(args, "generate", None):
+            try:
+                gen_res = generate_multi_panel_project(
+                    sources,
+                    args.generate,
+                    max_w=args.panel_w,
+                    max_h=args.panel_h,
+                    rail=args.rail,
+                    spacing=spacing,
+                    cut=cut,
+                    thickness_mm=args.thickness,
+                    price_per_m2=price,
+                    overwrite=getattr(args, "overwrite", False),
+                )
+            except MultiPanelGenError as exc:
+                print(f"[混拼工程生成失败] {exc}", file=sys.stderr)
+                return 4
+            res = gen_res.packing
+            gen_val = validate_file(gen_res.epcb2_path)
+        else:
+            from .multi_panel import BoardItem
+            items = [BoardItem(s.name, s.width_mm, s.height_mm, s.qty) for s in sources]
+            res = solve_multi_board(
+                items, max_w=args.panel_w, max_h=args.panel_h, rail=args.rail,
+                spacing=spacing, cut=cut, thickness_mm=args.thickness, price_per_m2=price,
+            )
+    else:
+        try:
+            items = [parse_board_spec(b) for b in dim_specs]
+        except ValueError as exc:
+            print(f"[参数错误] {exc}", file=sys.stderr)
+            return 2
+
+        res = solve_multi_board(
+            items,
+            max_w=args.panel_w,
+            max_h=args.panel_h,
+            rail=args.rail,
+            spacing=spacing,
+            cut=cut,
+            thickness_mm=args.thickness,
+            price_per_m2=price,
+        )
 
     html_path = None
     if args.html:
@@ -1091,7 +1156,12 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     if args.json:
         payload = res.to_dict()
         payload["html_report"] = html_path
+        if gen_res is not None:
+            payload["generated_project"] = gen_res.to_dict()
+            payload["generated_validation"] = gen_val.to_dict() if gen_val else None
         print(json.dumps(payload, ensure_ascii=False, indent=2))
+        if gen_val is not None and gen_val.available and gen_val.errors > 0:
+            return 1
         return 0 if res.ok else 1
 
     if not res.ok:
@@ -1108,8 +1178,16 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         print(f"  - {p.name}#{p.instance}: ({p.x:.1f}, {p.y:.1f})  {p.w:.1f}×{p.h:.1f} mm{rot}")
     for w in res.warnings:
         print(f"  ⚠ {w}")
+    if gen_res is not None:
+        print(f"  ✅ 多板混拼实体工程已生成: {gen_res.project_path}")
+        print(f"     合并子板 {gen_res.merged_boards} 块 | 去重内嵌封装/符号文档 {gen_res.embedded_docs_count} 个")
+        if gen_val is not None and gen_val.available:
+            mark = "✅" if gen_val.errors == 0 else "⛔"
+            print(f"  {mark} 官方格式校验: ok={gen_val.ok} errors={gen_val.errors} warnings={gen_val.warnings}")
     if html_path:
         print(f"  📊 多板混拼 SVG 报告: {html_path}")
+    if gen_val is not None and gen_val.available and gen_val.errors > 0:
+        return 1
     return 0
 
 
