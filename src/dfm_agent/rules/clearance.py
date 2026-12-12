@@ -15,6 +15,7 @@ from ..geometry_engine import (
     shape_aabb,
     shape_distance,
     track_shapes,
+    pad_hole_shape,
     via_drill_shape,
     via_pad_shape,
 )
@@ -193,7 +194,9 @@ class DrillToCopper(Rule):
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_drill_to_copper_mm"])
         out: list[Violation] = []
-        if not geo.vias:
+        pth_holes = [(p, pad_hole_shape(p)) for p in geo.pads]
+        pth_holes = [(p, hs) for p, hs in pth_holes if hs is not None]
+        if not geo.vias and not pth_holes:
             return out
 
         cell = max(2.0, limit * 4.0)
@@ -272,6 +275,57 @@ class DrillToCopper(Rule):
                             measured=d,
                             limit=limit,
                             fix_hint=f"减小 {via.id} 孔径或移开过孔/走线",
+                        )
+                    )
+
+        for pad_h, hshape in pth_holes:
+            hbox = shape_aabb(hshape)
+            kind = "槽孔" if (pad_h.hole_length and pad_h.hole_length > (pad_h.hole_diameter or 0) + 1e-6) else "插件钻孔"
+            if pad_grid:
+                for pi in _query_grid(pad_grid, hbox, margin, cell):
+                    other = geo.pads[pi]
+                    if other.id == pad_h.id or net_relation(other.net, pad_h.net) != "diff":
+                        continue
+                    if not _aabb_within(hbox, pad_boxes[pi], margin):
+                        continue
+                    d = shape_distance(hshape, pad_shapes[pi])
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"焊盘 {pad_h.id} {kind}孔壁到异网焊盘 {other.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {limit:.3f} mm",
+                            [pad_h.id, other.id],
+                            cfg,
+                            location=Point(pad_h.x, pad_h.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"移开 {pad_h.id} 或 {other.id}，确保钻孔/槽孔壁距异网铜 ≥{limit:.2f} mm",
+                        )
+                    )
+            if track_grid:
+                for gi in _query_grid(track_grid, hbox, margin, cell):
+                    track = geo.tracks[valid_track_indices[gi]]
+                    if net_relation(track.net, pad_h.net) != "diff":
+                        continue
+                    if not _aabb_within(hbox, track_boxes[gi], margin):
+                        continue
+                    d = min(
+                        (shape_distance(hshape, cap) for cap in track_caps[gi]),
+                        default=float("inf"),
+                    )
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"焊盘 {pad_h.id} {kind}孔壁到异网走线 {track.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {limit:.3f} mm",
+                            [pad_h.id, track.id],
+                            cfg,
+                            location=Point(pad_h.x, pad_h.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"绕开 {pad_h.id} {kind}孔壁或缩小槽孔尺寸",
                         )
                     )
         return out

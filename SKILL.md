@@ -118,7 +118,14 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 - `--skip panel_spacing,vcut_margin` — 跳过需额外字段的规则
 - `--config <自定义>.yaml` — 换板厂阈值
 - `--profile jlc_4layer|jlc_black_mask|jlc_2oz` — 一键切换嘉立创官方 4 层 / 黑白油墨 / 2oz 厚铜预设
+- `--dry-run` — 配合 `--apply` 使用：仅预演每条修复的变更量与安全回滚结果，禁止 `--write-project` 落盘
 - `--json --quiet` — 只要机器可读输出
+
+**改板前后对比（回归门禁）：**
+
+```powershell
+dfm-guard diff <旧板>.epcb2 <新板>.epcb2 --html out/diff.html
+```
 
 ### Step 3 — 读 `violations.json`
 
@@ -128,7 +135,7 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 {
   "geometry": {"pads": 6, "vias": 3, "tracks": 4, "silks": 2, "nets": 4},
   "summary": {
-    "total": 4, "fatal": 3, "cost": 1, "delay": 0,
+    "total": 4, "fatal": 4, "cost": 0, "delay": 0,
     "by_rule": {"clearance_pad_pad": 1, "soldermask_bridge": 1,
                 "via_annular_ring": 1, "trace_width": 1},
     "elapsed_ms": 1
@@ -138,12 +145,12 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
       "id": "V00715",
       "rule": "clearance_pad_pad",
       "severity": "fatal",
-      "message": "焊盘 PAD_R1_1 与 PAD_R1_2 间距 0.130 mm < 工艺下限 0.150 mm（网络 VCC/LED_A，层 top）",
+      "message": "焊盘 PAD_R1_1 与 PAD_R1_2 间距 0.080 mm < 工艺下限 0.100 mm（网络 VCC/LED_A，层 top）",
       "objects": ["PAD_R1_1", "PAD_R1_2"],
       "location": {"x": 5.0, "y": 4.635},
-      "measured": 0.13,
-      "limit": 0.15,
-      "basis": "嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）",
+      "measured": 0.08,
+      "limit": 0.10,
+      "basis": "嘉立创官方工艺：同层异网焊盘最小间距 0.10 mm",
       "fix_hint": "将 PAD_R1_2 沿最短路方向外移 0.030 mm，或缩小焊盘"
     }
   ],

@@ -404,6 +404,22 @@ def via_pad_shape(via: Via) -> Circle:
     return Circle(via.x, via.y, via.pad / 2.0)
 
 
+def pad_hole_shape(pad: Pad) -> Shape | None:
+    """插件圆孔或长槽孔（Slot/Oval）的精确几何表示；无钻孔返回 None。"""
+    hd = getattr(pad, "hole_diameter", None)
+    if hd is None or hd <= 0:
+        return None
+    r = hd / 2.0
+    hl = getattr(pad, "hole_length", None)
+    if hl is not None and hl > hd + 1e-6:
+        half_span = (hl - hd) / 2.0
+        rad = math.radians(pad.rot)
+        dx = half_span * math.cos(rad)
+        dy = half_span * math.sin(rad)
+        return Capsule(Point(pad.x - dx, pad.y - dy), Point(pad.x + dx, pad.y + dy), r)
+    return Circle(pad.x, pad.y, r)
+
+
 def via_drill_shape(via: Via) -> Circle:
     return Circle(via.x, via.y, via.drill / 2.0)
 

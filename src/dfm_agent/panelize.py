@@ -1202,3 +1202,110 @@ def recommend_panel_plans(
         opt.reason = "；".join(reasons)
 
     return selected
+
+
+def _free_intervals(length: float, blocked: list[tuple[float, float]], min_span: float = 5.0) -> list[tuple[float, float]]:
+    """从 [0, length] 中扣除 blocked 区间，返回所有长度 >= min_span 的安全无铜区间。"""
+    if length < min_span:
+        return []
+    merged: list[tuple[float, float]] = []
+    for a, b in sorted((max(0.0, x), min(length, y)) for x, y in blocked if y > 0 and x < length):
+        if not merged or a > merged[-1][1]:
+            merged.append((a, b))
+        else:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+    free: list[tuple[float, float]] = []
+    cur = 0.0
+    for a, b in merged:
+        if a - cur >= min_span:
+            free.append((round(cur, 2), round(a, 2)))
+        cur = max(cur, b)
+    if length - cur >= min_span:
+        free.append((round(cur, 2), round(length, 2)))
+    return free
+
+
+def plan_smt_craft_rails(
+    panel_w: float,
+    panel_h: float,
+    rail_mm: float = 5.0,
+    *,
+    board_w: float | None = None,
+    board_h: float | None = None,
+    geo: Any = None,
+    stamp_keepout_mm: float = 1.0,
+    stamp_bridge_width_mm: float = 5.0,
+) -> dict[str, Any]:
+    """生成嘉立创 SMT 产线级工艺边配置（非对称 Mark 点 + 定位孔 + 邮票孔避铜安全区）。
+
+    规范依据（嘉立创 SMT 工艺）：
+      - 工艺边宽度 >= 5.0 mm 时支持自动上料轨道夹持
+      - 3 枚非对称光学 Mark 点（直径 1.0 mm 实心铜盘 + 2.0 mm 阻焊开窗），防 180° 贴反
+      - 4 枚 2.0 mm NPTH 工艺定位孔，位于四角工艺边内侧
+      - 邮票孔桥接（5 孔 × 0.55 mm 孔径 / 0.85 mm 孔距，总宽 ~5 mm）自动避开距板边 <= 1.0 mm 的焊盘/过孔
+    """
+    smt_ready = rail_mm >= 5.0 - 1e-6
+    half_r = round(rail_mm / 2.0, 2)
+    fiducials: list[dict[str, Any]] = []
+    tooling_holes: list[dict[str, Any]] = []
+    if smt_ready and panel_w > 2 * rail_mm + 5.0 and panel_h > 2 * rail_mm + 5.0:
+        # 3 点非对称 Mark 点（左上角沿 X 偏移 +2.0mm 防 180° 防呆）
+        fiducials = [
+            {"id": "FID1", "x": half_r, "y": half_r, "pad_mm": 1.0, "mask_mm": 2.0, "corner": "bottom_left"},
+            {"id": "FID2", "x": round(panel_w - half_r, 2), "y": half_r, "pad_mm": 1.0, "mask_mm": 2.0, "corner": "bottom_right"},
+            {"id": "FID3", "x": round(half_r + 2.0, 2), "y": round(panel_h - half_r, 2), "pad_mm": 1.0, "mask_mm": 2.0, "corner": "top_left_asymmetric"},
+        ]
+        inset = round(max(half_r + 3.5, 6.0), 2)
+        tooling_holes = [
+            {"id": "TH1", "x": inset, "y": half_r, "drill_mm": 2.0, "plated": False},
+            {"id": "TH2", "x": round(panel_w - inset, 2), "y": half_r, "drill_mm": 2.0, "plated": False},
+            {"id": "TH3", "x": inset, "y": round(panel_h - half_r, 2), "drill_mm": 2.0, "plated": False},
+            {"id": "TH4", "x": round(panel_w - inset, 2), "y": round(panel_h - half_r, 2), "drill_mm": 2.0, "plated": False},
+        ]
+
+    stamp_zones: dict[str, Any] = {}
+    if geo is not None:
+        bw = float(board_w if board_w is not None else geo.board.width)
+        bh = float(board_h if board_h is not None else geo.board.height)
+        blocked: dict[str, list[tuple[float, float]]] = {"bottom": [], "top": [], "left": [], "right": []}
+        margin = stamp_keepout_mm
+
+        for pad in getattr(geo, "pads", []):
+            hw, hh = pad.w / 2.0 + margin, pad.h / 2.0 + margin
+            if pad.y - hh <= 0.0:
+                blocked["bottom"].append((pad.x - hw, pad.x + hw))
+            if pad.y + hh >= bh:
+                blocked["top"].append((pad.x - hw, pad.x + hw))
+            if pad.x - hw <= 0.0:
+                blocked["left"].append((pad.y - hh, pad.y + hh))
+            if pad.x + hw >= bw:
+                blocked["right"].append((pad.y - hh, pad.y + hh))
+
+        for via in getattr(geo, "vias", []):
+            r = via.pad / 2.0 + margin
+            if via.y - r <= 0.0:
+                blocked["bottom"].append((via.x - r, via.x + r))
+            if via.y + r >= bh:
+                blocked["top"].append((via.x - r, via.x + r))
+            if via.x - r <= 0.0:
+                blocked["left"].append((via.y - r, via.y + r))
+            if via.x + r >= bw:
+                blocked["right"].append((via.y - r, via.y + r))
+
+        for side, length in (("bottom", bw), ("top", bw), ("left", bh), ("right", bh)):
+            zones = _free_intervals(length, blocked[side], min_span=stamp_bridge_width_mm)
+            recommended_center = round((zones[0][0] + zones[0][1]) / 2.0, 2) if zones else None
+            stamp_zones[side] = {
+                "safe_intervals_mm": zones,
+                "recommended_center_mm": recommended_center,
+                "safe": bool(zones),
+            }
+
+    return {
+        "rail_mm": round(float(rail_mm), 2),
+        "smt_ready": smt_ready,
+        "fiducials": fiducials,
+        "tooling_holes": tooling_holes,
+        "stamp_hole_spec": {"hole_mm": 0.55, "pitch_mm": 0.85, "holes_per_bridge": 5},
+        "stamp_safe_zones": stamp_zones,
+    }

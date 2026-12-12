@@ -52,6 +52,7 @@ from .panelize import (
     PanelSpec,
     check_panel_dfm,
     panel_cost,
+    plan_smt_craft_rails,
     recommend_panel_plans,
     solve_grid,
 )
@@ -70,7 +71,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
     return [
         {
             "name": "dfm_scan",
-            "description": "对 PCB 离线几何快照运行 12 条嘉立创工艺边界检查，返回违例、根因聚类、修复动作及可选复验结果。",
+            "description": "对 PCB 离线几何快照运行 13 条嘉立创工艺边界检查，返回违例、根因聚类、修复动作及可选复验结果。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -83,8 +84,22 @@ def _tool_definitions() -> list[dict[str, Any]]:
             },
         },
         {
+            "name": "dfm_diff",
+            "description": "对比改板前后两份 PCB（支持 .json / .epcb2 / .eprj3）的 DFM 违例增减、新增回归、板框面积与 100×100 特价框资格变化。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "before_path": {"type": "string", "description": "改板前文件路径（.json / .epcb2 / .eprj3）"},
+                    "after_path": {"type": "string", "description": "改板后文件路径（.json / .epcb2 / .eprj3）"},
+                    "profile": {"type": "string", "description": "内置嘉立创工艺预设"},
+                    "html_out": {"type": "string", "description": "可选：写出单文件 HTML 对比报告路径"},
+                },
+                "required": ["before_path", "after_path"],
+            },
+        },
+        {
             "name": "dfm_rules",
-            "description": "列出 dfm-guard 全部 12 条已注册嘉立创工艺规则及其默认严重级与依据。",
+            "description": "列出 dfm-guard 全部 13 条已注册嘉立创工艺规则及其默认严重级与依据。",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
@@ -384,6 +399,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
         "board": {"w": bw, "h": bh},
         "dfm_check": dfm_chk.to_dict(),
         "top_plans": [p.to_dict() for p in top_plans],
+        "smt_craft": (plan_smt_craft_rails(result.panel_w, result.panel_h, rail_mm=spec.rail, board_w=bw, board_h=bh, geo=geo) if result.ok else None),
         "html_report": html_out,
         "dxf_export": dxf_out,
         "gerber_export": gerber_out,
@@ -651,8 +667,20 @@ def _call_dfm_smt_audit(args: dict[str, Any]) -> dict[str, Any]:
     ).to_dict()
 
 
+def _call_dfm_diff(args: dict[str, Any]) -> dict[str, Any]:
+    from .diff import diff_files, write_diff_html
+
+    cfg = load_config(profile=args.get("profile"))
+    rep = diff_files(args["before_path"], args["after_path"], cfg=cfg)
+    data = rep.to_dict()
+    if args.get("html_out"):
+        data["html_report"] = str(write_diff_html(rep, args["html_out"]))
+    return data
+
+
 _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dfm_scan": _call_dfm_scan,
+    "dfm_diff": _call_dfm_diff,
     "dfm_rules": _call_dfm_rules,
     "panelize_solve": _call_panelize_solve,
     "panelize_multi_board": _call_panelize_multi_board,

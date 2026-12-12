@@ -63,6 +63,8 @@ class Pad:
     paste: bool = True       # 是否有钢网开窗
     points: list[Point] | None = None   # polygon 形状的顶点（相对板坐标）
     paste_ratio: float | None = None    # 钢网开窗比；None = 未提供，跳过该项
+    hole_diameter: float | None = None  # 插件/槽孔成品孔径 mm（None = 贴片焊盘无钻孔）
+    hole_length: float | None = None    # 槽孔（Slot/Oval）长轴 mm；> hole_diameter 时按胶囊槽孔建模
 
 
 @dataclass

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MIL = 0.0254
+MM_PER_MIL = MIL
 
 
 @dataclass
@@ -155,6 +156,20 @@ def _copper_layer_names(recs, top_id: int, bottom_id: int) -> dict[int, str]:
     return names
 
 
+def _extract_pad_hole_mm(pb: dict) -> tuple[float | None, float | None]:
+    """从 epcb2 PAD 记录的 hole 字段提取 (hole_diameter_mm, hole_length_mm)。"""
+    hole = pb.get("hole")
+    if not isinstance(hole, dict) or not hole:
+        return (None, None)
+    raw_d = hole.get("diameter") or hole.get("width") or hole.get("holeDiameter")
+    raw_l = hole.get("length") or hole.get("height") or hole.get("holeLength")
+    hd = round(float(raw_d) * MM_PER_MIL, 4) if isinstance(raw_d, (int, float)) and float(raw_d) > 0 else None
+    hl = round(float(raw_l) * MM_PER_MIL, 4) if isinstance(raw_l, (int, float)) and float(raw_l) > 0 else None
+    if hd is not None and hl is not None and hl < hd:
+        hd, hl = hl, hd
+    return (hd, hl)
+
+
 def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | None:
     """从板框 path 提取包围盒 (x0, y0, w, h)，单位 mil。
 
@@ -166,6 +181,13 @@ def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | N
     """
     if not isinstance(path_data, list) or len(path_data) < 4:
         return None
+
+    if path_data[0] == "CIRCLE" and len(path_data) >= 4:
+        try:
+            cx, cy, r = float(path_data[1]), float(path_data[2]), float(path_data[3])
+            return (cx - r, cy - r, 2.0 * r, 2.0 * r)
+        except (TypeError, ValueError):
+            return None
 
     # 格式 1：矩形
     if path_data[0] == "R":
@@ -194,12 +216,114 @@ def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | N
     return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
 
+def _discretize_arc(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    angle_deg: float,
+    segments: int = 12,
+) -> list[tuple[float, float]]:
+    """按起点 p0、终点 p1 与圆心角 angle_deg（度，正为逆时针）离散化弧段，返回不含 p0 含 p1 的点列。"""
+    if abs(angle_deg) < 1e-4 or math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-9:
+        return [p1]
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    chord = math.hypot(dx, dy)
+    theta = math.radians(angle_deg)
+    half = theta / 2.0
+    if abs(math.sin(half)) < 1e-9:
+        return [p1]
+    r = chord / (2.0 * abs(math.sin(half)))
+    mx, my = (p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0
+    # 法向量（左法向）
+    nx, ny = -dy / chord, dx / chord
+    h = r * math.cos(half)
+    sign = 1.0 if theta > 0 else -1.0
+    cx, cy = mx + sign * h * nx, my + sign * h * ny
+    a0 = math.atan2(p0[1] - cy, p0[0] - cx)
+    steps = max(4, min(segments, int(math.ceil(abs(angle_deg) / 10.0))))
+    pts: list[tuple[float, float]] = []
+    for k in range(1, steps + 1):
+        a = a0 + theta * (k / steps)
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
 def _outline_polygon_from_path(path_data: list) -> list[tuple[float, float]] | None:
-    """若板框 path 为非矩形折线多边形，提取其顶点序列（单位 mil）。"""
-    if not isinstance(path_data, list) or len(path_data) < 6 or path_data[0] == "R":
+    """从板框 path 提取非矩形多边形顶点序列（单位 mil）。
+
+    支持：
+      1) 圆形板框：["CIRCLE", cx, cy, r]（32 边离散）
+      2) 圆角矩形：["R", x, y, w, h, radius]（radius > 0 时离散 4 个圆角）
+      3) 折线/含圆弧异形板框：[x0, y0, "L", x1, y1, "ARC", angle, x2, y2, ...]
+    """
+    if not isinstance(path_data, list) or len(path_data) < 4:
         return None
-    nums: list[float] = [float(tok) for tok in path_data if isinstance(tok, (int, float))]
-    pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+    head = path_data[0]
+    if head == "CIRCLE" and len(path_data) >= 4:
+        try:
+            cx, cy, r = float(path_data[1]), float(path_data[2]), float(path_data[3])
+        except (TypeError, ValueError):
+            return None
+        if r <= 0:
+            return None
+        return [
+            (cx + r * math.cos(2 * math.pi * k / 32), cy + r * math.sin(2 * math.pi * k / 32))
+            for k in range(32)
+        ]
+
+    if head == "R":
+        if len(path_data) >= 6:
+            try:
+                x, y, w, h, rad = (float(v) for v in path_data[1:6])
+            except (TypeError, ValueError):
+                return None
+            if rad > 1e-4:
+                r = min(rad, abs(w) / 2.0, abs(h) / 2.0)
+                x0, y0 = min(x, x + w), min(y, y + h)
+                x1, y1 = max(x, x + w), max(y, y + h)
+                corners = [
+                    (x1 - r, y0 + r, -90.0, 0.0),
+                    (x1 - r, y1 - r, 0.0, 90.0),
+                    (x0 + r, y1 - r, 90.0, 180.0),
+                    (x0 + r, y0 + r, 180.0, 270.0),
+                ]
+                pts: list[tuple[float, float]] = []
+                for ccx, ccy, a_start, a_end in corners:
+                    for k in range(6):
+                        a = math.radians(a_start + (a_end - a_start) * (k / 5.0))
+                        pts.append((ccx + r * math.cos(a), ccy + r * math.sin(a)))
+                return pts
+        return None
+
+    if len(path_data) < 6:
+        return None
+
+    # 折线 + ARC/CARC 混合路径解析
+    pts = []
+    i = 0
+    n = len(path_data)
+    if isinstance(path_data[0], (int, float)) and isinstance(path_data[1], (int, float)):
+        pts.append((float(path_data[0]), float(path_data[1])))
+        i = 2
+    mode = "L"
+    while i < n:
+        tok = path_data[i]
+        if isinstance(tok, str):
+            mode = tok.upper()
+            i += 1
+            continue
+        if mode in ("ARC", "CARC") and i + 2 < n and all(isinstance(path_data[i + k], (int, float)) for k in range(3)):
+            ang = float(path_data[i])
+            ex, ey = float(path_data[i + 1]), float(path_data[i + 2])
+            if pts:
+                pts.extend(_discretize_arc(pts[-1], (ex, ey), ang))
+            else:
+                pts.append((ex, ey))
+            i += 3
+        elif i + 1 < n and isinstance(path_data[i], (int, float)) and isinstance(path_data[i + 1], (int, float)):
+            pts.append((float(path_data[i]), float(path_data[i + 1])))
+            i += 2
+        else:
+            i += 1
     return pts if len(pts) >= 3 else None
 
 
@@ -533,6 +657,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                     "layer": pad_layer,
                     "is_smd": not is_tht,
                     "paste": not is_tht,
+                    "hole_diameter": _extract_pad_hole_mm(pb)[0],
+                    "hole_length": _extract_pad_hole_mm(pb)[1],
                 })
                 fp_valid_pads += 1
                 instantiated += 1

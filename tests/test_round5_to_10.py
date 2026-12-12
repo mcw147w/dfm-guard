@@ -110,7 +110,7 @@ def test_round8_mcp_server_12_tools_cost_and_smt(tmp_path: Path):
     names = {t["name"] for t in list_resp["result"]["tools"]}
     assert "dfm_cost_quote" in names
     assert "dfm_smt_audit" in names
-    assert len(names) == 12
+    assert len(names) == 13
 
     quote_resp = handle_request({
         "jsonrpc": "2.0", "id": 2, "method": "tools/call",

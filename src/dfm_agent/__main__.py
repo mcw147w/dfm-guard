@@ -46,6 +46,7 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
     s.add_argument("--no-fix", action="store_true", help="不生成修复方案")
     s.add_argument("--apply", action="store_true", help="应用可自动修复项并复验（before/after）")
+    s.add_argument("--dry-run", action="store_true", help="配合 --apply 使用：仅预览每条修复的变更量与安全回滚结果，禁止 --write-project 落盘")
     s.add_argument(
         "--source-project", metavar="EPRJ3", default=None,
         help="配合 --geometry --apply --write-project 使用，指定被复制的源 .eprj3 工程",
@@ -109,6 +110,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     c.add_argument("--sarif", metavar="SARIF", default=None, help="导出 SARIF v2.1.0 报告供 GitHub Code Scanning 展示")
     c.add_argument("--exe", default=None)
+
+    # ---- diff（改板前后对比）----
+    df = sub.add_parser("diff", help="对比改板前后的 DFM 违例增减、回归与 100×100 特价框变化（支持 .json/.epcb2/.eprj3）")
+    df.add_argument("before", help="改板前文件（.json / .epcb2 / .eprj3）")
+    df.add_argument("after", help="改板后文件（.json / .epcb2 / .eprj3）")
+    df.add_argument("--config", default=None, help="工艺配置文件")
+    df.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    df.add_argument("--only", default=None, help="只跑这些规则，逗号分隔")
+    df.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
+    df.add_argument("--html", metavar="HTML", default=None, help="写出独立单文件 HTML 对比报告")
+    df.add_argument("--json", action="store_true", help="输出结构化 JSON")
+    df.add_argument("--quiet", action="store_true", help="静默模式（仅返回退出码）")
 
     # ---- rules / explain ----
     sub.add_parser("rules", help="列出全部已注册规则")
@@ -337,8 +350,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
         wb_res = None
         wb_check = None
+        dry_run = bool(getattr(args, "dry_run", False))
         wb_target_dir = getattr(args, "write_project", None)
-        if wb_target_dir:
+        if wb_target_dir and not dry_run:
             src_proj = getattr(args, "source_project", None) or getattr(args, "project", None)
             if not src_proj:
                 print(
@@ -348,8 +362,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 return 2
             from .project_writer import ProjectWriteError, write_fixes_to_project
             try:
+                # 仅落盘通过事务安全门校验的 run.applied，绝不写回被回滚的破坏性修复
                 wb_res = write_fixes_to_project(
-                    src_proj, wb_target_dir, run.before.fixes,
+                    src_proj, wb_target_dir, run.applied,
                     overwrite=getattr(args, "overwrite", False),
                 )
             except ProjectWriteError as exc:
@@ -367,7 +382,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
         if getattr(args, "json", False):
             payload = {
+                "dry_run": dry_run,
                 "summary": run.summary(),
+                "applied_fixes": [f.to_dict() for f in run.applied],
+                "skipped_fixes": [f.to_dict() for f in run.skipped],
                 "before": run.before.to_dict(),
                 "after": run.after.to_dict(),
             }
@@ -385,6 +403,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
             print(f"已解决: {s['resolved']} 条；新增回归: {s['regressions']} 条")
             print(f"修复后: 共 {s['after']['total']} 条 "
                   f"(致命 {s['after']['fatal']} / 加价 {s['after']['cost']} / 拖延 {s['after']['delay']})")
+            if dry_run:
+                print("模式  : DRY-RUN 预演（未修改任何源工程或磁盘写回目录）")
+                for fx in run.applied:
+                    print(f"  [将应用] {fx.action.value} -> {fx.target} {fx.params} ({fx.expect})")
+                for fx in run.skipped:
+                    print(f"  [转人工/回滚] {fx.target}: {fx.expect}")
             print(f"输出  : {paths['html']}")
             print(f"        {paths['before_json']}")
             print(f"        {paths['after_json']}")
@@ -1406,6 +1430,50 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    from .diff import diff_files, write_diff_html
+
+    try:
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+    try:
+        rep = diff_files(
+            args.before,
+            args.after,
+            cfg=cfg,
+            only=_split(args.only),
+            skip=_split(args.skip),
+        )
+    except (FileNotFoundError, ValueError, ExtractError) as exc:
+        print(f"[对比失败] {exc}", file=sys.stderr)
+        return 3
+
+    html_path = write_diff_html(rep, args.html) if getattr(args, "html", None) else None
+    if getattr(args, "json", False):
+        data = rep.to_dict()
+        if html_path:
+            data["html_report"] = str(html_path)
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return rep.exit_code()
+
+    if not getattr(args, "quiet", False):
+        d = rep.to_dict()
+        s = d["summary"]
+        print(f"改板前: {args.before}  ({d['board']['before']['width_mm']}×{d['board']['before']['height_mm']} mm)")
+        print(f"改板后: {args.after}  ({d['board']['after']['width_mm']}×{d['board']['after']['height_mm']} mm)")
+        print(
+            f"违例对比: {s['before']['total']} (致命 {s['before']['fatal']}) -> "
+            f"{s['after']['total']} (致命 {s['after']['fatal']})  "
+            f"| 已解决 -{s['resolved_count']} / 新增回归 +{s['introduced_count']} (致命 {s['introduced_fatal_count']})"
+        )
+        print(f"综合结论: {rep.verdict}")
+        if html_path:
+            print(f"HTML报告: {html_path}")
+    return rep.exit_code()
+
+
 def cmd_mcp(_: argparse.Namespace) -> int:
     from .mcp_server import serve_stdio
 
@@ -1433,6 +1501,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handler = {
         "scan": cmd_scan,
+        "diff": cmd_diff,
         "run": cmd_run,
         "ci": cmd_ci,
         "rules": cmd_rules,
