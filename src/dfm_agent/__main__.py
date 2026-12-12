@@ -39,6 +39,8 @@ def _build_parser() -> argparse.ArgumentParser:
     src.add_argument("--geometry", metavar="JSON", help="离线几何快照（extracted.json）")
     src.add_argument("--project", metavar="EPRJ3", help=".eprj3 工程路径（需装桌面客户端）")
     s.add_argument("--config", default=None, help="工艺配置文件（默认 config/jlc_default.yaml）")
+    s.add_argument("--profile", default=None,
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz")
     s.add_argument("--out", default="out", help="输出目录（默认 out/）")
     s.add_argument("--only", default=None, help="只跑这些规则，逗号分隔")
     s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
@@ -93,6 +95,8 @@ def _build_parser() -> argparse.ArgumentParser:
     csrc.add_argument("--geometry", metavar="JSON")
     csrc.add_argument("--project", metavar="EPRJ3")
     c.add_argument("--config", default=None)
+    c.add_argument("--profile", default=None,
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz")
     c.add_argument("--out", default="out/ci")
     c.add_argument("--only", default=None)
     c.add_argument("--skip", default=None)
@@ -285,7 +289,7 @@ def _print_scan(result, json_path: Path, html_path: Path,
 
 def cmd_scan(args: argparse.Namespace) -> int:
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -462,7 +466,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_ci(args: argparse.Namespace) -> int:
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -493,7 +497,7 @@ def cmd_group(args: argparse.Namespace) -> int:
     from .clustering import cluster as do_cluster
 
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -601,7 +605,7 @@ def cmd_baseline_save(args: argparse.Namespace) -> int:
     from . import __version__
 
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -639,7 +643,7 @@ def cmd_baseline_diff(args: argparse.Namespace) -> int:
     from .baseline import compare, load_baseline
 
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2

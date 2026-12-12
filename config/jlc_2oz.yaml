@@ -1,0 +1,40 @@
+# 嘉立创 2oz 厚铜工艺预设
+# 依据来源：https://www.jlc.com/portal/vtechnology.html
+# 官方原文：「最小阻焊桥: 2oz ≧0.20mm」；2oz 厚铜线宽/线距推荐 >= 0.15mm
+
+manufacturer: JLC
+version: "2026.12-2oz"
+source_url: "https://www.jlc.com/portal/vtechnology.html"
+profile_layers: 2
+
+min_pad_to_pad_mm: 0.15
+min_via_to_pad_mm: 0.20
+min_annular_ring_mm: 0.12
+min_drill_to_copper_mm: 0.25
+min_soldermask_bridge_mm: 0.20
+soldermask_expansion_mm: 0.05
+min_trace_width_mm: 0.15
+min_board_edge_margin_mm: 0.25
+min_track_to_track_mm: 0.15
+min_track_to_pad_mm: 0.15
+paste_aperture_ratio_min: 0.90
+paste_aperture_ratio_max: 1.10
+min_panel_spacing_mm: 1.60
+min_panel_rail_mm: 3.00
+min_panel_rail_smt_mm: 5.00
+vcut_min_tab_mm: 2.00
+vcut_clearance_mm: 0.40
+
+severity:
+  clearance_pad_pad: fatal
+  clearance_track: fatal
+  via_annular_ring: fatal
+  drill_to_copper: fatal
+  soldermask_bridge: fatal
+  board_edge_margin: fatal
+  via_to_pad: fatal
+  paste_aperture: cost
+  silk_on_pad: cost
+  trace_width: cost
+  panel_spacing: cost
+  vcut_margin: cost

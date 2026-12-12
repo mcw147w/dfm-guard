@@ -9,7 +9,29 @@ import yaml
 
 from .models import Severity
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "jlc_default.yaml"
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+DEFAULT_CONFIG = CONFIG_DIR / "jlc_default.yaml"
+
+
+def available_profiles() -> dict[str, Path]:
+    """列出内置嘉立创工艺预设（如 jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz）。"""
+    if not CONFIG_DIR.exists():
+        return {}
+    return {p.stem: p for p in sorted(CONFIG_DIR.glob("*.yaml"))}
+
+
+def resolve_config_path(path: str | Path | None = None, profile: str | None = None) -> Path:
+    """按 --config 优先、其次 --profile 名称、最后默认配置的顺序解析 YAML 路径。"""
+    if path:
+        return Path(path)
+    if profile:
+        profs = available_profiles()
+        if profile in profs:
+            return profs[profile]
+        raise ConfigError(
+            f"未知工艺预设 {profile!r}，可用预设: {', '.join(sorted(profs))}"
+        )
+    return DEFAULT_CONFIG
 
 # 必须存在的键，缺一个直接报错（防止配置漂移导致规则静默跳过）
 REQUIRED_KEYS = (
@@ -35,9 +57,9 @@ class ConfigError(ValueError):
     pass
 
 
-def load_config(path: str | Path | None = None) -> dict[str, Any]:
+def load_config(path: str | Path | None = None, profile: str | None = None) -> dict[str, Any]:
     """载入工艺配置，返回全量 dict（含 severity 映射）。"""
-    p = Path(path) if path else DEFAULT_CONFIG
+    p = resolve_config_path(path, profile)
     if not p.exists():
         raise ConfigError(f"工艺配置文件不存在: {p}")
 
