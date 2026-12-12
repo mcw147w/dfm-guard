@@ -260,3 +260,104 @@ def estimate_violation_impact(violations: list[Any], qty: int = 5) -> ViolationI
         delay_days=max_delay,
         items=items,
     )
+
+
+# ---------------------------------------------------------------------------
+# 第 6 轮升级：嘉立创 6 大表面处理 / 铜厚 / 阻焊色 / 阶梯批量全景比价矩阵
+# ---------------------------------------------------------------------------
+
+_FINISH_TABLE: list[tuple[str, str, float, int, str]] = [
+    ("hasl_leaded", "有铅喷锡 (HASL)", 0.0, 0, "成本最低，不满足 RoHS 无铅要求"),
+    ("hasl_leadfree", "无铅喷锡 (Lead-Free HASL)", 15.0, 0, "性价比高，满足 RoHS，推荐常规板"),
+    ("enig_1u", "沉金 1U\" (ENIG)", 120.0, 1, "焊盘平整度极佳，BGA/QFN 细间距首选"),
+    ("osp", "OSP 抗氧化", 10.0, 0, "平整度好且低成本，但保存期短（建议 3 个月内贴片）"),
+]
+
+_SOLDERMASK_TABLE: dict[str, tuple[str, float, int, str]] = {
+    "green": ("绿油", 0.0, 0, "默认最快交期，绿油桥能力最强（≥0.10mm）"),
+    "black": ("黑油", 0.0, 1, "吸光性强，阻焊桥需放宽且 AOI 难度略增"),
+    "white": ("白油", 0.0, 1, "适合 LED 铝基板/反光场景，注意高温泛黄"),
+    "matte_black": ("哑黑", 30.0, 2, "高端外观件常用，交期顺延约 2 天"),
+    "blue": ("蓝油", 0.0, 1, "常规彩色油墨，交期顺延约 1 天"),
+    "red": ("红油", 0.0, 1, "常规彩色油墨，交期顺延约 1 天"),
+}
+
+
+def compare_fab_matrix(
+    width_mm: float,
+    height_mm: float,
+    *,
+    layers: int = 2,
+    thickness_mm: float = 1.6,
+    copper_oz: float = 1.0,
+    soldermask: str = "green",
+    quantities: tuple[int, ...] = (5, 10, 30, 50, 100),
+) -> dict[str, Any]:
+    """生成嘉立创打样/小批量多工艺全景比价矩阵（表面处理 × 阶梯批量 × 铜厚 × 阻焊色）。"""
+    if width_mm <= 0 or height_mm <= 0:
+        raise ValueError("板框尺寸必须为正数")
+
+    in_100 = (width_mm <= 100.0 + 1e-6 and height_mm <= 100.0 + 1e-6)
+    area_m2 = (width_mm * height_mm) / 1_000_000.0
+    base_rate = 410.0 if layers <= 2 else (460.0 if layers <= 4 else 680.0)
+    eng_fee = 0.0 if (in_100 and layers <= 4) else (50.0 if layers <= 2 else 150.0)
+    copper_fee = 0.0 if copper_oz <= 1.0 else (180.0 if layers <= 2 else 320.0)
+    mask_key = soldermask.lower() if soldermask.lower() in _SOLDERMASK_TABLE else "green"
+    mask_name, mask_fee, mask_delay, mask_note = _SOLDERMASK_TABLE[mask_key]
+
+    base_days = 2 if layers <= 2 else (3 if layers <= 4 else 5)
+    if copper_oz > 1.0:
+        base_days += 1
+    if thickness_mm < 0.8 or thickness_mm > 2.0:
+        base_days += 1
+
+    process_warnings: list[str] = []
+    if copper_oz >= 2.0:
+        process_warnings.append("2oz 厚铜工艺建议将最小线宽/线距放宽至 0.15~0.20 mm，避免蚀刻侧蚀与加价")
+    if mask_key in ("black", "matte_black", "white"):
+        process_warnings.append(f"{mask_name}工艺阻焊桥成型能力弱于绿油，细间距 IC 建议启用 jlc_black_mask 预设扫描")
+    if not in_100:
+        process_warnings.append(f"当前尺寸 {width_mm:.1f}×{height_mm:.1f}mm 超出 100×100mm 特价框，可评估缩板或拼板降本")
+
+    finishes: list[dict[str, Any]] = []
+    for fid, fname, f_fee, f_delay, f_note in _FINISH_TABLE:
+        tiers: list[dict[str, Any]] = []
+        for q in quantities:
+            if in_100 and q == 5 and copper_oz <= 1.0 and mask_key == "green" and fid in ("hasl_leaded", "hasl_leadfree"):
+                total = 5.0 if layers <= 2 else 20.0
+                if fid == "hasl_leadfree" and layers <= 2:
+                    total = 15.0
+            else:
+                # 批量阶梯折扣（模拟嘉立创小批量面积阶梯）
+                discount = 1.0 if q <= 10 else (0.90 if q <= 30 else (0.82 if q <= 50 else 0.74))
+                board_cost = area_m2 * q * base_rate * discount
+                total = round(eng_fee + copper_fee + mask_fee + f_fee + max(20.0, board_cost), 2)
+            tiers.append({
+                "qty": q,
+                "total_cny": round(total, 2),
+                "unit_cny": round(total / max(1, q), 2),
+            })
+        finishes.append({
+            "id": fid,
+            "name": fname,
+            "lead_days": base_days + mask_delay + f_delay,
+            "surcharge_cny": f_fee,
+            "note": f_note,
+            "tiers": tiers,
+        })
+
+    return {
+        "board": {"width_mm": round(width_mm, 2), "height_mm": round(height_mm, 2), "area_cm2": round(width_mm * height_mm / 100.0, 2)},
+        "spec": {
+            "layers": layers,
+            "thickness_mm": thickness_mm,
+            "copper_oz": copper_oz,
+            "soldermask": mask_key,
+            "soldermask_name": mask_name,
+            "soldermask_note": mask_note,
+            "within_100x100": in_100,
+        },
+        "finishes": finishes,
+        "warnings": process_warnings,
+        "note": "基于嘉立创公开工艺档位与面积阶梯估算，供设计阶段方案选型与成本对比，非实时 API 报价",
+    }

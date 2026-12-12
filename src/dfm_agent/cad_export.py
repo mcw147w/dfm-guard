@@ -33,12 +33,13 @@ def _tooling_and_fiducials(pw: float, ph: float, rail: float) -> tuple[list[tupl
         (off, ph - off),
         (pw - off, ph - off),
     ]
-    # L 形三点防反（左下、左上、右下），距边沿偏移避免压轨道
-    m_off = min(rail * 1.2, pw * 0.25)
+    # L 形三点防反（左下、左上、右下），严格遵循嘉立创 SMT 规范：光点中心距板边 >= 3.85mm（避开 3mm 导轨）
+    f_edge = max(3.85, off) if rail >= 4.5 else off
+    m_off = max(f_edge + 5.0, min(rail * 2.0, pw * 0.25))
     fids = [
-        (m_off, off),
-        (m_off, ph - off),
-        (pw - m_off, off),
+        (m_off, f_edge),
+        (m_off, ph - f_edge),
+        (pw - m_off, f_edge),
     ]
     return holes, fids
 
@@ -173,6 +174,120 @@ def _gerber_append_tooling(lines: list[str], pw: float, ph: float, rail: float) 
         lines.append("G04 L-Shape Fiducials 1.0mm*")
         for fx, fy in fids:
             lines.append(f"X{_g_coord(fx)}Y{_g_coord(fy)}D03*")
+
+
+def _stamp_mouse_bite_holes(
+    rects: list[tuple[float, float, float, float]],
+    cut: str,
+    spacing: float = 1.6,
+) -> list[tuple[float, float]]:
+    """按嘉立创官方《邮票孔拼板制作规范》（Ø0.60mm 无铜孔、孔边间距 0.35mm 即中心距 0.95mm、每组 5 孔）生成邮票孔坐标。"""
+    if str(cut).lower() != "stamp":
+        return []
+    holes: list[tuple[float, float]] = []
+    seen: set[tuple[int, int]] = set()
+    pitch = 0.95  # Ø0.60mm 孔径 + 0.35mm 边到边间隙（官方要求 >=0.30mm）
+
+    def _add(x: float, y: float) -> None:
+        key = (int(round(x * 100)), int(round(y * 100)))
+        if key not in seen:
+            seen.add(key)
+            holes.append((round(x, 4), round(y, 4)))
+
+    for x, y, w, h in rects:
+        # 水平边中心（上边与下边）放置 5 孔邮票孔簇
+        if w >= 8.0:
+            cx = x + w * 0.5
+            for k in range(-2, 3):
+                _add(cx + k * pitch, y)
+                _add(cx + k * pitch, y + h)
+        # 垂直边中心（左边与右边）放置 5 孔邮票孔簇
+        if h >= 8.0:
+            cy = y + h * 0.5
+            for k in range(-2, 3):
+                _add(x, cy + k * pitch)
+                _add(x + w, cy + k * pitch)
+    return holes
+
+
+def _render_excellon_drl(
+    title: str,
+    pw: float,
+    ph: float,
+    rail: float,
+    cut: str,
+    rects: list[tuple[float, float, float, float]],
+    spacing: float = 0.0,
+) -> str:
+    """生成标准 Excellon 2 公制 NC 钻孔文件（.DRL）：T01=Ø2.00mm 定位孔，T02=Ø0.60mm 邮票孔（中心距 0.95mm）。"""
+    tooling_holes, _ = _tooling_and_fiducials(pw, ph, rail)
+    stamp_holes = _stamp_mouse_bite_holes(rects, cut, spacing=spacing)
+
+    lines = [
+        "M48",
+        f"; dfm-guard {title} Excellon NC Drill",
+        f"; Panel: {pw:.2f} x {ph:.2f} mm, rail={rail:.2f} mm, cut={str(cut).upper()}",
+        "METRIC,TZ",
+        "FMAT,2",
+        "T01C2.000",
+    ]
+    if stamp_holes:
+        lines.append("T02C0.600")
+    lines.extend(["%", "G90", "G05"])
+
+    if tooling_holes:
+        lines.append("T01")
+        for hx, hy in tooling_holes:
+            lines.append(f"X{hx:.3f}Y{hy:.3f}")
+    if stamp_holes:
+        lines.append("T02")
+        for sx, sy in stamp_holes:
+            lines.append(f"X{sx:.3f}Y{sy:.3f}")
+
+    lines.extend(["T00", "M30"])
+    return "\n".join(lines) + "\n"
+
+
+def export_multi_panel_drill_drl(res: MultiPanelResult) -> str:
+    if not res.ok or not res.placements or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("混拼结果不可行，无法导出 Excellon .DRL")
+    rects = [(p.x, p.y, p.w, p.h) for p in res.placements]
+    return _render_excellon_drl("Multi-Panel", res.panel_w, res.panel_h, res.rail, res.recommended_cut, rects, res.spacing)
+
+
+def write_multi_panel_drill_drl(res: MultiPanelResult, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_multi_panel_drill_drl(res), encoding="utf-8", newline="\n")
+    return p
+
+
+def export_panel_drill_drl(res: PackingResult, spec: PanelSpec) -> str:
+    if not res.ok or not res.rows or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("单板拼板结果不可行，无法导出 Excellon .DRL")
+    rects = [(x, y, w, h) for _, x, y, w, h, _ in _expand_single_slots(res, spec)]
+    return _render_excellon_drl("Single-Board Panel", res.panel_w, res.panel_h, spec.rail, spec.cut.value, rects, spec.spacing)
+
+
+def write_panel_drill_drl(res: PackingResult, spec: PanelSpec, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_panel_drill_drl(res, spec), encoding="utf-8", newline="\n")
+    return p
+
+
+def export_yinyang_drill_drl(res: YinYangResult) -> str:
+    if not res.ok or not res.slots or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("阴阳拼结果不可行，无法导出 Excellon .DRL")
+    rects = [(s.x, s.y, s.w, s.h) for s in res.slots]
+    return _render_excellon_drl("Yin-Yang SMT Panel", res.panel_w, res.panel_h, res.rail, res.cut, rects, res.spacing)
+
+
+def write_yinyang_drill_drl(res: YinYangResult, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_yinyang_drill_drl(res), encoding="utf-8", newline="\n")
+    return p
 
 
 # ---------------------------------------------------------------------------
@@ -503,6 +618,7 @@ def render_fab_readme(
         "包含文件 / Included Files:",
         "  - panel.dxf       : AutoCAD R12 ASCII 分层工程图（单位 mm）",
         "  - panel.gko       : RS-274X Gerber 机械边框/V-CUT/定位孔参考层（单位 mm）",
+        "  - panel.drl       : Excellon 2 公制钻孔文件（Ø2.0mm 定位孔 + STAMP 模式 Ø0.60mm 邮票孔（中心距 0.95mm））",
         "  - panel.html      : 离线交互式 SVG 工艺核对工作台（浏览器直接打开）",
         "  - manifest.json   : 结构化工艺参数清单（供 CI / 下单脚本读取）",
         "  - FAB_README.txt  : 本工艺说明单",
@@ -529,6 +645,7 @@ def _write_fab_zip(
     *,
     dxf_text: str,
     gerber_text: str,
+    drill_text: str,
     html_text: str,
     readme_text: str,
     manifest: dict[str, Any],
@@ -538,6 +655,7 @@ def _write_fab_zip(
     with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("panel.dxf", dxf_text.encode("utf-8"))
         zf.writestr("panel.gko", gerber_text.encode("utf-8"))
+        zf.writestr("panel.drl", drill_text.encode("utf-8"))
         zf.writestr("panel.html", html_text.encode("utf-8"))
         zf.writestr("FAB_README.txt", readme_text.encode("utf-8"))
         zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
@@ -561,6 +679,7 @@ def export_single_fab_package_zip(
 
     dxf_s = export_panel_dxf(res, spec)
     gko_s = export_panel_gerber_gko(res, spec)
+    drl_s = export_panel_drill_drl(res, spec)
     html_s = html_text if html_text is not None else render_panel_html(board_w, board_h, res, spec)
     within_100 = res.panel_w <= 100.0 + 1e-6 and res.panel_h <= 100.0 + 1e-6
     readme_s = render_fab_readme(
@@ -592,7 +711,7 @@ def export_single_fab_package_zip(
         "warnings": list(warnings or []),
     }
     return _write_fab_zip(
-        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s, drill_text=drl_s,
         html_text=html_s, readme_text=readme_s, manifest=manifest,
     )
 
@@ -607,6 +726,7 @@ def export_yinyang_fab_package_zip(
     """打包双面 SMT 阴阳拼一键下单工艺包 ZIP。"""
     dxf_s = export_yinyang_dxf(res)
     gko_s = export_yinyang_gerber_gko(res)
+    drl_s = export_yinyang_drill_drl(res)
     html_s = render_yin_yang_html(res)
     sv = res.smt_savings
     extras = [
@@ -635,7 +755,7 @@ def export_yinyang_fab_package_zip(
         "result": res.to_dict(),
     }
     return _write_fab_zip(
-        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s, drill_text=drl_s,
         html_text=html_s, readme_text=readme_s, manifest=manifest,
     )
 
@@ -650,6 +770,7 @@ def export_multi_fab_package_zip(
     """打包多板混拼一键下单工艺包 ZIP。"""
     dxf_s = export_multi_panel_dxf(res)
     gko_s = export_multi_panel_gerber_gko(res)
+    drl_s = export_multi_panel_drill_drl(res)
     html_s = render_multi_panel_html(res)
     extras = [
         f"全板贯通 V-CUT 可行性 / Through V-CUT: {'YES' if res.full_vcut_feasible else 'NO (建议邮票孔/铣槽)'}",
@@ -676,6 +797,6 @@ def export_multi_fab_package_zip(
         "result": res.to_dict(),
     }
     return _write_fab_zip(
-        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s, drill_text=drl_s,
         html_text=html_s, readme_text=readme_s, manifest=manifest,
     )

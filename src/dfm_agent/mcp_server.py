@@ -27,8 +27,13 @@ from .cad_export import (
     write_panel_dxf,
     write_panel_gerber_gko,
     write_yinyang_dxf,
+    write_multi_panel_drill_drl,
+    write_panel_drill_drl,
+    write_yinyang_drill_drl,
     write_yinyang_gerber_gko,
 )
+from .cost import compare_fab_matrix
+from .smt_audit import audit_smt_readiness
 from .clustering import cluster
 from .config import load_config
 from .extractor import from_json_file, load_board_size
@@ -101,6 +106,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "html_out": {"type": "string", "description": "可选：写出交互式 SVG 工作台 HTML 路径"},
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
+                    "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
                     "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
                 },
             },
@@ -133,6 +139,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "html_out": {"type": "string", "description": "可选：写出多板混拼 SVG HTML 路径"},
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
+                    "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
                     "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
                 },
                 "required": ["boards"],
@@ -157,6 +164,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "html_out": {"type": "string", "description": "可选：写出双面阴阳拼交互 SVG HTML 路径"},
                     "dxf_out": {"type": "string", "description": "可选：写出 TOP_BOARDS/BOTTOM_BOARDS 分层 R12 DXF 路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 路径"},
+                    "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
                     "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
                 },
             },
@@ -248,6 +256,35 @@ def _tool_definitions() -> list[dict[str, Any]]:
             },
         },
         {
+            "name": "dfm_cost_quote",
+            "description": "嘉立创多工艺全景比价矩阵：按板框尺寸、层数、板厚、铜厚与阻焊色，对比有铅/无铅喷锡/沉金/OSP 在 5/10/30/50/100 片阶梯下的参考价与交期。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "board_w": {"type": "number", "description": "板宽 mm"},
+                    "board_h": {"type": "number", "description": "板高 mm"},
+                    "layers": {"type": "integer", "default": 2},
+                    "thickness_mm": {"type": "number", "default": 1.6},
+                    "copper_oz": {"type": "number", "default": 1.0},
+                    "soldermask": {"type": "string", "default": "green"},
+                },
+                "required": ["board_w", "board_h"],
+            },
+        },
+        {
+            "name": "dfm_smt_audit",
+            "description": "嘉立创 SMT 贴片可制造性预审：扫描板边夹持区焊盘干涉风险、识别细间距 IC 并推荐激光钢网厚度（0.10/0.12mm）与炉前检查清单。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string", "description": "extracted.json 路径"},
+                    "rail_mm": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                },
+                "required": ["geometry_path"],
+            },
+        },
+        {
             "name": "validate_epcb2",
             "description": "调用官方 lceda-pro format validate 校验单个 .epcb2 或比对修改前后的问题增量。",
             "inputSchema": {
@@ -327,12 +364,15 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
 
     dxf_out = args.get("dxf_out")
     gerber_out = args.get("gerber_out")
+    drill_out = args.get("drill_out")
     pack_zip_out = args.get("pack_zip_out")
     if result.ok:
         if dxf_out:
             dxf_out = str(write_panel_dxf(result, spec, dxf_out))
         if gerber_out:
             gerber_out = str(write_panel_gerber_gko(result, spec, gerber_out))
+        if drill_out:
+            drill_out = str(write_panel_drill_drl(result, spec, drill_out))
         if pack_zip_out:
             pack_zip_out = str(export_single_fab_package_zip(
                 result, spec, bw, bh, pack_zip_out,
@@ -347,6 +387,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
         "html_report": html_out,
         "dxf_export": dxf_out,
         "gerber_export": gerber_out,
+        "drill_export": drill_out,
         "fab_package_zip": pack_zip_out,
     }
 
@@ -382,12 +423,15 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
         p.write_text(render_multi_panel_html(res), encoding="utf-8")
     dxf_out = args.get("dxf_out")
     gerber_out = args.get("gerber_out")
+    drill_out = args.get("drill_out")
     pack_zip_out = args.get("pack_zip_out")
     if res.ok:
         if dxf_out:
             dxf_out = str(write_multi_panel_dxf(res, dxf_out))
         if gerber_out:
             gerber_out = str(write_multi_panel_gerber_gko(res, gerber_out))
+        if drill_out:
+            drill_out = str(write_multi_panel_drill_drl(res, drill_out))
         if pack_zip_out:
             pack_zip_out = str(export_multi_fab_package_zip(
                 res, pack_zip_out,
@@ -398,6 +442,7 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
     out["html_report"] = html_out
     out["dxf_export"] = dxf_out
     out["gerber_export"] = gerber_out
+    out["drill_export"] = drill_out
     out["fab_package_zip"] = pack_zip_out
     return out
 
@@ -507,6 +552,7 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     html_out = args.get("html_out")
     dxf_out = args.get("dxf_out")
     gerber_out = args.get("gerber_out")
+    drill_out = args.get("drill_out")
     pack_zip_out = args.get("pack_zip_out")
     if yy.ok:
         if html_out:
@@ -518,6 +564,8 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
             dxf_out = str(write_yinyang_dxf(yy, dxf_out))
         if gerber_out:
             gerber_out = str(write_yinyang_gerber_gko(yy, gerber_out))
+        if drill_out:
+            drill_out = str(write_yinyang_drill_drl(yy, drill_out))
         if pack_zip_out:
             pack_zip_out = str(export_yinyang_fab_package_zip(
                 yy, pack_zip_out, thickness_mm=t_mm, layers=layers,
@@ -527,6 +575,7 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     out["html_report"] = html_out
     out["dxf_export"] = dxf_out
     out["gerber_export"] = gerber_out
+    out["drill_export"] = drill_out
     out["fab_package_zip"] = pack_zip_out
     return out
 
@@ -582,6 +631,26 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "mode": "single", "zip_path": str(zp), "panel_w": res_single.panel_w, "panel_h": res_single.panel_h, "total": res_single.total}
 
 
+def _call_dfm_cost_quote(args: dict[str, Any]) -> dict[str, Any]:
+    return compare_fab_matrix(
+        float(args["board_w"]),
+        float(args["board_h"]),
+        layers=int(args.get("layers", 2)),
+        thickness_mm=float(args.get("thickness_mm", 1.6)),
+        copper_oz=float(args.get("copper_oz", 1.0)),
+        soldermask=str(args.get("soldermask", "green")),
+    )
+
+
+def _call_dfm_smt_audit(args: dict[str, Any]) -> dict[str, Any]:
+    geo = from_json_file(args["geometry_path"])
+    return audit_smt_readiness(
+        geo,
+        rail_mm=float(args.get("rail_mm", 5.0)),
+        cut=str(args.get("cut", "vcut")),
+    ).to_dict()
+
+
 _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dfm_scan": _call_dfm_scan,
     "dfm_rules": _call_dfm_rules,
@@ -592,6 +661,8 @@ _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "panelize_generate_project": _call_panelize_generate_project,
     "panelize_merge_projects": _call_panelize_merge_projects,
     "dfm_writeback_project": _call_dfm_writeback_project,
+    "dfm_cost_quote": _call_dfm_cost_quote,
+    "dfm_smt_audit": _call_dfm_smt_audit,
     "validate_epcb2": _call_validate_epcb2,
 }
 

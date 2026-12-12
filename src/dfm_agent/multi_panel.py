@@ -432,6 +432,23 @@ def solve_multi_board(
                         "不可纯 V-CUT 走刀，建议切换为邮票孔/铣槽（STAMP，间距 1.6/2.0mm）"
                     )
 
+                if cut == CutType.VCUT:
+                    tiny_boards = [pl.name for pl in placed if min(pl.w, pl.h) <= 15.0 + 1e-6]
+                    if tiny_boards:
+                        warnings.append(
+                            f"子板 {', '.join(sorted(set(tiny_boards)))} 单边 ≤15mm，按嘉立创最新 V-CUT 规范会产生小板 V 割额外加工费"
+                        )
+                    v_cnt = sum(1 for c in cuts if c.orientation == "v")
+                    h_cnt = sum(1 for c in cuts if c.orientation == "h")
+                    if v_cnt > 25 or h_cnt > 25:
+                        warnings.append(
+                            f"单方向 V-CUT 刀路数（X={v_cnt}, Y={h_cnt}）超过嘉立创产线 25 条上限，建议缩小拼板或改用邮票孔"
+                        )
+                    if 0.6 <= thickness_mm <= 0.8 + 1e-6:
+                        warnings.append(
+                            f"板厚 {thickness_mm:g}mm（≤0.8mm 薄板）按嘉立创 V-CUT 规范连接边宽度需 ≥5.0mm（常规为 3.0mm）"
+                        )
+
                 rec_cut = "vcut" if full_vcut else "stamp"
 
                 # 面积与料费对比：混拼成 1 张整板 vs 各子板分别单独加工艺边出板

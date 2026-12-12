@@ -120,9 +120,11 @@
         <div class="toolbar">
           <span style="font-weight:600">实时 Guillotine 排布画布（纯前端离线计算）</span>
           <div class="btns">
+            <button type="button" id="btnViewMode" onclick="toggleViewMode()" style="background:#e8f5e9;border-color:#43a047;color:#1b5e20">🧊 切换 2.5D 立体预览</button>
             <button type="button" onclick="downloadSvg()">导出 SVG</button>
             <button type="button" onclick="downloadDxf()">导出 R12 DXF</button>
             <button type="button" onclick="downloadGerber()">导出 Gerber .GKO</button>
+            <button type="button" onclick="downloadDrill()">导出 Excellon .DRL</button>
           </div>
         </div>
         <div id="inspector" class="inspector">修改左侧任意参数即时重算；悬停或点击子板/切线查看精确坐标与阻挡明细</div>
@@ -131,6 +133,10 @@
       <div class="panel">
         <h2>嘉立创工艺规则与 V-CUT 贯通实时校核</h2>
         <ul id="warnList" class="warn-list"></ul>
+      </div>
+      <div class="panel">
+        <h2>嘉立创多工艺全景比价参考（随当前拼板外框实时重算）</h2>
+        <div id="quoteMatrixHost" style="overflow-x:auto;font-size:12.5px"></div>
       </div>
     </div>
   </div>
@@ -142,6 +148,7 @@ const PALETTE = [
   ['#fff3e0','#e65100'], ['#e0f2f1','#00695c']
 ];
 let lastState = null;
+let viewMode = '2d';
 
 function addBoardRow(name, w, h, qty) {
   const list = document.getElementById('boardList');
@@ -404,7 +411,142 @@ function renderSvg(st) {
 
   out.push(`<text x="${(ox+dw/2).toFixed(1)}" y="${oy-16}" text-anchor="middle" fill="#1f2328" font-size="11.5" font-weight="600">${st.pw.toFixed(1)} × ${st.ph.toFixed(1)} mm${st.in100?' (≤100×100 特价框)':''}</text>`);
   out.push(`</svg>`);
-  document.getElementById('svgHost').innerHTML = out.join('');
+  document.getElementById('svgHost').innerHTML = (viewMode === '2.5d') ? renderIsoSvg(st) : out.join('');
+  renderQuoteMatrix(st);
+}
+
+function toggleViewMode() {
+  viewMode = (viewMode === '2d') ? '2.5d' : '2d';
+  const btn = document.getElementById('btnViewMode');
+  btn.textContent = (viewMode === '2.5d') ? '📐 切换 2D 工程图' : '🧊 切换 2.5D 立体预览';
+  if (lastState) renderSvg(lastState);
+}
+
+function renderIsoSvg(st) {
+  const W = 760, H = 430;
+  const iso = (x, y, z) => {
+    const px = (x - y) * 0.866;
+    const py = (x + y) * 0.42 - z;
+    return [px, py];
+  };
+  const thick = Math.max(1.8, (st.thickness || 1.6) * 2.2);
+  const corners = [[0,0],[st.pw,0],[st.pw,st.ph],[0,st.ph]].map(c => iso(c[0], c[1], 0));
+  const minX = Math.min(...corners.map(c=>c[0])), maxX = Math.max(...corners.map(c=>c[0]));
+  const minY = Math.min(...corners.map(c=>c[1])) - thick, maxY = Math.max(...corners.map(c=>c[1])) + thick;
+  const sc = Math.min((W - 90) / Math.max(1, maxX - minX), (H - 90) / Math.max(1, maxY - minY));
+  const ox = W * 0.5 - ((minX + maxX) * 0.5) * sc;
+  const oy = H * 0.5 - ((minY + maxY) * 0.5) * sc;
+  const P = (x, y, z=0) => {
+    const [ix, iy] = iso(x, y, z);
+    return `${(ox + ix*sc).toFixed(1)},${(oy + iy*sc).toFixed(1)}`;
+  };
+  const poly = (pts, fill, stroke, sw=1.1, op=1) =>
+    `<polygon points="${pts.join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" opacity="${op}"/>`;
+
+  const out = [`<svg id="live-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:linear-gradient(180deg,#0f172a,#1e293b);border-radius:8px;display:block">`];
+  // Board substrate side walls (FR-4 edge)
+  out.push(poly([P(0,st.ph,0), P(st.pw,st.ph,0), P(st.pw,st.ph,-thick), P(0,st.ph,-thick)], '#1b4332', '#0b251a', 1));
+  out.push(poly([P(st.pw,0,0), P(st.pw,st.ph,0), P(st.pw,st.ph,-thick), P(st.pw,0,-thick)], '#14532d', '#0b251a', 1));
+  // Top green soldermask base
+  out.push(poly([P(0,0,0), P(st.pw,0,0), P(st.pw,st.ph,0), P(0,st.ph,0)], '#1e6b3a', '#4ade80', 1.4));
+
+  // Sub-boards raised slightly with copper/silkscreen styling
+  st.placed.forEach((p, idx) => {
+    const topFill = p.side === 'BOTTOM' ? '#6d28d9' : (p.side === 'TOP' ? '#15803d' : '#166534');
+    const stroke = p.side === 'BOTTOM' ? '#ddd6fe' : '#86efac';
+    const z = 0.8;
+    out.push(poly([P(p.x,p.y,z), P(p.x+p.w,p.y,z), P(p.x+p.w,p.y+p.h,z), P(p.x,p.y+p.h,z)], topFill, stroke, 1.3, 0.95));
+    // Simulated gold ENIG pad strip inside each sub-board
+    const mx = p.x + p.w * 0.2, my = p.y + p.h * 0.25, mw = p.w * 0.6, mh = Math.min(3.5, p.h * 0.18);
+    out.push(poly([P(mx,my,z+0.2), P(mx+mw,my,z+0.2), P(mx+mw,my+mh,z+0.2), P(mx,my+mh,z+0.2)], '#facc15', '#ca8a04', 0.6, 0.85));
+    const [cx, cy] = iso(p.x + p.w*0.5, p.y + p.h*0.55, z+0.3);
+    out.push(`<text x="${(ox+cx*sc).toFixed(1)}" y="${(oy+cy*sc).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700">${p.name}#${p.inst}${p.side?' '+p.side:''}</text>`);
+  });
+
+  // V-CUT groove lines
+  st.cuts.forEach(c => {
+    const col = c.through ? '#f87171' : '#fb923c';
+    const p1 = c.orient === 'v' ? P(c.pos, 0, 1.0) : P(0, c.pos, 1.0);
+    const p2 = c.orient === 'v' ? P(c.pos, st.ph, 1.0) : P(st.pw, c.pos, 1.0);
+    const [x1, y1] = p1.split(','), [x2, y2] = p2.split(',');
+    out.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="1.8" stroke-dasharray="${c.through?'6,3':'2,3'}"/>`);
+  });
+
+  // Tooling holes & L-shape gold fiducials on rail
+  if (st.rail >= 3) {
+    const off = st.rail * 0.5, mOff = Math.min(st.rail * 1.2, st.pw * 0.25);
+    [[off,off],[st.pw-off,off],[off,st.ph-off],[st.pw-off,st.ph-off]].forEach(([hx,hy]) => {
+      const [ix, iy] = iso(hx, hy, 0.2);
+      out.push(`<circle cx="${(ox+ix*sc).toFixed(1)}" cy="${(oy+iy*sc).toFixed(1)}" r="3.4" fill="#0f172a" stroke="#94a3b8" stroke-width="1.1"/>`);
+    });
+    [[mOff,off],[mOff,st.ph-off],[st.pw-mOff,off]].forEach(([fx,fy]) => {
+      const [ix, iy] = iso(fx, fy, 0.3);
+      out.push(`<circle cx="${(ox+ix*sc).toFixed(1)}" cy="${(oy+iy*sc).toFixed(1)}" r="2.6" fill="#fbbf24" stroke="#fef08a" stroke-width="0.9"/>`);
+    });
+  }
+
+  out.push(`<text x="16" y="24" fill="#e2e8f0" font-size="12" font-weight="700">2.5D 等轴测立体预览 · ${st.pw.toFixed(1)}×${st.ph.toFixed(1)}×${(st.thickness||1.6)}mm · 绿油阻焊 + 金色 Mark 点</text>`);
+  out.push(`</svg>`);
+  return out.join('');
+}
+
+function downloadDrill() {
+  if (!lastState) return;
+  const st = lastState;
+  const L = ['M48', `; dfm-guard Browser Playground Excellon NC Drill`, 'METRIC,TZ', 'FMAT,2', 'T01C2.000'];
+  const stampHoles = [];
+  if (st.cut === 'stamp') {
+    L.push('T02C0.600');
+    st.placed.forEach(p => {
+      if (p.w >= 8) { for (let k=-2; k<=2; k++) { stampHoles.push([p.x+p.w*0.5+k*0.95, p.y], [p.x+p.w*0.5+k*0.95, p.y+p.h]); } }
+      if (p.h >= 8) { for (let k=-2; k<=2; k++) { stampHoles.push([p.x, p.y+p.h*0.5+k*0.95], [p.x+p.w, p.y+p.h*0.5+k*0.95]); } }
+    });
+  }
+  L.push('%', 'G90', 'G05');
+  if (st.rail >= 3) {
+    const off = st.rail * 0.5;
+    L.push('T01');
+    [[off,off],[st.pw-off,off],[off,st.ph-off],[st.pw-off,st.ph-off]].forEach(([x,y]) => L.push(`X${x.toFixed(3)}Y${y.toFixed(3)}`));
+  }
+  if (stampHoles.length) {
+    L.push('T02');
+    stampHoles.forEach(([x,y]) => L.push(`X${x.toFixed(3)}Y${y.toFixed(3)}`));
+  }
+  L.push('T00', 'M30');
+  const blob = new Blob([L.join('\n')+'\n'], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dfm-guard-panel.drl'; a.click();
+}
+
+function renderQuoteMatrix(st) {
+  const host = document.getElementById('quoteMatrixHost');
+  if (!host) return;
+  const areaM2 = (st.pw * st.ph) / 1e6;
+  const in100 = st.in100;
+  const qtys = [5, 10, 30, 50];
+  const finishes = [
+    { name: '有铅喷锡 (HASL)', fee: 0, days: 2 },
+    { name: '无铅喷锡 (RoHS)', fee: 15, days: 2 },
+    { name: 'OSP 抗氧化', fee: 10, days: 2 },
+    { name: '沉金 1U" (ENIG)', fee: 120, days: 3 }
+  ];
+  let html = '<table style="width:100%;border-collapse:collapse;text-align:left">';
+  html += '<thead><tr style="border-bottom:1px solid #d0d7de;color:#57606a"><th style="padding:6px">表面处理 (2L FR-4)</th><th style="padding:6px">预计交期</th>' +
+          qtys.map(q => `<th style="padding:6px">${q} 拼板</th>`).join('') + '</tr></thead><tbody>';
+  finishes.forEach(f => {
+    html += `<tr style="border-bottom:1px solid #eef1f4"><td style="padding:6px;font-weight:600">${f.name}</td><td style="padding:6px">${f.days} 天</td>`;
+    qtys.forEach(q => {
+      let tot;
+      if (in100 && q === 5 && f.fee <= 15) tot = (f.fee === 0 ? 5 : 15);
+      else {
+        const disc = q <= 10 ? 1.0 : (q <= 30 ? 0.90 : 0.82);
+        tot = Math.round((in100 ? 0 : 50) + f.fee + Math.max(20, areaM2 * q * 410 * disc));
+      }
+      html += `<td style="padding:6px">¥${tot}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  host.innerHTML = html;
 }
 
 document.getElementById('svgHost').addEventListener('mouseover', e => {

@@ -125,7 +125,7 @@ Start-Sleep -Seconds 5
 
 Write-Host ""
 Write-Host ("=" * 66) -ForegroundColor Green
-Write-Host "  演示结束  ·  268 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
+Write-Host "  演示结束  ·  275 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
 Write-Host ("=" * 66) -ForegroundColor Green
 Write-Host ""
 Start-Sleep -Seconds 3

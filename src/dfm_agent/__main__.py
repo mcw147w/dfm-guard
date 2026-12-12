@@ -71,6 +71,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--deterministic", action="store_true",
         help="确定性输出：省略耗时等运行态字段，同一输入两次扫描产出逐字节相同的 JSON",
     )
+    s.add_argument("--sarif", metavar="SARIF", default=None, help="导出行业标准 SARIF v2.1.0 报告（原生接入 GitHub Code Scanning）")
+    s.add_argument("--smt-audit", action="store_true", help="附加嘉立创 SMT 贴片可制造性预审（夹持区避让、细间距钢网厚度推荐与炉前清单）")
     s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
 
     # ---- run（案例快捷方式）----
@@ -105,6 +107,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--deterministic", action="store_true",
         help="确定性输出：省略耗时等运行态字段（CI 回归 diff 用）",
     )
+    c.add_argument("--sarif", metavar="SARIF", default=None, help="导出 SARIF v2.1.0 报告供 GitHub Code Scanning 展示")
     c.add_argument("--exe", default=None)
 
     # ---- rules / explain ----
@@ -148,6 +151,10 @@ def _build_parser() -> argparse.ArgumentParser:
     cst.add_argument("--finish", default="osp",
                      choices=["osp", "hasl_leadfree", "enig"],
                      help="表面处理（默认 osp）")
+    cst.add_argument("--matrix", action="store_true", help="输出嘉立创全表面处理 × 5/10/30/50/100 片阶梯全景比价矩阵")
+    cst.add_argument("--copper", type=float, default=1.0, help="铜厚 oz（默认 1.0，支持 2.0）")
+    cst.add_argument("--soldermask", default="green", help="阻焊色：green/black/white/matte_black/blue/red")
+    cst.add_argument("--thickness", type=float, default=1.6, help="板厚 mm（默认 1.6）")
     cst.add_argument("--json", action="store_true")
     cst.add_argument("--exe", default=None)
 
@@ -217,6 +224,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="导出标准 AutoCAD R12 ASCII DXF 分层拼板工程图（单位 mm，兼容阴阳拼分层）")
     pz.add_argument("--gerber", metavar="GKO", default=None,
                     help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
+    pz.add_argument("--drill", metavar="DRL", default=None,
+                    help="导出标准 Excellon 2 公制 NC 钻孔文件（Ø2.0mm 定位孔 + STAMP 邮票孔）")
     pz.add_argument("--pack-zip", metavar="ZIP", default=None,
                     help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 中英文嘉立创工艺说明单）")
     pz.add_argument("--json", action="store_true")
@@ -248,6 +257,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
     mp.add_argument("--dxf", metavar="DXF", default=None, help="导出标准 R12 ASCII DXF 分层拼板工程图（单位 mm）")
     mp.add_argument("--gerber", metavar="GKO", default=None, help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
+    mp.add_argument("--drill", metavar="DRL", default=None, help="导出标准 Excellon 2 公制 NC 钻孔文件（定位孔 + STAMP 邮票孔）")
     mp.add_argument("--pack-zip", metavar="ZIP", default=None, help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 工艺说明单）")
     mp.add_argument("--json", action="store_true")
 
@@ -408,6 +418,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
     det = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det)
     html_path = write_html(result, out_dir / "report.html")
+    sarif_path = None
+    if getattr(args, "sarif", None):
+        from .sarif import write_sarif
+        sarif_path = write_sarif(result, args.sarif, artifact_uri=str(args.project or args.geometry or "board.epcb2"))
+    smt_res = None
+    if getattr(args, "smt_audit", False):
+        from .smt_audit import audit_smt_readiness
+        smt_res = audit_smt_readiness(geo)
 
     # --ui: 终端仪表盘（含聚类 + 成本），优先于普通摘要
     if getattr(args, "ui", False):
@@ -429,8 +447,23 @@ def cmd_scan(args: argparse.Namespace) -> int:
             print(f"    JSON: {json_path}")
         return result.exit_code()
 
+    if getattr(args, "json", False) and (sarif_path or smt_res):
+        data = result.to_dict(deterministic=det)
+        if sarif_path:
+            data["sarif_report"] = str(sarif_path)
+        if smt_res:
+            data["smt_audit"] = smt_res.to_dict()
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return result.exit_code()
     _print_scan(result, json_path, html_path, args.quiet,
                 getattr(args, "json", False), deterministic=det)
+    if not args.quiet:
+        if sarif_path:
+            print(f"SARIF : {sarif_path}")
+        if smt_res:
+            print(f"SMT 贴片预审得分: {smt_res.readiness_score}/100  |  推荐钢网: {smt_res.recommended_stencil_mm:.2f} mm")
+            for w in smt_res.warnings:
+                print(f"  ⚠ {w}")
     return result.exit_code()
 
 
@@ -494,6 +527,10 @@ def cmd_ci(args: argparse.Namespace) -> int:
     det_ci = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det_ci)
     html_path = write_html(result, out_dir / "report.html")
+    sarif_path = None
+    if getattr(args, "sarif", None):
+        from .sarif import write_sarif
+        sarif_path = write_sarif(result, args.sarif, artifact_uri=str(args.project or args.geometry or "board.epcb2"))
     if args.json:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
     else:
@@ -502,6 +539,8 @@ def cmd_ci(args: argparse.Namespace) -> int:
               f"cost={s['cost']} delay={s['delay']}")
         print(f"report: {html_path}")
         print(f"json:   {json_path}")
+        if sarif_path:
+            print(f"sarif:  {sarif_path}")
     return result.exit_code()
 
 
@@ -577,6 +616,27 @@ def cmd_cost(args: argparse.Namespace) -> int:
     fatal = result.fatal_count if result else 0
 
     b = geo.board
+    if getattr(args, "matrix", False):
+        from .cost import compare_fab_matrix
+        mx = compare_fab_matrix(
+            b.width, b.height,
+            layers=args.layers,
+            thickness_mm=getattr(args, "thickness", 1.6),
+            copper_oz=getattr(args, "copper", 1.0),
+            soldermask=getattr(args, "soldermask", "green"),
+        )
+        if args.json:
+            print(json.dumps(mx, ensure_ascii=False, indent=2))
+            return 0
+        sp = mx["spec"]
+        print(f"嘉立创多工艺全景比价矩阵：{b.width:.1f}×{b.height:.1f}mm | {sp['layers']}L | {sp['thickness_mm']:g}mm | {sp['copper_oz']:g}oz | {sp['soldermask_name']}")
+        for fin in mx["finishes"]:
+            tier_str = "  ".join(f"{t['qty']}片:¥{t['total_cny']:.0f}" for t in fin["tiers"])
+            print(f"  - {fin['name']:<24} (约{fin['lead_days']}天)  {tier_str}")
+        for w in mx["warnings"]:
+            print(f"  ⚠ {w}")
+        return 0
+
     est = estimate(
         width_mm=b.width, height_mm=b.height,
         layers=args.layers, qty=args.qty,
@@ -930,6 +990,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         yy_html = None
         yy_dxf = None
         yy_gerber = None
+        yy_drill = None
         yy_zip = None
         if yy.ok:
             if getattr(args, "html", None):
@@ -943,6 +1004,9 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             if getattr(args, "gerber", None):
                 from .cad_export import write_yinyang_gerber_gko
                 yy_gerber = str(write_yinyang_gerber_gko(yy, args.gerber))
+            if getattr(args, "drill", None):
+                from .cad_export import write_yinyang_drill_drl
+                yy_drill = str(write_yinyang_drill_drl(yy, args.drill))
             if getattr(args, "pack_zip", None):
                 from .cad_export import export_yinyang_fab_package_zip
                 yy_zip = str(export_yinyang_fab_package_zip(
@@ -953,6 +1017,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             payload["html_report"] = yy_html
             payload["dxf_export"] = yy_dxf
             payload["gerber_export"] = yy_gerber
+            payload["drill_export"] = yy_drill
             payload["fab_package_zip"] = yy_zip
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0 if yy.ok else 1
@@ -971,6 +1036,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             print(f"  📐 AutoCAD R12 DXF 工程图 (TOP/BOTTOM分层): {yy_dxf}")
         if yy_gerber:
             print(f"  🏭 RS-274X Gerber 边框层: {yy_gerber}")
+        if yy_drill:
+            print(f"  🔩 Excellon NC 钻孔文件: {yy_drill}")
         if yy_zip:
             print(f"  📦 一键板厂下单工艺包 ZIP: {yy_zip}")
         return 0
@@ -1030,6 +1097,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     dxf_export_path = None
     gerber_export_path = None
+    drill_export_path = None
     fab_zip_path = None
     if result.ok:
         if getattr(args, "dxf", None):
@@ -1038,6 +1106,9 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         if getattr(args, "gerber", None):
             from .cad_export import write_panel_gerber_gko
             gerber_export_path = str(write_panel_gerber_gko(result, spec, args.gerber))
+        if getattr(args, "drill", None):
+            from .cad_export import write_panel_drill_drl
+            drill_export_path = str(write_panel_drill_drl(result, spec, args.drill))
         if getattr(args, "pack_zip", None):
             from .cad_export import export_single_fab_package_zip
             from .reporter import render_panel_html
@@ -1103,6 +1174,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             "html_report": str(html_report_path) if html_report_path else None,
             "dxf_export": dxf_export_path,
             "gerber_export": gerber_export_path,
+            "drill_export": drill_export_path,
             "fab_package_zip": fab_zip_path,
             "generated": str(gen_path) if gen_path else None,
             "generated_validation": gen_check.to_dict() if gen_check else None,
@@ -1132,6 +1204,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         print(f"  📐 AutoCAD R12 DXF 工程图: {dxf_export_path}")
     if gerber_export_path:
         print(f"  🏭 RS-274X Gerber 边框层: {gerber_export_path}")
+    if drill_export_path:
+        print(f"  🔩 Excellon NC 钻孔文件: {drill_export_path}")
     if fab_zip_path:
         print(f"  📦 一键板厂下单工艺包 ZIP: {fab_zip_path}")
     if any([html_report_path, dxf_export_path, gerber_export_path, fab_zip_path]):
@@ -1265,6 +1339,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
 
     dxf_path = None
     gerber_path = None
+    drill_path = None
     fab_zip_path = None
     if res.ok and getattr(args, "dxf", None):
         from .cad_export import write_multi_panel_dxf
@@ -1272,6 +1347,9 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     if res.ok and getattr(args, "gerber", None):
         from .cad_export import write_multi_panel_gerber_gko
         gerber_path = str(write_multi_panel_gerber_gko(res, args.gerber))
+    if res.ok and getattr(args, "drill", None):
+        from .cad_export import write_multi_panel_drill_drl
+        drill_path = str(write_multi_panel_drill_drl(res, args.drill))
     if res.ok and getattr(args, "pack_zip", None):
         from .cad_export import export_multi_fab_package_zip
         fab_zip_path = str(export_multi_fab_package_zip(
@@ -1283,6 +1361,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         payload["html_report"] = html_path
         payload["dxf_export"] = dxf_path
         payload["gerber_export"] = gerber_path
+        payload["drill_export"] = drill_path
         payload["fab_package_zip"] = fab_zip_path
         if gen_res is not None:
             payload["generated_project"] = gen_res.to_dict()
@@ -1318,6 +1397,8 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         print(f"  📐 AutoCAD R12 DXF 工程图: {dxf_path}")
     if gerber_path:
         print(f"  🏭 RS-274X Gerber 边框层: {gerber_path}")
+    if drill_path:
+        print(f"  🔩 Excellon NC 钻孔文件: {drill_path}")
     if fab_zip_path:
         print(f"  📦 一键板厂下单工艺包 ZIP: {fab_zip_path}")
     if gen_val is not None and gen_val.available and gen_val.errors > 0:
