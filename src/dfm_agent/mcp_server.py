@@ -26,6 +26,10 @@ from .multi_panel import (
     render_multi_panel_html,
     solve_multi_board,
 )
+from .multi_panel_project import (
+    generate_multi_panel_project,
+    load_source_board,
+)
 from .panel_project import generate_panel_project
 from .panelize import (
     CutType,
@@ -54,6 +58,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                 "type": "object",
                 "properties": {
                     "geometry_path": {"type": "string", "description": "extracted.json 路径"},
+                    "profile": {"type": "string", "description": "内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz"},
                     "apply_fixes": {"type": "boolean", "default": False, "description": "是否在内存副本应用自动修复并复验"},
                     "deterministic": {"type": "boolean", "default": True, "description": "是否省略运行态耗时字段"},
                 },
@@ -133,6 +138,27 @@ def _tool_definitions() -> list[dict[str, Any]]:
             },
         },
         {
+            "name": "panelize_merge_projects",
+            "description": "将多块真实 .eprj3 工程按 Guillotine 混拼实体合并为一个新 .eprj3（含 4 定位孔、L 形 Mark 点、邮票孔与官方 format validate 校验）。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project_paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "多块源 .eprj3 工程路径列表",
+                    },
+                    "out_dir": {"type": "string", "description": "输出混拼新工程目录"},
+                    "panel_w": {"type": "number", "default": 100.0},
+                    "panel_h": {"type": "number", "default": 100.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "stamp"},
+                    "overwrite": {"type": "boolean", "default": False},
+                },
+                "required": ["project_paths", "out_dir"],
+            },
+        },
+        {
             "name": "dfm_writeback_project",
             "description": "Copy-first 将顶层安全修复子集（LINE/VIA/独立PAD/PANELIZE）写入新工程副本并运行官方格式校验。",
             "inputSchema": {
@@ -163,7 +189,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
 
 def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
     geo = from_json_file(args["geometry_path"])
-    cfg = load_config(None)
+    cfg = load_config(None, profile=args.get("profile"))
     det = bool(args.get("deterministic", True))
     if args.get("apply_fixes"):
         run = run_with_fixes(geo, cfg=cfg)
@@ -294,6 +320,29 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
     return {"generated": str(gen_path), "validation": val}
 
 
+def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
+    paths = args.get("project_paths") or []
+    if not paths:
+        raise ValueError("project_paths 不能为空")
+    sources = [load_source_board(p, name=f"Board{i}_{Path(p).stem}") for i, p in enumerate(paths, 1)]
+    cut = CutType(args.get("cut", "stamp"))
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
+    gen = generate_multi_panel_project(
+        sources,
+        args["out_dir"],
+        max_w=float(args.get("panel_w", 100.0)),
+        max_h=float(args.get("panel_h", 100.0)),
+        rail=float(args.get("rail", 5.0)),
+        spacing=spacing,
+        cut=cut,
+        overwrite=bool(args.get("overwrite", False)),
+    )
+    val = validate_file(gen.epcb2_path).to_dict()
+    return {"generated": gen.to_dict(), "validation": val}
+
+
 def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
     geo = from_json_file(args["geometry_path"])
     cfg = load_config(None)
@@ -325,6 +374,7 @@ _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "panelize_solve": _call_panelize_solve,
     "panelize_multi_board": _call_panelize_multi_board,
     "panelize_generate_project": _call_panelize_generate_project,
+    "panelize_merge_projects": _call_panelize_merge_projects,
     "dfm_writeback_project": _call_dfm_writeback_project,
     "validate_epcb2": _call_validate_epcb2,
 }

@@ -117,6 +117,7 @@ dfm-guard scan --geometry <路径>.json --apply --out out/<项目名>
 - `--only clearance_pad_pad,board_edge_margin` — 只查这几条
 - `--skip panel_spacing,vcut_margin` — 跳过需额外字段的规则
 - `--config <自定义>.yaml` — 换板厂阈值
+- `--profile jlc_4layer|jlc_black_mask|jlc_2oz` — 一键切换嘉立创官方 4 层 / 黑白油墨 / 2oz 厚铜预设
 - `--json --quiet` — 只要机器可读输出
 
 ### Step 3 — 读 `violations.json`
@@ -224,7 +225,28 @@ dfm-guard panelize --project <源>.eprj3 --qty <目标片数> --generate out/pan
    - `recommended_cut == "stamp"`（存在 `[0.20, 0.40) mm` 对象，或拼板外框 `<70 mm`）：说明 V-CUT 会切伤边缘铜皮或无法上机夹持，推荐使用邮票孔（`STAMP`，间距 `1.6 mm`）；
    - `geometry_checked == false`（仅静态板框）：必须如实声明「仅读取了板框尺寸，未检查单板内部边缘铜皮」。
 2. **`top_plans` TOP-3 候选对比**：列出推荐方案与备选方案的切法、行列数、每板片数 × 板数、外形尺寸（标注是否 `≤100×100mm` 特价尺寸框）、材料利用率与料费，并声明料费按嘉立创公开平米单价估算。
-3. **交付产物**：指向生成的单文件 `panel_report.html`（含等比例内联 SVG 工程图）及新拼板工程路径（若有）。
+3. **交付产物**：指向生成的单文件 `panel_report.html`（离线交互式 SVG 工作台）及新拼板工程路径（若有）。
+
+若用户要把**多款不同尺寸的小板混拼到一张板里**，调用 `mix-panel`（支持纯尺寸 `--board` 或真实工程实体合并 `--project-board ... --generate`）：
+
+```powershell
+dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --panel-w 100 --panel-h 100 --html out/mix_panel.html --json
+```
+
+### MCP 直连模式（可选，零第三方依赖）
+
+支持 MCP 协议的宿主（Claude Code / Antigravity / Cursor / DSH）可直接挂载内置 8 工具 stdio MCP Server：
+
+```json
+{
+  "mcpServers": {
+    "dfm-guard": {
+      "command": "python",
+      "args": ["-m", "dfm_agent", "mcp"]
+    }
+  }
+}
+```
 
 ---
 

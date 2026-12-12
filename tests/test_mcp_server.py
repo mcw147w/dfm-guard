@@ -26,6 +26,7 @@ class TestMcpServer:
             "panelize_solve",
             "panelize_multi_board",
             "panelize_generate_project",
+            "panelize_merge_projects",
             "dfm_writeback_project",
             "validate_epcb2",
         } <= names
