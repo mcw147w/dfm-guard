@@ -49,18 +49,18 @@ class TestOfficialBoardGeometry:
 
 
 class TestOfficialBoardResult:
-    def test_exactly_one_violation(self, result):
-        """官方板是已通过测试的，应几乎干净。多报说明几何/阈值有问题。"""
-        assert len(result.violations) == 1, [
+    def test_zero_false_positives(self, result):
+        """对齐嘉立创 LDI 1:1 开窗（2025-06+）与单边环宽 >=0.05mm 官方口径后，
+        官方已量产 4 层板（原 0.198mm 脚距）必须 0 误报。"""
+        assert len(result.violations) == 0, [
             f"{v.rule_id}: {v.message}" for v in result.violations
         ]
 
-    def test_violation_is_soldermask_bridge(self, result):
-        assert result.violations[0].rule_id == "soldermask_bridge"
+    def test_exit_code_zero(self, result):
+        assert result.exit_code() == 0
 
-    def test_violation_measured_value(self, result):
-        """0.0981 mm —— 阻焊桥临界值，与历史记录一致。"""
-        assert result.violations[0].measured == pytest.approx(0.0981, abs=5e-4)
+    def test_no_false_soldermask_bridge(self, result):
+        assert "soldermask_bridge" not in result.by_rule()
 
     def test_no_false_pad_overlap(self, result):
         """不应有焊盘间距违例：官方板焊盘都合规。"""

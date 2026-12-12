@@ -1,36 +1,24 @@
-"""静态解析 .epcb2 —— 定位与能力边界（重要）
+"""静态解析 .epcb2 —— 支持内嵌封装库离线焊盘展开
 
 ## 能拿到什么
-  - 板框（OUTLINE 层的 POLY）
-  - 独立焊盘（PAD 记录，如测试点、定位盘）
-  - 过孔（VIA 记录）
-  - 走线（LINE 记录）
-  - 器件位置与封装名（COMPONENT + attrs.DeviceName）
-  - 拼板参数（PANELIZE 记录）
-  - 网络名（NET / PAD_NET）
+  - 板框（OUTLINE 层的 POLY，支持矩形与多边形及 Y 向上坐标系自动校准）
+  - 独立焊盘（主 PCB 的 PAD 记录，如测试点、定位盘）
+  - **器件焊盘（内嵌 FOOTPRINT/DEVICE 库离线实例化）**：自动解析
+    `COMPONENT -> ATTR(Footprint / Device) -> DOCHEAD(FOOTPRINT) -> PAD`，
+    按精确 2D 仿射变换（底层 Y 轴镜像 + 逆时针旋转 + 平移）展开至全局板框坐标，
+    并通过 `PAD_NET` 恢复完整网络归属与 SMD/THT 属性
+  - 过孔（VIA 记录）、走线（LINE 记录）、器件（COMPONENT）、拼板参数（PANELIZE）、网络（PAD_NET）
 
-## **拿不到什么（关键）**
-  器件焊盘的几何形状。
-  .epcb2 里 COMPONENT 只记录「位置 + 角度 + 封装名」，
-  焊盘图形定义在封装库（LIB_Footprint）里，不随工程文件走。
-  COMPONENT.pinSwapInfo 列出的是 719 个焊盘 ID，但没有尺寸。
-
-  因此：静态模式的焊盘数 ≠ 实际焊盘数。
-  官方参考板静态只能解析 133 个独立焊盘，实际有 719 个。
-
-## 为什么要保留静态模式
-  CI 环境往往没有 GUI 编辑器。静态模式能在零依赖下检查
-  「板框、走线、过孔、独立焊盘」，并**明确报告未覆盖的部分**，
-  比假装查全更有价值。
-
-## 如何拿到完整几何
-  用 `lceda-pro invoke` + `eda.pcb_PrimitivePad.getAll()`
-  （见 scripts/extract_v2.js），由编辑器加载封装库后展开。
+## 能力边界（透明自述）
+  - 若源 `.epcb2` 未内嵌 `FOOTPRINT` 段落（例如精简导出或外部封装库未随工程打包），
+    系统会保留独立焊盘检查，并通过 `unresolved_pad_count` 与 `limitations` 明确告知未覆盖数量，
+    绝不静默漏检；此时可切换 `--project` 模式由嘉立创EDA专业版客户端展开。
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -53,8 +41,10 @@ class StaticResult:
     components: list[dict] = field(default_factory=list)
     panelize: dict | None = None
     nets: dict[str, int] = field(default_factory=dict)
-    #: 焊盘总数（来自 pinSwapInfo），静态无法解析其几何
+    #: 焊盘总数（来自 pinSwapInfo 或已展开封装）
     declared_pad_count: int = 0
+    #: 通过内嵌 FOOTPRINT 封装库离线展开得到的器件焊盘数
+    instantiated_pad_count: int = 0
     #: 自述限制
     limitations: list[str] = field(default_factory=list)
 
@@ -69,9 +59,15 @@ class StaticResult:
     def coverage_note(self) -> str:
         if self.unresolved_pad_count:
             return (
-                f"静态模式：已解析 {self.resolved_pad_count} 个独立焊盘，"
-                f"另有约 {self.unresolved_pad_count} 个器件焊盘因封装库未加载而**未纳入检查**。"
+                f"静态模式：已解析 {self.resolved_pad_count} 个焊盘"
+                f"（含 {self.instantiated_pad_count} 个内嵌封装展开焊盘），"
+                f"另有约 {self.unresolved_pad_count} 个器件焊盘因封装库未内嵌而**未纳入检查**。"
                 f"需要完整检查请用 --project 模式（需嘉立创EDA运行中）。"
+            )
+        if self.instantiated_pad_count > 0:
+            return (
+                f"静态模式（离线内嵌封装全展开）：已完整解析 {self.resolved_pad_count} 个焊盘"
+                f"（其中 {self.instantiated_pad_count} 个由内嵌 FOOTPRINT 库展开）。"
             )
         return "静态模式：焊盘已全部解析。"
 
@@ -111,6 +107,21 @@ def _outline_layer_ids(recs) -> set[int]:
     return ids or {11}
 
 
+def _record_layer_id(h: dict, b: dict) -> int | None:
+    lid = b.get("layerId")
+    if isinstance(lid, int):
+        return lid
+    raw_id = h.get("id")
+    if isinstance(raw_id, str) and raw_id.startswith("["):
+        try:
+            parts = json.loads(raw_id)
+            if isinstance(parts, list) and len(parts) >= 2 and isinstance(parts[1], int):
+                return parts[1]
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
 def _copper_layer_ids(recs) -> tuple[int, int]:
     """返回 (top_id, bottom_id)。找不到时退回 (1, 2)。"""
     top = bottom = None
@@ -118,7 +129,7 @@ def _copper_layer_ids(recs) -> tuple[int, int]:
         if h.get("type") != "LAYER" or not isinstance(b, dict):
             continue
         lt = b.get("layerType")
-        lid = b.get("layerId")
+        lid = _record_layer_id(h, b)
         if not isinstance(lid, int):
             continue
         if lt == "TOP":
@@ -127,6 +138,21 @@ def _copper_layer_ids(recs) -> tuple[int, int]:
             bottom = lid
     return (top if top is not None else 1,
             bottom if bottom is not None else 2)
+
+
+def _copper_layer_names(recs, top_id: int, bottom_id: int) -> dict[int, str]:
+    """构建全铜层映射（顶层/底层/内电层），防止 4/6 层板内层走线误落到底层。"""
+    names: dict[int, str] = {top_id: "top", bottom_id: "bottom"}
+    for h, b in recs:
+        if h.get("type") != "LAYER" or not isinstance(b, dict):
+            continue
+        lid = _record_layer_id(h, b)
+        if not isinstance(lid, int) or lid in names:
+            continue
+        lt = str(b.get("layerType") or "").upper()
+        if lt in ("SIGNAL", "PLANE", "INNER"):
+            names[lid] = f"inner_{lid}"
+    return names
 
 
 def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | None:
@@ -196,14 +222,66 @@ def _main_pcb_records(recs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
     return out if seen_pcb_doc else recs
 
 
+def _extract_embedded_libraries(
+    all_recs: list[tuple[dict, dict]],
+) -> tuple[dict[str, dict], dict[str, str]]:
+    """提取内嵌 FOOTPRINT 焊盘定义与 DEVICE -> FOOTPRINT UUID 映射表。"""
+    footprints: dict[str, dict] = {}
+    device_to_fp: dict[str, str] = {}
+
+    cur_type = ""
+    cur_uuid = ""
+    cur_origin = (0.0, 0.0)
+    cur_pads: list[tuple[dict, dict]] = []
+
+    def _flush() -> None:
+        if cur_type == "FOOTPRINT" and cur_uuid:
+            footprints[cur_uuid] = {"origin": cur_origin, "pads": cur_pads}
+
+    for h, b in all_recs:
+        t = h.get("type")
+        if t == "DOCHEAD" and isinstance(b, dict):
+            _flush()
+            cur_type = str(b.get("docType") or "").upper()
+            cur_uuid = str(b.get("uuid") or "")
+            cur_origin = (0.0, 0.0)
+            cur_pads = []
+            continue
+        if not isinstance(b, dict):
+            continue
+        if cur_type == "FOOTPRINT":
+            if t == "CANVAS":
+                cur_origin = (float(b.get("originX") or 0.0), float(b.get("originY") or 0.0))
+            elif t == "PAD":
+                cur_pads.append((h, b))
+        elif cur_type == "DEVICE" and cur_uuid and t == "META":
+            attrs = b.get("attributes")
+            if isinstance(attrs, dict) and isinstance(attrs.get("Footprint"), str) and attrs["Footprint"]:
+                device_to_fp[cur_uuid] = attrs["Footprint"]
+
+    _flush()
+    return footprints, device_to_fp
+
+
+def _pad_shape_from_epcb2(pad_type_raw: object, w: float, h: float) -> str:
+    pt = str(pad_type_raw or "RECT").upper()
+    if pt == "ELLIPSE":
+        return "circle" if abs(w - h) <= 1e-3 else "oval"
+    if pt == "OVAL":
+        return "oval"
+    return "rect"
+
+
 def parse_epcb2(path: str | Path) -> StaticResult:
-    """静态解析一个 .epcb2。"""
+    """静态解析一个 .epcb2（自动离线展开内嵌封装库器件焊盘）。"""
     p = Path(path)
     all_recs = _parse_lines(p.read_text(encoding="utf-8", errors="replace"))
+    footprints, device_to_fp = _extract_embedded_libraries(all_recs)
     recs = _main_pcb_records(all_recs)
 
     oids = _outline_layer_ids(recs)
     top_id, bottom_id = _copper_layer_ids(recs)
+    copper_names = _copper_layer_names(recs, top_id, bottom_id)
 
     res = StaticResult(board_ok=False)
 
@@ -252,9 +330,6 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                 for px, py in poly_mil
             ]
 
-    def to_world(cx: float, cy: float) -> tuple[float, float]:
-        return (mil(cx) - res.x0_mm, mil(cy) - res.y0_mm)
-
     # ---- 独立焊盘 ----
     for h, b in recs:
         if h.get("type") != "PAD" or not isinstance(b, dict):
@@ -266,16 +341,18 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         cx, cy = b.get("centerX"), b.get("centerY")
         if None in (w, hh, cx, cy):
             continue
-        is_tht = isinstance(b.get("hole"), dict) and b.get("hole")
+        is_tht = isinstance(b.get("hole"), dict) and bool(b.get("hole"))
         lid = b.get("layerId")
+        w_mm = round(mil(w), 4)
+        h_mm = round(mil(hh), 4)
         res.pads.append({
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
             "x": round(mil(cx) - res.x0_mm, 4),
             "y": round(mil(cy) - res.y0_mm, 4),
-            "w": round(mil(w), 4),
-            "h": round(mil(hh), 4),
-            "shape": "rect",
+            "w": w_mm,
+            "h": h_mm,
+            "shape": _pad_shape_from_epcb2(dp.get("padType"), w_mm, h_mm),
             "rot": float(b.get("padAngle") or 0),
             "layer": "top" if lid == top_id else "bottom",
             "is_smd": not is_tht,
@@ -320,46 +397,167 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "width": round(mil(w), 4),
             "pts": [[round(mil(x1) - res.x0_mm, 4), round(mil(y1) - res.y0_mm, 4)],
                     [round(mil(x2) - res.x0_mm, 4), round(mil(y2) - res.y0_mm, 4)]],
-            "layer": "top" if lid == top_id else "bottom",
+            "layer": copper_names.get(lid, "bottom" if lid == bottom_id else f"inner_{lid}"),
         })
 
-    # ---- 器件 + 声明焊盘数 ----
+    # ---- 器件属性索引 & 网络映射 ----
+    comp_fp_map: dict[str, str] = {}
+    comp_dev_map: dict[str, str] = {}
+    comp_des_map: dict[str, str] = {}
+    pad_net_by_id: dict[tuple[str, str], str] = {}
+    pad_net_by_num: dict[tuple[str, str], str] = {}
+
+    for h, b in recs:
+        t = h.get("type")
+        if t == "ATTR" and isinstance(b, dict):
+            pid = b.get("parentId")
+            key = b.get("key")
+            val = b.get("value")
+            if isinstance(pid, str) and isinstance(val, str) and val:
+                if key == "Footprint":
+                    comp_fp_map[pid] = val
+                elif key == "Device":
+                    comp_dev_map[pid] = val
+                elif key == "Designator":
+                    comp_des_map[pid] = val
+        elif t == "PAD_NET" and isinstance(b, dict):
+            net = b.get("padNet")
+            if net:
+                res.nets[net] = res.nets.get(net, 0) + 1
+                raw_id = h.get("id")
+                if isinstance(raw_id, str) and raw_id.startswith("["):
+                    try:
+                        parts = json.loads(raw_id)
+                        if isinstance(parts, list) and len(parts) >= 4:
+                            pad_net_by_id[(str(parts[1]), str(parts[3]))] = net
+                            pad_net_by_num[(str(parts[1]), str(parts[2]))] = net
+                    except json.JSONDecodeError:
+                        pass
+
+    # ---- 器件 + 内嵌封装焊盘离线实例化 ----
     declared = 0
+    instantiated = 0
+    seen_pad_ids: set[str] = {p["id"] for p in res.pads}
+
     for h, b in recs:
         if h.get("type") != "COMPONENT" or not isinstance(b, dict):
             continue
+        cid = str(h.get("id"))
         psi = b.get("pinSwapInfo") or {}
-        declared += len(psi)
-        dev = ""
         attrs = b.get("attrs") or {}
+        dev = ""
         raw = attrs.get("DeviceName")
         if isinstance(raw, str):
             try:
                 dev = json.loads(raw).get("name", "")
             except json.JSONDecodeError:
                 dev = ""
+
+        # 查找封装 UUID（直接 Footprint ATTR -> Device ATTR -> COMPONENT.attrs 回退）
+        fp_uuid = comp_fp_map.get(cid)
+        if not fp_uuid:
+            dev_uuid = comp_dev_map.get(cid) or (attrs.get("Device") if isinstance(attrs.get("Device"), str) else "")
+            if dev_uuid:
+                fp_uuid = device_to_fp.get(dev_uuid)
+        if not fp_uuid and isinstance(attrs.get("Footprint"), str):
+            fp_uuid = attrs["Footprint"]
+
+        fp_def = footprints.get(fp_uuid) if fp_uuid else None
+        comp_pad_count = len(psi)
+
+        if fp_def and fp_def["pads"]:
+            ox, oy = fp_def["origin"]
+            cx_mil = float(b.get("x") or 0.0)
+            cy_mil = float(b.get("y") or 0.0)
+            ang = float(b.get("angle") or 0.0)
+            rad = math.radians(ang)
+            cos_a, sin_a = math.cos(rad), math.sin(rad)
+            is_bot = (b.get("layerId") == bottom_id)
+            des = comp_des_map.get(cid) or cid
+            fp_valid_pads = 0
+
+            for ph, pb in fp_def["pads"]:
+                dp = pb.get("defaultPad")
+                if not isinstance(dp, dict):
+                    continue
+                pw, ph_h = dp.get("width"), dp.get("height")
+                pcx, pcy = pb.get("centerX"), pb.get("centerY")
+                if None in (pw, ph_h, pcx, pcy):
+                    continue
+
+                lx = float(pcx) - ox
+                ly = float(pcy) - oy
+                if is_bot:
+                    # 嘉立创EDA专业版底层器件在局部坐标系沿 Y 轴镜像后再逆时针旋转 angle
+                    ly = -ly
+                rx = lx * cos_a - ly * sin_a
+                ry = lx * sin_a + ly * cos_a
+                wx_mil = cx_mil + rx
+                wy_mil = cy_mil + ry
+
+                is_tht = isinstance(pb.get("hole"), dict) and bool(pb.get("hole"))
+                plid = pb.get("layerId")
+                if is_tht or plid not in (1, 2):
+                    pad_layer = "bottom" if is_bot else "top"
+                elif is_bot:
+                    pad_layer = "bottom" if plid == 1 else "top"
+                else:
+                    pad_layer = "top" if plid == 1 else "bottom"
+
+                p_ang = float(pb.get("padAngle") or 0.0)
+                total_rot = ((ang - p_ang) if is_bot else (ang + p_ang)) % 360.0
+
+                pid_local = str(ph.get("id") or "")
+                pnum = str(pb.get("num") or "")
+                net = (
+                    pad_net_by_id.get((cid, pid_local))
+                    or pad_net_by_num.get((cid, pnum))
+                    or pb.get("netName")
+                    or ""
+                )
+                base_id = f"{des}.{pnum}" if pnum else f"{des}:{pid_local}"
+                pad_id = base_id if base_id not in seen_pad_ids else f"{base_id}:{cid}_{pid_local}"
+                seen_pad_ids.add(pad_id)
+
+                w_mm = round(mil(pw), 4)
+                h_mm = round(mil(ph_h), 4)
+                res.pads.append({
+                    "id": pad_id,
+                    "net": net,
+                    "x": round(mil(wx_mil) - res.x0_mm, 4),
+                    "y": round(mil(wy_mil) - res.y0_mm, 4),
+                    "w": w_mm,
+                    "h": h_mm,
+                    "shape": _pad_shape_from_epcb2(dp.get("padType"), w_mm, h_mm),
+                    "rot": round(total_rot, 3),
+                    "layer": pad_layer,
+                    "is_smd": not is_tht,
+                    "paste": not is_tht,
+                })
+                fp_valid_pads += 1
+                instantiated += 1
+
+            comp_pad_count = max(comp_pad_count, fp_valid_pads)
+
+        declared += comp_pad_count
         res.components.append({
-            "id": str(h.get("id")),
+            "id": cid,
+            "designator": comp_des_map.get(cid) or "",
             "x": round(mil(b.get("x") or 0) - res.x0_mm, 4),
             "y": round(mil(b.get("y") or 0) - res.y0_mm, 4),
             "angle": float(b.get("angle") or 0),
             "device": dev,
-            "pads": len(psi),
+            "pads": comp_pad_count,
         })
+
     res.declared_pad_count = declared
+    res.instantiated_pad_count = instantiated
 
     # ---- 拼板 ----
     for h, b in recs:
         if h.get("type") == "PANELIZE" and isinstance(b, dict):
             res.panelize = b
             break
-
-    # ---- 网络 ----
-    for h, b in recs:
-        if h.get("type") == "PAD_NET" and isinstance(b, dict):
-            net = b.get("padNet")
-            if net:
-                res.nets[net] = res.nets.get(net, 0) + 1
 
     # ---- 限制自述 ----
     if res.unresolved_pad_count > 0:
@@ -438,8 +636,13 @@ def to_geometry_dict(res: StaticResult) -> dict:
         **_extract_panel_board_fields(res),
         **({"outline": res.outline_mm} if res.outline_mm else {}),
     }
+    comment = (
+        f"静态解析（已离线展开 {res.instantiated_pad_count} 个内嵌封装焊盘）"
+        if res.instantiated_pad_count > 0
+        else "静态解析（未加载封装库，器件焊盘未包含）"
+    )
     return {
-        "_comment": "静态解析（未加载封装库，器件焊盘未包含）",
+        "_comment": comment,
         "board": board_dict,
         "pads": res.pads,
         "vias": res.vias,

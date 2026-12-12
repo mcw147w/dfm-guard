@@ -26,14 +26,21 @@ class SoldermaskBridge(Rule):
     id = "soldermask_bridge"
     name = "阻焊桥宽度"
     default_severity = Severity.MORTAL
-    basis = "嘉立创板厂工艺：焊盘间阻焊桥最小 0.10 mm（绿油桥）"
+    basis = "嘉立创官方 LDI 1:1 工艺：1oz 彩色油墨焊盘间距 ≥0.10 mm（黑白油墨 ≥0.13 mm，2oz ≥0.20 mm）"
     description = (
         "相邻焊盘的阻焊开窗之间若剩不下阻焊桥，过锡会连桥。"
-        "开窗尺寸按 焊盘 + soldermask_expansion_mm 单边补偿估算。"
+        "嘉立创 2025-06 起全面采用 LDI 1:1 开窗（默认 soldermask_expansion_mm = 0.0）。"
     )
 
     #: 兜底值；实际以 config 的 soldermask_expansion_mm 为准
-    MASK_EXPANSION = 0.05
+    MASK_EXPANSION = 0.0
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_soldermask_bridge_mm"])
+        exp = float(cfg.get("soldermask_expansion_mm", self.MASK_EXPANSION))
+        return f"嘉立创官方工艺：阻焊桥最小 {lim:.2f} mm（单边开窗补偿 {exp:.2f} mm）"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_soldermask_bridge_mm"])

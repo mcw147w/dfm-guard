@@ -55,16 +55,19 @@ def scan(
     )
 
 
-def available_rules() -> list[dict[str, str]]:
-    """列出全部已注册规则，供 CLI / 文档使用。"""
+def available_rules(cfg: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """列出全部已注册规则（工艺依据与严重级统一由配置单一来源派生）。"""
+    from .config import severity_for
+
+    active_cfg = cfg if cfg is not None else load_config()
     out = []
     for r in rule_registry.all():
         out.append(
             {
                 "id": r.id,
                 "name": r.name,
-                "default_severity": r.default_severity.value,
-                "basis": r.basis,
+                "default_severity": severity_for(active_cfg, r.id, r.default_severity).value,
+                "basis": r.format_basis(active_cfg),
                 "description": r.description,
             }
         )

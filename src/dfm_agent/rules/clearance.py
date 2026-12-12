@@ -67,7 +67,13 @@ class ClearancePadPad(Rule):
     id = "clearance_pad_pad"
     name = "焊盘间距"
     default_severity = Severity.MORTAL
-    basis = "嘉立创板厂工艺：同层异网焊盘最小间距 0.15 mm（外层）"
+    basis = "嘉立创官方工艺：同层异网焊盘最小间距 0.10 mm（1oz 外层）/ 0.09 mm（多层）"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_pad_to_pad_mm"])
+        return f"嘉立创官方工艺：同层异网焊盘最小间距 {lim:.2f} mm"
     description = "同层不同网络焊盘之间的最小间距不足时判违例。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
@@ -122,7 +128,13 @@ class ViaToPad(Rule):
     id = "via_to_pad"
     name = "过孔到焊盘间距"
     default_severity = Severity.MORTAL
-    basis = "嘉立创官方 standards.ts：焊盘/过孔到线间距 ≥0.10 mm（多层 0.09）；本项目 via-to-pad 取 0.15 mm（官方参考板实测最小 0.165）"
+    basis = "嘉立创官方工艺：过孔焊盘到异网焊盘最小间距 0.10 mm（多层 0.09 mm）"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_via_to_pad_mm"])
+        return f"嘉立创官方工艺：过孔焊盘到异网焊盘最小间距 {lim:.2f} mm"
     description = "过孔焊环与异网焊盘过近，钻孔偏移时易短路。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
@@ -169,7 +181,13 @@ class DrillToCopper(Rule):
     id = "drill_to_copper"
     name = "孔到铜距离"
     default_severity = Severity.MORTAL
-    basis = "嘉立创板厂工艺：孔壁到异网铜皮最小 0.20 mm"
+    basis = "嘉立创官方工艺：钻孔壁到异网铜皮最小 0.20 mm"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_drill_to_copper_mm"])
+        return f"嘉立创官方工艺：钻孔壁到异网铜皮最小 {lim:.2f} mm"
     description = "钻孔到异网铜的距离不足，存在层偏导致的短路风险。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
@@ -256,4 +274,75 @@ class DrillToCopper(Rule):
                             fix_hint=f"减小 {via.id} 孔径或移开过孔/走线",
                         )
                     )
+        return out
+
+
+@register
+class ClearanceViaVia(Rule):
+    id = "clearance_via_via"
+    name = "过孔间距 / 孔边到孔边"
+    default_severity = Severity.MORTAL
+    basis = "嘉立创官方工艺：异网过孔焊盘边到边 ≥0.10 mm，孔边到孔边 ≥0.20 mm"
+    description = "异网过孔外径过近/重叠（物理短路）或钻孔孔边到孔边不足，钻孔易破壁短路。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        p_lim = float(cfg.get("min_via_to_via_mm", cfg["min_pad_to_pad_mm"]))
+        h_lim = float(cfg.get("min_hole_to_hole_mm", cfg["min_drill_to_copper_mm"]))
+        return f"嘉立创官方工艺：异网过孔盘-盘 ≥{p_lim:.2f} mm，孔边-孔边 ≥{h_lim:.2f} mm"
+
+    def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
+        if len(geo.vias) < 2:
+            return []
+        pad_lim = float(cfg.get("min_via_to_via_mm", cfg["min_pad_to_pad_mm"]))
+        hole_lim = float(cfg.get("min_hole_to_hole_mm", cfg["min_drill_to_copper_mm"]))
+        reach = max(pad_lim, hole_lim)
+
+        by_id = {v.id: v for v in geo.vias}
+        items = [(v.id, shape_aabb(via_pad_shape(v))) for v in geo.vias]
+        out: list[Violation] = []
+
+        for id_a, id_b in candidate_pairs(items, reach=reach):
+            va, vb = by_id[id_a], by_id[id_b]
+            is_diff = net_relation(va.net, vb.net) == "diff"
+            center = math.hypot(va.x - vb.x, va.y - vb.y)
+            d_pad = center - (va.pad + vb.pad) / 2.0
+            d_hole = center - (va.drill + vb.drill) / 2.0
+
+            if is_diff and d_pad < pad_lim - 1e-12:
+                if d_pad <= 1e-9:
+                    msg = (
+                        f"异网过孔 {va.id} 与 {vb.id} 焊盘重叠/接触（重叠 {-d_pad:.3f} mm，短路风险，"
+                        f"网络 {va.net}/{vb.net}）"
+                    )
+                else:
+                    msg = (
+                        f"异网过孔 {va.id} 与 {vb.id} 焊盘间距 {d_pad:.3f} mm < 下限 {pad_lim:.3f} mm"
+                        f"（网络 {va.net}/{vb.net}）"
+                    )
+                out.append(
+                    self.violate(
+                        msg,
+                        [va.id, vb.id],
+                        cfg,
+                        location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
+                        measured=d_pad,
+                        limit=pad_lim,
+                        fix_hint=f"拉开过孔 {va.id}/{vb.id} 间距，或缩小过孔外径并复核环宽",
+                    )
+                )
+            elif d_hole < hole_lim - 1e-12:
+                out.append(
+                    self.violate(
+                        f"过孔 {va.id} 与 {vb.id} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {hole_lim:.3f} mm"
+                        f"（网络 {va.net}/{vb.net}）",
+                        [va.id, vb.id],
+                        cfg,
+                        location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
+                        measured=d_hole,
+                        limit=hole_lim,
+                        fix_hint=f"增大过孔 {va.id}/{vb.id} 中心距或减小钻孔直径",
+                    )
+                )
         return out

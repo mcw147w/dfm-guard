@@ -894,7 +894,7 @@ def cmd_run(args):
 | 文件 | 项数 | 测什么 | 为什么需要 |
 |---|---|---|---|
 | `test_geometry.py` | 20 | 形状距离、板边、候选对 | 几何错了所有规则都错 |
-| `test_rules.py` | 26 | 12 条规则的边界值 | 等于下限必须通过，差一点必须报 |
+| `test_rules.py` | 26 | 13 条规则的边界值 | 等于下限必须通过，差一点必须报 |
 | `test_cases.py` | 15 | 三案例端到端 + 可复现性 | 真实数据的整体行为 |
 | `test_expectations.py` | 6 | `expect.json` 与实测对齐 | 文档里的数字不能漂 |
 | `test_extractor.py` | 9 | mil→mm、形状解析、session id | 单位换算是重灾区 |

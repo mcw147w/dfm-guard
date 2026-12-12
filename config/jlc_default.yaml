@@ -1,73 +1,65 @@
-# 嘉立创板厂 / SMT 产线工艺边界 —— DFM 预检阈值
+# 嘉立创板厂 / SMT 产线工艺边界 —— DFM 预检阈值（1oz 常规彩色油墨单/双面板）
 #
-# 依据来源：
+# 官方依据来源（逐条对应，不做单板逆推拟合）：
 #   板厂工艺参数页  https://www.jlc.com/portal/vtechnology.html
 #   SMT 工艺能力     https://www.jlcsmt.com/
-#   官方 DFM 检查器标准  https://github.com/easyeda/eext-jlc-order-dfm-checker/blob/main/src/dfm/standards.ts
-# 抓取日期：2026-12-08（官方扩展 standards.ts 于 2026-12-09 核对）
+#   官方 DFM 标准    https://github.com/easyeda/eext-jlc-order-dfm-checker/blob/main/src/dfm/standards.ts
 #
-# 校准记录：官方参考板 prompt-badge-4layer（4 层，96.52 x 49.53 mm）实测
-#   380 过孔全部为 0.305 mm 孔 / 0.523 mm 盘（环宽 0.109 mm），
-#   官方 standards.ts 对 FR4 ≥2 层的硬约束是 孔径 ≥0.15 / 焊盘外径 ≥0.25，
-#   未规定固定环宽；因此环宽下限取 0.10（常规工艺经验值），不取 0.13。
-#   同板实测最小 via-to-pad 0.165 mm，故下限取 0.15。
+# 官方原文核对：
+#   1. 线宽/线距：1oz 单双面板极限 0.10/0.10 mm，多层板极限 0.09/0.09 mm（低于极限无法生产 -> fatal）
+#   2. 过孔环宽：外径必须比内径大 0.10 mm（即单边环宽 ≥0.05 mm，如最小过孔 0.15/0.25 mm），推荐大 0.15 mm 以上（单边 ≥0.075 mm，如 0.30/0.45 mm）
+#   3. 孔到孔 / 孔到铜：过孔孔边到孔边最小间隙 0.20 mm；孔壁到异网铜最小 0.20 mm
+#   4. 阻焊桥：嘉立创 2025-06 已全面升级 LDI 1:1 开窗制作（soldermask_expansion_mm = 0.0），
+#              1oz 绿/红/黄/蓝/紫油墨焊盘间距 ≥0.10 mm，黑/白色油墨 ≥0.13 mm，2oz ≥0.20 mm
+#   5. 板边距离：锣边处走线和焊盘距板边 ≥0.20 mm；V 割处 ≥0.40 mm，相邻 V 割线极限 2.00 mm
 #
-# 全部外置，换板厂只改本文件，不动代码。
-# 单位统一 mm。数值为"默认保守值"，量产前请以板厂最新工艺文件为准。
+# 全部外置，换板厂只改本文件，不动代码。单位统一 mm。
 
 manufacturer: JLC
-version: "2026.12"
+version: "2026.12-jlc-verified"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 
-# ---- 常规双面/多层板 ----
-# 官方原文（vtechnology.html）：
-#   「最小线宽/线距（1oz）单双面板 0.10/0.10mm，多层板 0.09/0.09mm」
-#   「焊盘边到线边间距(1oz) ≧0.1mm，BGA焊盘到线最小0.09mm」
-#   「最小阻焊桥: 1oz 绿红黄蓝紫 焊盘间距≧0.10mm；黑白色油墨 ≧0.13mm；2oz ≧0.20mm」
-#   「锣边处走线和焊盘距板边距离≧0.2mm」「V割处 ≧0.4mm」
-#   「外径必须比内径大0.1mm，推荐大0.15mm以上」
-#   「过孔孔边到孔边最小间隙0.2mm」
-min_pad_to_pad_mm: 0.10          # 官方硬下限 0.10（原为 0.15 的经验值，会误报）
-min_via_to_pad_mm: 0.15          # 官方参考板实测最小 0.165，取 0.15 保守
-min_annular_ring_mm: 0.10        # 官方参考板 0.109；官方硬约束为孔径/外径，见文件头
-min_drill_to_copper_mm: 0.20     # 孔壁到铜最小距离（对应官方「孔边到孔边 0.2」）
-min_soldermask_bridge_mm: 0.10   # 官方 1oz 绿色油墨 0.10；黑白色需 0.13，见 profile
-soldermask_expansion_mm: 0.05    # 阻焊开窗单边补偿（判阻焊桥时按 焊盘+该值 估算开窗）
-min_trace_width_mm: 0.10         # 官方 单双面 0.10；多层 0.09
-min_board_edge_margin_mm: 0.20   # 官方锣边 0.20（原为 0.30，明显偏严）
+# ---- 常规 1oz 单/双面板（绿色/彩色阻焊） ----
+min_pad_to_pad_mm: 0.10          # 官方 1oz 外层异网焊盘最小间距 0.10 mm
+min_via_to_pad_mm: 0.10          # 官方 standards.ts：过孔焊盘到异网焊盘/线最小 0.10 mm
+min_via_to_via_mm: 0.10          # 异网过孔焊盘边到边最小间距 0.10 mm（防过孔短路）
+min_hole_to_hole_mm: 0.20        # 官方原文：「过孔孔边到孔边最小间隙 0.20 mm」
+min_annular_ring_mm: 0.05        # 官方原文：「外径比内径大 0.10 mm」= 单边环宽 0.05 mm（最小 0.15/0.25 合规）
+min_drill_to_copper_mm: 0.20     # 钻孔壁到异网铜最小距离 0.20 mm
+min_soldermask_bridge_mm: 0.10   # 官方 1oz 绿/红/黄/蓝/紫油墨焊盘间距 ≥0.10 mm；黑白油墨 0.13 见 profile
+soldermask_expansion_mm: 0.0     # 嘉立创 LDI 1:1 阻焊开窗（旧工艺 0.05 mm 补偿已淘汰）
+min_trace_width_mm: 0.10         # 官方 1oz 单双面板物理极限 0.10 mm（低于此值无法生产，判 fatal）
+min_board_edge_margin_mm: 0.20   # 官方锣边最小 0.20 mm
 
-# ---- 走线间距（补 WIDEN_TRACE 的安全缺口）----
-# 没有这条，「加宽走线」这类修复可能把线撞到邻线却复扫查不出来。
-min_track_to_track_mm: 0.10      # 异网走线边到边最小间距
-min_track_to_pad_mm: 0.10        # 走线到异网焊盘最小间距
+# ---- 走线间距 ----
+min_track_to_track_mm: 0.10      # 异网走线边到边最小间距 0.10 mm
+min_track_to_pad_mm: 0.10        # 走线到异网焊盘最小间距 0.10 mm
 
 # ---- 钢网 / SMT ----
 paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10   # 上限
 
 # ---- 拼板 ----
-# 官方：V割默认0间隙；邮票孔默认 1.6mm 或 2mm 拼板间隙；工艺边最小 3mm（SMT需5mm）
-min_panel_spacing_mm: 1.60       # 拼板间距下限（铣槽拼板）
+min_panel_spacing_mm: 1.60       # 拼板间距下限（邮票孔/铣槽拼板）
 min_panel_rail_mm: 3.00          # 工艺边最小宽度
 min_panel_rail_smt_mm: 5.00      # SMT 需要的工艺边宽度
 
 # ---- V-CUT ----
-# 官方 server_guide_69：「V割处走线和焊盘距板边距离≧0.4mm」
-#                    「相邻两条V割线间隔3mm(极限2mm)」
-vcut_min_tab_mm: 2.00            # V-CUT 连接筋最小宽度（官方极限 2mm）
-vcut_clearance_mm: 0.40          # 器件/铜到 V-CUT 线最小距离（官方 0.4）
+vcut_min_tab_mm: 2.00            # V-CUT 连接筋最小宽度（官方极限 2.00 mm）
+vcut_clearance_mm: 0.40          # 器件/铜到 V-CUT 线最小距离（官方 0.40 mm）
 
-# ---- 严重级映射（哪一类规则算 fatal / cost / delay）----
+# ---- 严重级映射 ----
 severity:
   clearance_pad_pad: fatal
   clearance_track: fatal
+  clearance_via_via: fatal
   via_annular_ring: fatal
   drill_to_copper: fatal
   soldermask_bridge: fatal
   board_edge_margin: fatal
   via_to_pad: fatal
+  trace_width: fatal
   paste_aperture: cost
   silk_on_pad: cost
-  trace_width: cost
   panel_spacing: cost
   vcut_margin: cost

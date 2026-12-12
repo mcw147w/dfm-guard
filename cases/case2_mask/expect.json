@@ -1,16 +1,18 @@
 {
   "case": "case2_mask",
   "description": "四层板 60x45 mm（L1/In1_GND/In2_VCC/L4），人工埋入 3 处缺陷：阻焊桥 / 钢网开窗比 / 丝印压焊盘",
-  "expected_total": 3,
-  "expected_fatal": 1,
+  "expected_total": 4,
+  "expected_fatal": 2,
   "expected_cost": 2,
   "expected_delay": 0,
   "expected_rules": [
+    "clearance_pad_pad",
     "soldermask_bridge",
     "paste_aperture",
     "silk_on_pad"
   ],
   "expected_must_include": [
+    "clearance_pad_pad",
     "soldermask_bridge",
     "paste_aperture",
     "silk_on_pad"
@@ -21,30 +23,48 @@
     "via_to_pad",
     "drill_to_copper",
     "board_edge_margin",
-    "clearance_pad_pad",
     "trace_width"
   ],
   "injected": [
     {
+      "rule": "clearance_pad_pad",
+      "objects": [
+        "PAD_C1_1",
+        "PAD_C1_2"
+      ],
+      "detail": "两盘间距 0.080 mm < 官方下限 0.100 mm（网络 GND/VCC，层 top）",
+      "measured": 0.08,
+      "limit": 0.1,
+      "expect_severity": "fatal"
+    },
+    {
       "rule": "soldermask_bridge",
-      "objects": ["PAD_C1_1", "PAD_C1_2"],
-      "detail": "两盘间隙 0.180 mm（PAD_C1_1 占 y=9.75~10.25，PAD_C1_2 占 y=10.43~10.93），开窗按焊盘+单边 0.05 mm 外扩后剩余桥宽 0.080 mm < 下限 0.100 mm（差 0.020 mm）。网络 GND/VCC，层 top。注意：中心距 0.68 mm 看似正常，但开窗后桥宽不足，是板厂 DRC 不报而实际会连锡的典型场景",
+      "objects": [
+        "PAD_C1_1",
+        "PAD_C1_2"
+      ],
+      "detail": "LDI 1:1 开窗下阻焊桥 0.080 mm < 官方下限 0.100 mm（层 top）",
       "measured": 0.08,
       "limit": 0.1,
       "expect_severity": "fatal"
     },
     {
       "rule": "paste_aperture",
-      "objects": ["PAD_U2_1"],
-      "detail": "钢网开窗比 1.35 > 上限 1.10（超 0.25），锡珠/桥连风险。网络 SDA。该值由几何快照显式标注 paste_ratio:1.35 提供，非工具推算。修复转人工（需实际 stencil 参数）",
+      "objects": [
+        "PAD_U2_1"
+      ],
+      "detail": "钢网开窗比 1.35 > 上限 1.10（锡珠/桥连风险）",
       "measured": 1.35,
       "limit": 1.1,
       "expect_severity": "cost"
     },
     {
       "rule": "silk_on_pad",
-      "objects": ["SILK_BAD", "PAD_R5_1"],
-      "detail": "丝印 SILK_BAD（x=34.7,y=29.9,w=1.6,h=0.25）与焊盘 PAD_R5_1（x=35.0,y=30.0,w=1.0,h=0.6）几何相交。布尔判定，无标量距离，故 measured/limit 均为 null。层 top_silk/top",
+      "objects": [
+        "SILK_BAD",
+        "PAD_R5_1"
+      ],
+      "detail": "丝印 SILK_BAD 与焊盘 PAD_R5_1 几何相交",
       "measured": null,
       "limit": null,
       "expect_severity": "cost"
@@ -53,7 +73,7 @@
   "expected_after_apply": {
     "total": 1,
     "fatal": 0,
-    "applied": 2,
+    "applied": 3,
     "skipped": 1,
     "regressions": 0
   }

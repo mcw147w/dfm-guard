@@ -24,7 +24,7 @@ class TestJlcProfiles:
             board=Board(width=20.0, height=20.0),
             pads=[
                 Pad("P1", "VCC", x=5.0, y=5.0, w=1.0, h=1.0),
-                Pad("P2", "GND", x=6.21, y=5.0, w=1.0, h=1.0),
+                Pad("P2", "GND", x=6.11, y=5.0, w=1.0, h=1.0),
             ],
         )
         r_green = scan(geo, cfg=load_config(profile="jlc_default"), only=["soldermask_bridge"])

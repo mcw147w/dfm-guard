@@ -28,7 +28,7 @@ def test_explain(capsys):
     assert main(["explain", "clearance_pad_pad"]) == 0
     out = capsys.readouterr().out
     assert "焊盘间距" in out
-    assert "0.15" in out
+    assert "0.10" in out
 
 
 def test_scan_case1(tmp_path, capsys):
@@ -38,7 +38,7 @@ def test_scan_case1(tmp_path, capsys):
     assert (tmp_path / "report.html").exists()
     data = json.loads((tmp_path / "violations.json").read_text(encoding="utf-8"))
     assert data["summary"]["total"] == 4
-    assert data["summary"]["fatal"] == 3
+    assert data["summary"]["fatal"] == 4
 
 
 def test_scan_apply_case1(tmp_path, capsys):
@@ -61,4 +61,4 @@ def test_ci_fatal(tmp_path, capsys):
     rc = main(["ci", "--geometry", str(CASE1), "--out", str(tmp_path)])
     assert rc == 1
     out = capsys.readouterr().out
-    assert "fatal=3" in out
+    assert "fatal=4" in out

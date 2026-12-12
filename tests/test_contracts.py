@@ -77,7 +77,7 @@ class TestDeterministic:
 class TestCoverage:
     def test_all_rules_registered(self):
         # 12 条 = 原 11 条 + clearance_track（补 WIDEN_TRACE 安全缺口）
-        assert len(available_rules()) == 12
+        assert len(available_rules()) == 13
 
     def test_clearance_track_registered(self):
         """走线间距规则必须存在，否则加宽走线的修复无法被复扫验收。"""

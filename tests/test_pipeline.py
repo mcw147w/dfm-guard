@@ -33,12 +33,12 @@ class TestCase1FixLoop:
 class TestCase2FixLoop:
     def test_partial_auto_fix(self):
         run = _run("case2_mask")
-        assert len(run.before.violations) == 3
-        assert len(run.applied) == 2
+        assert len(run.before.violations) == 4
+        assert len(run.applied) == 3
         assert len(run.skipped) == 1  # paste aperture -> manual
         assert len(run.after.violations) == 1
         assert run.after.fatal_count == 0
-        assert len(run.resolved) == 2
+        assert len(run.resolved) == 3
         assert run.regressions == []
 
 

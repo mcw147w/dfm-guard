@@ -19,9 +19,15 @@ from .base import Rule, register
 class TraceWidth(Rule):
     id = "trace_width"
     name = "走线线宽"
-    default_severity = Severity.COST
-    basis = "嘉立创板厂工艺：最小线宽 0.10 mm（更细需加价并降低良率）"
-    description = "走线宽度低于工艺下限。"
+    default_severity = Severity.MORTAL
+    basis = "嘉立创官方工艺：最小线宽极限 0.10 mm（1oz 单双面）/ 0.09 mm（多层），低于极限无法生产"
+    description = "走线宽度低于板厂物理制造极限。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_trace_width_mm"])
+        return f"嘉立创官方工艺：最小线宽物理极限 {lim:.2f} mm（低于极限无法生产）"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_trace_width_mm"])
@@ -50,8 +56,14 @@ class BoardEdgeMargin(Rule):
     id = "board_edge_margin"
     name = "板边安全距离"
     default_severity = Severity.MORTAL
-    basis = "嘉立创板厂工艺：铜/孔到板框最小 0.30 mm（铣边公差）"
+    basis = "嘉立创官方工艺：锣边处铜/孔到板框最小 0.20 mm"
     description = "焊盘、过孔、走线离板边太近，铣板时会露铜或破孔。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_board_edge_margin_mm"])
+        return f"嘉立创官方工艺：锣边处铜/孔到板框最小 {lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_board_edge_margin_mm"])
@@ -113,8 +125,14 @@ class PanelSpacing(Rule):
     id = "panel_spacing"
     name = "拼板间距"
     default_severity = Severity.COST
-    basis = "拼板工艺：铣槽拼板单元间距最小 1.60 mm（含铣刀直径与公差）"
+    basis = "嘉立创拼板工艺：邮票孔/铣槽拼板单元间距最小 1.60 mm"
     description = "拼板单元之间间距不足，铣槽会切到邻近单元。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_panel_spacing_mm"])
+        return f"嘉立创拼板工艺：邮票孔/铣槽拼板单元间距最小 {lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         if not geo.board.is_panel:
@@ -143,8 +161,15 @@ class VcutMargin(Rule):
     id = "vcut_margin"
     name = "V-CUT 余量"
     default_severity = Severity.COST
-    basis = "V-CUT 工艺：连接筋最小 3.00 mm；器件/铜到 V-CUT 线最小 0.50 mm"
+    basis = "嘉立创 V-CUT 工艺：相邻 V 割线极限 2.00 mm；器件/铜到 V-CUT 线最小 0.40 mm"
     description = "启用 V-CUT 时，器件或铜离切割线太近会被切伤。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        tab = float(cfg["vcut_min_tab_mm"])
+        clr = float(cfg["vcut_clearance_mm"])
+        return f"嘉立创 V-CUT 工艺：连接筋最小 {tab:.2f} mm；铜到 V-CUT 线最小 {clr:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         if not geo.board.vcut_enabled:

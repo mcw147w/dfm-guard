@@ -13,8 +13,14 @@ class ViaAnnularRing(Rule):
     id = "via_annular_ring"
     name = "过孔环宽"
     default_severity = Severity.MORTAL
-    basis = "嘉立创官方 standards.ts：FR4 ≥2 层过孔孔径 ≥0.15 mm、外径 ≥0.25 mm；本项目另设单边环宽下限 0.10 mm（官方参考板实测 0.109）"
+    basis = "嘉立创官方工艺：过孔外径须比内径大 ≥0.10 mm（即单边环宽 ≥0.05 mm，最小 0.15/0.25 mm 合规）"
     description = "环宽 =（外径 - 孔径）/ 2，不足会导致孔壁破环/断铜。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lim = float(cfg["min_annular_ring_mm"])
+        return f"嘉立创官方工艺：过孔外径须比内径大 ≥{lim * 2:.2f} mm（单边环宽 ≥{lim:.3f} mm）"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_annular_ring_mm"])

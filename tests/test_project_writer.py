@@ -97,7 +97,7 @@ class TestProjectWriter:
             json.dumps({
                 "board": {"width": 20.0, "height": 20.0, "layer_stack": ["L1", "L2"]},
                 "pads": [],
-                "vias": [{"id": "VIA_1", "net": "GND", "x": 10.0, "y": 7.5, "drill": 0.30, "pad": 0.46}],
+                "vias": [{"id": "VIA_1", "net": "GND", "x": 10.0, "y": 7.5, "drill": 0.30, "pad": 0.36}],
                 "tracks": [{"id": "TRK_1", "net": "VCC", "width": 0.08, "pts": [[1.0, 5.0], [6.0, 5.0]], "layer": "top"}],
                 "silks": [],
                 "nets": {"GND": 1, "VCC": 1},

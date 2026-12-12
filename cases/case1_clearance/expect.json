@@ -2,8 +2,8 @@
   "case": "case1_clearance",
   "description": "双层小板 40x30 mm（L1/L2），人工埋入 4 处缺陷：焊盘间距 / 阻焊桥 / 过孔环宽 / 线宽",
   "expected_total": 4,
-  "expected_fatal": 3,
-  "expected_cost": 1,
+  "expected_fatal": 4,
+  "expected_cost": 0,
   "expected_delay": 0,
   "expected_rules": [
     "clearance_pad_pad",
@@ -33,9 +33,9 @@
         "PAD_R1_1",
         "PAD_R1_2"
       ],
-      "detail": "两盘间距 0.130 mm < 下限 0.150 mm（差 0.020 mm）。PAD_R1_1 占 y=4.70~5.30，PAD_R1_2 占 y=3.97~4.57，网络 VCC/LED_A，层 top",
-      "measured": 0.13,
-      "limit": 0.15,
+      "detail": "两盘间距 0.080 mm < 官方下限 0.100 mm（网络 VCC/LED_A，层 top）",
+      "measured": 0.08,
+      "limit": 0.1,
       "expect_severity": "fatal"
     },
     {
@@ -44,8 +44,8 @@
         "PAD_R1_1",
         "PAD_R1_2"
       ],
-      "detail": "两盘间隙 0.130 mm，开窗按焊盘+单边 0.05 mm 外扩后剩余桥宽 0.030 mm < 下限 0.100 mm（差 0.070 mm）。层 top，存在连锡风险",
-      "measured": 0.03,
+      "detail": "LDI 1:1 开窗下两盘阻焊桥 0.080 mm < 官方下限 0.100 mm（层 top）",
+      "measured": 0.08,
       "limit": 0.1,
       "expect_severity": "fatal"
     },
@@ -54,9 +54,9 @@
       "objects": [
         "VIA_1"
       ],
-      "detail": "环宽 =(外径 0.460 - 孔径 0.300)/2 = 0.080 mm < 下限 0.100 mm（差 0.020 mm）。网络 VCC",
-      "measured": 0.08,
-      "limit": 0.1,
+      "detail": "环宽 =(外径 0.360 - 孔径 0.300)/2 = 0.030 mm < 官方单边极限 0.050 mm（网络 VCC）",
+      "measured": 0.03,
+      "limit": 0.05,
       "expect_severity": "fatal"
     },
     {
@@ -64,10 +64,10 @@
       "objects": [
         "TRK_4"
       ],
-      "detail": "线宽 0.080 mm < 下限 0.100 mm（差 0.020 mm）。网络 LED_A，层 top",
+      "detail": "走线宽 0.080 mm < 1oz 单双面物理极限 0.100 mm（不可生产，判 fatal）",
       "measured": 0.08,
       "limit": 0.1,
-      "expect_severity": "cost"
+      "expect_severity": "fatal"
     }
   ],
   "expected_after_apply": {

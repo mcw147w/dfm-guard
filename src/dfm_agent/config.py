@@ -90,6 +90,8 @@ def load_config(path: str | Path | None = None, profile: str | None = None) -> d
     for rule_id, raw in sev.items():
         Severity.parse(raw)  # 提前炸，别等扫描时才炸
 
+    cfg.setdefault("min_via_to_via_mm", cfg["min_pad_to_pad_mm"])
+    cfg.setdefault("min_hole_to_hole_mm", cfg["min_drill_to_copper_mm"])
     cfg.setdefault("manufacturer", "JLC")
     cfg.setdefault("version", "unknown")
     cfg.setdefault("source_url", "")

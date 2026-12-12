@@ -74,7 +74,7 @@ def test_round7_sarif_v210_export(tmp_path: Path):
     assert sarif["version"] == SARIF_VERSION
     run = sarif["runs"][0]
     assert run["tool"]["driver"]["name"] == "dfm-guard"
-    assert len(run["tool"]["driver"]["rules"]) == 12
+    assert len(run["tool"]["driver"]["rules"]) == 13
     assert len(run["results"]) == len(res.violations)
     assert any(r["level"] == "error" for r in run["results"])
 

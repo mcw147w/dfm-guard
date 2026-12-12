@@ -108,10 +108,14 @@ class ClearanceTrack(Rule):
     id = "clearance_track"
     name = "走线间距"
     default_severity = Severity.MORTAL
-    basis = (
-        "官方 standards.ts：焊盘/过孔/走线到走线间距 ≥0.10 mm（多层 0.09）；"
-        "本项目取 0.10 mm 保守值"
-    )
+    basis = "嘉立创官方工艺：异网走线到走线 / 走线到焊盘最小间距 0.10 mm（多层 0.09 mm）"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        t2t = float(cfg["min_track_to_track_mm"])
+        t2p = float(cfg["min_track_to_pad_mm"])
+        return f"嘉立创官方工艺：异网线-线 ≥{t2t:.2f} mm，线-盘 ≥{t2p:.2f} mm"
     description = (
         "异网走线之间的铜间距不足时判违例；同时检查走线到异网焊盘。"
         "这条规则是 WIDEN_TRACE 修复的安全网：加宽后若撞线，复扫必须能发现。"

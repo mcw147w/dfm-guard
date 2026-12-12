@@ -19,12 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestSkillContract:
-    def test_skill_lists_all_12_registered_rules(self):
+    def test_skill_lists_all_13_registered_rules(self):
         skill_txt = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         registered = {r["id"] for r in available_rules()}
-        assert len(registered) == 12
+        assert len(registered) == 13
         # 限定在「12 条规则速查」小节内提取表格第一列规则 ID
-        sec = skill_txt.split("### 12 条规则速查", 1)[1].split("### 三个内置案例", 1)[0]
+        sec = skill_txt.split("### 13 条规则速查", 1)[1].split("### 三个内置案例", 1)[0]
         in_table = set(re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", sec, flags=re.M))
         assert in_table == registered, f"SKILL.md 规则表差异: {registered ^ in_table}"
 
@@ -43,8 +43,8 @@ class TestSkillContract:
     def test_submit_strict_three_cases_agent_json_contract(self, tmp_path, capsys):
         """按 SUBMIT.md §3.2 的严格数字口径核验 Agent JSON 消费链路。"""
         expected = [
-            ("case1_clearance", 4, 3, 1, 0, 1),
-            ("case2_mask", 3, 1, 2, 0, 1),
+            ("case1_clearance", 4, 4, 0, 0, 1),
+            ("case2_mask", 4, 2, 2, 0, 1),
             ("case3_baseline", 0, 0, 0, 0, 0),
         ]
         for case, total, fatal, cost, delay, exit_code in expected:

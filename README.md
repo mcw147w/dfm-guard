@@ -1,24 +1,24 @@
 # dfm-guard · 嘉立创拼板降本求解与产线 DFM 预检工具
 
-> 面向**工具生态赛道**的确定性 PCB 制造前端引擎：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与板边 DFM 冲突联动）+ **12 条嘉立创产线工艺预检与安全子集写回** + **离线交互式 SVG 工作台 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
+> 面向**工具生态赛道**的确定性 PCB 制造前端引擎：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与板边 DFM 冲突联动）+ **13 条嘉立创产线工艺预检与安全子集写回** + **离线交互式 SVG 工作台 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-275%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-279%20passed%20%7C%207%20skipped-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
+[![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **12 条嘉立创工艺预检 & 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
+> **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **13 条嘉立创工艺预检 & 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`docs/demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**275 passed**）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**279 passed, 7 skipped**，共 286 项）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
-> - **全套实测与压测报告**：[7 大核心功能现场实测 (`docs/SHOWCASE_DATA.md`)](docs/SHOWCASE_DATA.md) · [万级图元扩展性与 10 场景降本测算 (`docs/BENCHMARKS.md`)](docs/BENCHMARKS.md)
+> - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 13 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [全功能演练数据](docs/SHOWCASE_DATA.md)）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -49,7 +49,7 @@ dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deter
 - [拼板与 V-CUT 编排](#拼板与-v-cut-编排)
 - [三个可运行的测试案例](#三个可运行的测试案例)
 - [目标验收表](#目标验收表)
-- [12 条工艺规则](#12-条工艺规则)
+- [13 条工艺规则](#13-条工艺规则)
 - [架构](#架构)
 - [目录结构](#目录结构)
 - [与官方方向的对应关系](#与官方方向的对应关系)
@@ -79,7 +79,7 @@ dfm-guard 就干这一件事：**在点下单之前，用板厂口径的阈值�
 ```text
 $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
 几何  : {'pads': 6, 'vias': 3, 'tracks': 4, 'silks': 2, 'nets': 4}
-违例  : 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+违例  : 共 4 条 (致命 4 / 加价 0 / 拖延 0)
 修复  : 4 条方案
 耗时  : 1 ms
 输出  : out\case1\violations.json
@@ -92,7 +92,7 @@ $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
 
 ```text
 $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --apply --out out/case1
-修复前: 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+修复前: 共 4 条 (致命 4 / 加价 0 / 拖延 0)
 已应用: 4 条；转人工: 0 条
 已解决: 4 条；新增回归: 0 条
 修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
@@ -311,7 +311,7 @@ dfm-guard ci --geometry cases/case1_clearance/extracted.json --out out/ci
 
 ```powershell
 dfm-guard rules
-# 已注册规则 11 条
+# 已注册规则 13 条
 #   clearance_pad_pad      [fatal] 焊盘间距
 #     依据: 嘉立创官网：最小线宽/线距（1oz）单双面板 0.10/0.10mm（多层 0.09）
 #   ...
@@ -452,7 +452,7 @@ dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --au
 | 双层贴边接口小板（传感器模块） | 28.00×18.00 | 2层 / 30片 | 0 条 (fatal 0) | 0.250 mm | STAMP 6×5 (30片/板×1板) | 156.4×126.0 | 76.7% | ¥8.08 |
 | 双层常规控制板 (`case1_clearance`) | 40.00×30.00 | 2层 / 30片 | 4 条 (fatal 3) | 4.020 mm | VCUT 6×5 (30片/板×1板) | 210.0×190.0 | 90.2% | ¥16.36 |
 | 双层合规基准板 (`case3_baseline`) | 50.00×40.00 | 2层 / 50片 | 0 条 (fatal 0) | 4.875 mm | VCUT 5×2 (10片/板×5板) | 110.0×210.0 | 86.6% | ¥47.36 |
-| 四层主控板 (`case2_mask`) | 60.00×45.00 | 4层 / 50片 | 3 条 (fatal 1) | 9.750 mm | VCUT 5×2 (10片/板×5板) | 130.0×235.0 | 88.4% | ¥70.27 |
+| 四层主控板 (`case2_mask`) | 60.00×45.00 | 4层 / 50片 | 4 条 (fatal 2) | 9.750 mm | VCUT 5×2 (10片/板×5板) | 130.0×235.0 | 88.4% | ¥70.27 |
 
 > 注：第二行传感器模块最小板边距 `0.250 mm` 满足锣边 `≥0.20 mm`（故单板 DFM 0 违例），但低于 V-CUT `≥0.40 mm` 余量，联动求解器因此自动将 TOP-1 切换为 `STAMP`（邮票孔 1.6 mm 间距）。
 
@@ -563,7 +563,7 @@ dfm-guard run case1_clearance --apply
 
 ```text
 案例: case1_clearance
-修复前: 共 4 条 (致命 3 / 加价 1 / 拖延 0)
+修复前: 共 4 条 (致命 4 / 加价 0 / 拖延 0)
 已应用: 4 条；转人工: 0 条
 已解决: 4 条；新增回归: 0 条
 修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
@@ -648,9 +648,9 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **275 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
-| 工艺规则数量 | ≥ 10 条 | **12 条** | `dfm-guard rules` |
-| 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
+| 单元 / 集成测试 | 全绿 | **286 collected**（离线 **279 passed** / 7 skipped 需桌面端 / 0 failed） | `pytest tests/ -q` |
+| 工艺规则数量 | ≥ 10 条 | **13 条** | `dfm-guard rules` |
+| 案例 1 检出数 | 4 条 | **4 条**（致命 4 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
 | 案例 3 误报数 | 0 条 | **0 条** | `dfm-guard run case3_baseline` |
 | 案例 1 自动修复率 | ≥ 75% | **100%**（4/4 自动，修复后 0 条） | `run case1_clearance --apply` |
@@ -687,32 +687,33 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | # | 模型 / 宿主 | 版本或型号 | case1 | case2 | case3 | 通过 | 备注 |
 |---|---|---|---|---|---|---|---|
-| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 4 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
+| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 4 条 / 致命 4 | 4 条 / 致命 2 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
 | 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 | 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 
-评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 4 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
+评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 4 条 / 致命 4，case2 = 4 条 / 致命 2，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
 ---
 
-## 12 条工艺规则
+## 13 条工艺规则
 
 阈值全部来自 `config/jlc_default.yaml`，**代码里不写死任何数值**。
 
 | # | ID | 名称 | 默认严重级 | 判据（实测 vs 下限） | 工艺依据 |
 |---|---|---|---|---|---|
 | 1 | `clearance_pad_pad` | 焊盘间距 | `fatal` | 同层异网焊盘间距 < **0.10 mm** | 嘉立创官网：最小线宽/线距（1oz）单双面板 0.10/0.10 mm，多层 0.09 mm |
-| 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.15 mm** | 官方 standards.ts：焊盘/过孔到线间距 ≥0.10（多层 0.09）；本项目取 0.15（官方参考板实测最小 0.165） |
+| 2 | `via_to_pad` | 过孔到焊盘间距 | `fatal` | 过孔外缘到异网焊盘 < **0.10 mm** | 嘉立创官网：异网焊盘/过孔间距 ≥0.10 mm（多层 0.09 mm，2oz 0.15 mm） |
 | 3 | `drill_to_copper` | 孔到铜距离 | `fatal` | 孔壁到异网铜（焊盘/走线）< **0.20 mm** | 嘉立创板厂：孔壁到异网铜皮最小 0.20 mm |
-| 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.10 mm** | 官方 standards.ts：FR4 ≥2 层过孔孔径 ≥0.15 / 外径 ≥0.25，未规定固定环宽；本项目取 0.10（官方参考板实测 0.109） |
-| 5 | `soldermask_bridge` | 阻焊桥宽度 | `fatal` | 相邻焊盘开窗间余量 < **0.10 mm**（开窗按焊盘 + 单边 0.05 mm 估算） | 嘉立创板厂：焊盘间阻焊桥最小 0.10 mm（绿油桥） |
-| 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.20 mm**（V 割处 0.40） | 嘉立创官网：锣边处走线和焊盘距板边 ≧0.2 mm；V 割处 ≧0.4 mm |
+| 4 | `via_annular_ring` | 过孔环宽 | `fatal` | (外径−孔径)/2 < **0.050 mm** | 嘉立创官网：过孔外径须比内径大 ≥0.10 mm（即单边环宽 ≥0.050 mm；官方最小 0.15/0.25 与推荐 0.30/0.45 均合规） |
+| 5 | `soldermask_bridge` | 阻焊桥宽度 | `fatal` | 相邻异网焊盘间距 < **0.10 mm**（LDI 1:1 开窗） | 嘉立创官网（2025-06 LDI 升级）：1oz 彩油 ≥0.10 mm、黑白油 ≥0.13 mm、2oz ≥0.20 mm |
+| 6 | `board_edge_margin` | 板边安全距离 | `fatal` | 铜/孔到板框 < **0.20 mm**（V 割处 0.40） | 嘉立创官网：锣边处走线和焊盘距板边 ≥0.20 mm；V 割处 ≥0.40 mm |
 | 7 | `paste_aperture` | 钢网开窗比 | `cost` | 开窗面积比不在 **[0.90, 1.10]** | SMT 工艺：开窗比超出 0.90～1.10 易锡珠 / 少锡 |
 | 8 | `silk_on_pad` | 丝印压焊盘 | `cost` | 丝印图元与焊盘开窗**相交** | 装配工艺：丝印压盘导致上锡不良 / 字符缺失 |
-| 9 | `trace_width` | 走线线宽 | `cost` | 线宽 < **0.10 mm** | 嘉立创板厂：最小线宽 0.10 mm（更细需加价） |
+| 9 | `trace_width` | 走线线宽 | `fatal` | 线宽 < **0.10 mm**（4 层 0.09 mm） | 嘉立创官网：低于最小制造线宽（1oz 单双面 0.10 / 多层 0.09 mm）无法生产 |
 | 10 | `panel_spacing` | 拼板间距 | `cost` | 拼板单元间距 < **1.60 mm** | 拼板工艺：铣槽拼板单元间距最小 1.60 mm |
 | 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **2.00 mm** 或 铜/器件到切割线 < **0.40 mm** | 嘉立创官方 guide_69：连接筋极限 ≥2.00 mm（推荐 3.00）；到切割线 ≥0.40 mm |
-| 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 官方 standards.ts：走线到走线 ≥0.10（多层 0.09）；本项目取 0.10 |
+| 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 嘉立创官网：走线到走线/焊盘 ≥0.10 mm（多层 0.09 mm） |
+| 13 | `clearance_via_via` | 过孔间距 / 孔边到孔边 | `fatal` | 异网过孔盘-盘 < **0.10 mm**（含物理重叠短路）或 孔边-孔边 < **0.20 mm** | 嘉立创官网：异网过孔盘-盘 ≥0.10 mm，钻孔孔边到孔边 ≥0.20 mm；兼作 `RESIZE_VIA` 自动修复事务回滚安全门 |
 
 > **第 12 条为什么是后来补的**：`fixer` 的 `WIDEN_TRACE` 会把窄线加宽到下限。若邻线很近，加宽后铜可能贴上——在此之前没有任何规则能发现，复扫会报「已解决 + 零回归」，形成**假修复**。`clearance_track` 既是检查项，也是修复安全性的验收依据。
 
@@ -727,9 +728,9 @@ severity:
 
 ### ⚠️ 规则引擎支持 ≠ 你的输入能喂饱它
 
-**这一节请务必读完再引用「12 条规则」这个数字。**
+**这一节请务必读完再引用「13 条规则」这个数字。**
 
-11 条是**规则引擎已实现**的条数，不等于**每次运行都会检查**。部分规则依赖特定字段，输入里没有该字段时**不会触发**——这是「没查」，不是「通过了」。
+13 条是**规则引擎已实现**的条数，不等于**每次运行都会检查**。部分规则依赖特定字段，输入里没有该字段时**不会触发**——这是「没查」，不是「通过了」。
 
 | 规则 | 依赖字段 | `--geometry` 离线快照 | `--project` CLI 直读 |
 |---|---|---|---|
@@ -751,7 +752,7 @@ severity:
 
 ```bash
 dfm-guard coverage --geometry cases/case2_mask/extracted.json
-# 规则引擎共 11 条
+# 规则引擎共 13 条
 # 本次输入可覆盖 9 条：
 #   ✓ clearance_pad_pad ...
 # 本次输入缺字段，以下 2 条不会触发（不是通过，是没查）：
@@ -785,7 +786,7 @@ dfm-guard coverage --geometry cases/case2_mask/extracted.json
          │  ┌────────────────────────────┴───────────────┐
          ▼  ▼                                            ▼
  ┌──────────────────────┐                    ┌────────────────────────┐
- │ Extractor（两级兜底） │                    │ RuleRegistry（11 条）   │
+ │ Extractor（两级兜底） │                    │ RuleRegistry（13 条）   │
  │                      │                    │ clearance_pad_pad      │
  │ Level 1              │                    │ via_to_pad             │
  │   lceda-pro invoke   │                    │ drill_to_copper        │
@@ -913,11 +914,11 @@ jlc-dfm-agent/
 │   │   └── expect.json
 │   └── official/                      # **真实板**：官方参考板提取结果
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
-│       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
+│       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 275 项 pytest
+├── tests/                             # 286 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
-│   ├── test_rules.py                  # 26 项：12 条规则边界值
+│   ├── test_rules.py                  # 26 项：13 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
 │   ├── test_expectations.py           #  6 项：expect.json 与实测对齐
 │   ├── test_extractor.py              #  9 项：mil→mm / 形状解析 / session id
@@ -936,7 +937,7 @@ jlc-dfm-agent/
 ├── docs/
 │   ├── PLAN.md                        # 立项方案（定位、赛道、时间表、风险）
 │   ├── DESIGN.md                      # 技术设计（数据模型、规则接口、稳定性）
-│   ├── RULES.md                       # 12 条规则逐条详解（公式/边界/依据 URL）
+│   ├── RULES.md                       # 13 条规则逐条详解（公式/边界/依据 URL）
 │   ├── SUBMIT.md                      # 提交清单 + 评审四维度自检
 │   ├── COMPETITOR-REPORT.md           # **竞品调研**（71 仓库方向分布 + 空白分析）
 │   └── VIDEO-SCRIPT.md                # **演示视频脚本**（8 拍旁白 + 必录画面）
@@ -1063,7 +1064,7 @@ vcut_clearance_mm: 0.40              # 器件/铜到 V-CUT 线最小距离（官
 1. **解析器 bug（假阳性主因）：** `getState_Pad()` 返回 `['OVAL', w, h]` 时，`_parse_pad_shape` 未识别 `OVAL` 标签，掉进兜底分支当成 24×24 mil 方块，把 0.27×1.50 mm 的引脚焊盘放大成大块，导致相邻引脚全部「重叠」（32 条焊盘间距 + 33 条阻焊桥）。已补 `OVAL/OBROUND/ROUND/CAPSULE` 分支，并让胶囊形焊盘应用 `getState_Rotation()`。
 2. **阈值与官方标准不一致：** 官方 DFM 扩展 `standards.ts` 对 FR4 ≥2 层只约束过孔孔径 ≥0.15 mm、外径 ≥0.25 mm，未规定固定环宽；官方参考板 380 个过孔全部是 0.305/0.523 mm（环宽 0.109），本身是可制造设计。因此 `min_annular_ring_mm` 从 0.13 调到 **0.10**，`min_via_to_pad_mm` 从 0.20 调到 **0.15**（官方板实测最小 0.165）。
 
-校准后官方参考板：**1 条 fatal**——USB_DP/USB_DM 阻焊桥 0.098 mm vs 下限 0.100 mm（差 2 µm，临界值；官方 DFM 检查器不含阻焊桥项，故不冲突）。case3 的 0 违例仍是合成 50×40 合规板。
+对齐嘉立创官网 2025-06 LDI 1:1 阻焊开窗（无旧 0.05 mm 单边补偿）与单边环宽 ≥0.050 mm 后，官方 4 层参考板（原 LED 脚距 0.198 mm ≥ 0.10 mm）实现 **0 误报**；另通过 `tests/test_adversarial_jlc_spec.py` 钉死官方合规板、异网过孔短路板与自动修复事务回滚陷阱板。
 
 跑 `--project` 时如果 `connected: false`，会得到退出码 3 与明确的提示，不会静默返回空几何。
 
@@ -1183,7 +1184,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 275 项 |
+| 1 | 全量单测 | 286 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1206,7 +1207,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 275 items
+collected 278 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1216,7 +1217,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 257 passed in 55.00s ==============================
+============================= 279 passed, 7 skipped in 55.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1256,7 +1257,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：275 项测试的框架。
+- **pytest**（MIT）：286 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

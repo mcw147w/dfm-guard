@@ -1,19 +1,20 @@
-"""修复 -> 复验流水线：before / after 对比。
+"""修复 -> 复验流水线：before / after 对比与逐条事务回归拦截。
 
 这是“修复闭环”的核心：
   1. 先扫一遍，拿到违例和修复方案；
-  2. 在几何副本上应用可自动执行的修复；
-  3. 再扫一遍，比较解决了多少、是否引入新问题。
-接 `.eprj3` 时，第 2 步换成官方 API 写回，第 3 步换成官方 DFM + DRC。
+  2. 在几何副本上**逐条事务式**试应用可自动执行的修复；
+     每次试应用后立刻全量复扫，一旦引入任何新增违例（例如放大过孔撞到邻近异网过孔）
+     或导致 fatal 数上升，立即回滚该条修复并转人工（绝不把坏板修出短路还盖通过章）；
+  3. 输出最终 before / after 对比与零回归确认。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
 from .fixer import apply_fixes
-from .models import Fix, Geometry, ScanResult, Violation
+from .models import Fix, FixAction, Geometry, ScanResult, Violation
 from .scanner import scan
 
 
@@ -77,6 +78,42 @@ def run_with_fixes(
     skip: Iterable[str] | None = None,
 ) -> FixRun:
     before = scan(geo, cfg=cfg, only=only, skip=skip, with_fixes=True)
-    new_geo, applied, skipped = apply_fixes(geo, before.fixes)
-    after = scan(new_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
-    return FixRun(before=before, after=after, applied=applied, skipped=skipped)
+    cur_geo = geo
+    cur_scan = before
+    cur_keys = {_key(v) for v in before.violations}
+
+    applied: list[Fix] = []
+    skipped: list[Fix] = []
+
+    for f in before.fixes:
+        if f.action == FixAction.MANUAL:
+            skipped.append(f)
+            continue
+
+        cand_geo, step_applied, step_skipped = apply_fixes(cur_geo, [f])
+        if not step_applied:
+            skipped.extend(step_skipped)
+            continue
+
+        cand_scan = scan(cand_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
+        cand_keys = {_key(v) for v in cand_scan.violations}
+        new_keys = cand_keys - cur_keys
+
+        # 事务回滚门禁：只要引入任何新增违例或 fatal 数上升，立即回滚该条修复并转人工
+        if new_keys or cand_scan.fatal_count > cur_scan.fatal_count:
+            new_rules = ", ".join(sorted({rid for rid, _ in new_keys})) or "fatal_increase"
+            rolled_back = replace(
+                f,
+                action=FixAction.MANUAL,
+                confidence=0.0,
+                expect=f"已拦截回滚：应用后引入新增违例（{new_rules}），请人工复核",
+            )
+            skipped.append(rolled_back)
+            continue
+
+        cur_geo = cand_geo
+        cur_scan = cand_scan
+        cur_keys = cand_keys
+        applied.extend(step_applied)
+
+    return FixRun(before=before, after=cur_scan, applied=applied, skipped=skipped)

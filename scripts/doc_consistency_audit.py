@@ -31,17 +31,19 @@ from dfm_agent.config import load_config
 from dfm_agent.scanner import available_rules
 
 actual = len(available_rules())
-check(f"规则引擎实际 {actual} 条", actual == 12, f"实际 {actual}")
+check(f"规则引擎实际 {actual} 条", actual == 13, f"实际 {actual}")
 
 for pat, label in [
-    (r"12 条工艺规则", "README 声称 12 条"),
-    (r"rules-12", "README 徽章 12"),
+    (r"13 条工艺规则", "README 声称 13 条"),
+    (r"rules-13", "README 徽章 13"),
 ]:
     check(label, re.search(pat, readme) is not None)
 
-# 反向：不应再有 "11 条工艺规则" 的旧表述（排除说明性文字）
-bad = re.findall(r"(?<!原 )11 条工艺规则", readme)
-check("README 无旧「11 条」表述", len(bad) == 0, f"发现 {len(bad)} 处")
+# 反向：不应再有旧规则数/过期测试数表述
+bad_rules = re.findall(r"(?<!原 )(?:11|12) 条工艺规则|已注册规则 (?:11|12) 条", readme)
+check("README 无旧「11/12 条」表述", len(bad_rules) == 0, f"发现 {len(bad_rules)} 处")
+bad_tests = re.findall(r"257 passed|0 skipped", readme)
+check("README 无过期测试数/误导性 0 skipped", len(bad_tests) == 0, f"发现 {bad_tests}")
 
 print("\n=== B. 赛道口径一致 ===")
 check("README 写工具生态", "工具生态赛道" in readme)
@@ -68,19 +70,19 @@ m = re.search(r"(\d+) tests? collected", proc.stdout + proc.stderr)
 collected = int(m.group(1)) if m else -1
 check(f"收集到 {collected} 项测试", collected > 0)
 
-# README 里声称的测试数
-claimed = set(re.findall(r"(\d+)\s*passed", readme))
-print(f"    README 提到的 passed 数: {sorted(claimed)}")
+# README 里声称的测试总数（collected）须与 pytest --co 一致
+claimed_total = set(re.findall(r"(\d+)\s*(?:collected|项)", readme))
+print(f"    README 提到的测试总数: {sorted(claimed_total)}")
 check(
-    "README 的测试数与实际收集数吻合",
-    str(collected) in claimed,
-    f"README={sorted(claimed)} vs 实际={collected}",
+    "README 的测试总数与实际收集数吻合",
+    str(collected) in claimed_total,
+    f"README={sorted(claimed_total)} vs 实际={collected}",
 )
 
 print("\n=== E. 三案例数字一致 ===")
 for case, exp_total, exp_fatal in [
-    ("case1_clearance", 4, 3),
-    ("case2_mask", 3, 1),
+    ("case1_clearance", 4, 4),
+    ("case2_mask", 4, 2),
     ("case3_baseline", 0, 0),
 ]:
     out = ROOT / "out" / f"docchk_{case}"

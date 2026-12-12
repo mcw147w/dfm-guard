@@ -30,6 +30,10 @@ class Rule(ABC):
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         """返回本条规则发现的所有违例。"""
 
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        """从当前生效配置动态派生工艺依据文本，杜绝文档说明与阈值两套数。"""
+        return self.basis
+
     # -- 便捷构造 --------------------------------------------------------
     def violate(
         self,
@@ -45,7 +49,7 @@ class Rule(ABC):
             severity=severity_for(cfg, self.id, self.default_severity),
             message=message,
             objects=list(objects),
-            basis=self.basis,
+            basis=self.format_basis(cfg),
             **kw,
         )
 

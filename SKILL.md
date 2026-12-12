@@ -293,7 +293,7 @@ dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --panel-w 100 --p
 
 ```
 工艺源：JLC v2026.12 · https://www.jlc.com/portal/vtechnology.html
-规则数：12 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
+规则数：13 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
 ```
 
 这样用户知道结论建立在什么阈值上。
@@ -435,20 +435,21 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 
 ## 8. 快速参考
 
-### 12 条规则速查（对齐 `config/jlc_default.yaml`）
+### 13 条规则速查（对齐 `config/jlc_default.yaml`）
 
 | ID | 名称 | 默认级 | 关键阈值 |
 |---|---|---|---|
 | `clearance_pad_pad` | 焊盘间距 | fatal | ≥ 0.10 mm |
 | `clearance_track` | 走线间距 | fatal | 线-线 ≥ 0.10 / 线-盘 ≥ 0.10 mm |
-| `via_to_pad` | 过孔到焊盘 | fatal | ≥ 0.15 mm |
+| `via_to_pad` | 过孔到焊盘 | fatal | ≥ 0.10 mm |
+| `clearance_via_via` | 过孔到过孔 | fatal | 焊盘 ≥ 0.10 / 孔边 ≥ 0.20 mm |
 | `drill_to_copper` | 孔到铜 | fatal | ≥ 0.20 mm |
-| `via_annular_ring` | 过孔环宽 | fatal | ≥ 0.10 mm |
-| `soldermask_bridge` | 阻焊桥 | fatal | ≥ 0.10 mm（单边补偿 0.05 mm） |
+| `via_annular_ring` | 过孔环宽 | fatal | ≥ 0.05 mm（外径比内径大 0.10 mm） |
+| `soldermask_bridge` | 阻焊桥 | fatal | ≥ 0.10 mm（LDI 1:1 开窗） |
 | `board_edge_margin` | 板边距 | fatal | ≥ 0.20 mm（锣边） |
 | `paste_aperture` | 钢网开窗比 | cost | 0.90 ~ 1.10 |
 | `silk_on_pad` | 丝印压焊盘 | cost | 不得相交 |
-| `trace_width` | 线宽 | cost | ≥ 0.10 mm |
+| `trace_width` | 线宽 | fatal | ≥ 0.10 mm |
 | `panel_spacing` | 拼板间距 | cost | ≥ 1.60 mm |
 | `vcut_margin` | V-CUT 余量 | cost | 筋 ≥ 2.00 / 距线 ≥ 0.40 mm |
 
@@ -458,11 +459,11 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 
 | 案例 | 预期检出 | 命令 |
 |---|---|---|
-| `case1_clearance` | 4 条（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
-| `case2_mask` | 3 条（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
+| `case1_clearance` | 4 条（致命 4 / 加价 0） | `dfm-guard run case1_clearance` |
+| `case2_mask` | 4 条（致命 2 / 加价 2） | `dfm-guard run case2_mask` |
 | `case3_baseline` | 0 条（合规板，测不误报） | `dfm-guard run case3_baseline` |
 
-**自检技巧：** 环境搭好后先跑 `case1_clearance`，如果得到 4 条（致命 3），说明工具链正常。对不上就是环境或配置有问题，先别扫用户的板子。
+**自检技巧：** 环境搭好后先跑 `case1_clearance`，如果得到 4 条（致命 4），说明工具链正常。对不上就是环境或配置有问题，先别扫用户的板子。
 
 ---
 
