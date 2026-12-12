@@ -568,9 +568,9 @@ def _print_scope_notice() -> None:
         "\n"
         "【作用范围声明】\n"
         "  本节所有修复只作用于**内存中的几何对象**，用于计算「改完会变成什么样」。\n"
-        "  `.eprj3` 工程文件**未被修改**，也不会被修改（当前版本没有写回能力）。\n"
-        "  fix_plan.json 里的 dx/dy/new_pad 等参数需要你在嘉立创EDA专业版里手工落地，\n"
-        "  或等后续版本的 writeback 功能（依赖官方 BETA API，尚未实现）。\n"
+        "  原始 `.eprj3` 工程文件**未被修改**（本命令为内存沙盒预演）。\n"
+        "  如需安全写回副本 `.epcb2`，请使用 `dfm-guard fix --project <工程> --out <目录>`\n"
+        "  或 `dfm-guard scan --apply --write-project <副本目录>`。\n"
     )
 
 

@@ -776,6 +776,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "w": w_mm,
             "h": h_mm,
             "layer": slayer,
+            "is_text": rt in ("STRING", "TEXT"),
         })
 
     # ---- 拼板 ----

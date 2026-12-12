@@ -19,6 +19,8 @@ from ..models import (
     Point,
     Severity,
     Violation,
+    is_copper_layer,
+    is_through_pad,
     net_relation,
     pad_aabb,
     segment_to_aabb,
@@ -149,8 +151,9 @@ class ClearanceTrack(Rule):
         cell = max(2.0, limit_t2t * 4.0, limit_t2p * 4.0)
 
         # --- 走线 vs 走线（同层，空间网格 + AABB 无损剪枝）---
+        copper_tracks = [t for t in geo.tracks if is_copper_layer(t.layer)]
         by_layer: dict[str, list] = {}
-        for t in geo.tracks:
+        for t in copper_tracks:
             by_layer.setdefault(t.layer, []).append(t)
 
         for layer, tracks in by_layer.items():
@@ -212,14 +215,13 @@ class ClearanceTrack(Rule):
         if not geo.pads:
             return out
 
-        track_layers = {t.layer for t in geo.tracks} | {"top", "bottom"}
+        track_layers = {t.layer for t in copper_tracks} | {"top", "bottom"}
         pads_by_layer: dict[str, list[tuple[int, Any, tuple[float, float, float, float]]]] = {}
         for pi, pad in enumerate(geo.pads):
+            if not is_copper_layer(pad.layer):
+                continue
             pbox = pad_aabb(pad)
-            is_th = (
-                str(pad.layer).lower() in ("through", "multi", "all", "12", "99")
-                or pad.hole_diameter is not None
-            )
+            is_th = is_through_pad(pad)
             if is_th:
                 for lyr in track_layers:
                     pads_by_layer.setdefault(lyr, []).append((pi, pad, pbox))
@@ -237,7 +239,7 @@ class ClearanceTrack(Rule):
             pad_grids[layer] = pg
 
         m_t2p = limit_t2p + 1e-6
-        for t in geo.tracks:
+        for t in copper_tracks:
             pg = pad_grids.get(t.layer)
             if not pg:
                 continue

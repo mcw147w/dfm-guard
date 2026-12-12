@@ -20,7 +20,7 @@ from ..geometry_engine import (
     via_drill_shape,
     via_pad_shape,
 )
-from ..models import Geometry, Point, Severity, Violation, net_relation
+from ..models import Geometry, Point, Severity, Violation, is_copper_layer, is_through_pad, net_relation
 from .base import Rule, register
 
 
@@ -83,10 +83,7 @@ class ClearancePadPad(Rule):
         out: list[Violation] = []
 
         def _is_through(p) -> bool:
-            return (
-                str(p.layer).lower() in ("through", "multi", "all", "12", "99")
-                or p.hole_diameter is not None
-            )
+            return is_through_pad(p)
 
         copper_layers = {p.layer for p in geo.pads if not _is_through(p)} | {"top", "bottom"}
         by_layer: dict[str, list] = {}
@@ -192,6 +189,8 @@ class ClearancePadPad(Rule):
                     )
                 # 3) 铺铜 <-> 同层异网走线
                 for tr in geo.tracks:
+                    if not is_copper_layer(tr.layer):
+                        continue
                     if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
                         continue
                     caps = track_shapes(tr)
@@ -301,6 +300,8 @@ class DrillToCopper(Rule):
         track_boxes: list[tuple[float, float, float, float]] = []
         valid_track_indices: list[int] = []
         for ti, tr in enumerate(geo.tracks):
+            if not is_copper_layer(tr.layer):
+                continue
             caps = track_shapes(tr)
             if not caps:
                 continue

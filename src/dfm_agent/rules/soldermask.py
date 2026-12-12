@@ -126,7 +126,7 @@ class SilkOnPad(Rule):
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         out: list[Violation] = []
-        if not geo.silks or not geo.pads:
+        if not geo.silks:
             return out
         text_dims = bool(cfg.get("check_silk_text_dims", False))
         pad_info = [(p, pad_shape(p), shape_aabb(pad_shape(p))) for p in geo.pads]
@@ -149,7 +149,7 @@ class SilkOnPad(Rule):
                         fix_hint=f"加粗 {silk.id} 丝印线宽至 ≥0.10 mm",
                     )
                 )
-            if text_dims and getattr(silk, "pts", None) is None and 0 < silk.h < 1.0 - 1e-12:
+            if (getattr(silk, "is_text", False) or text_dims) and getattr(silk, "pts", None) is None and 0 < silk.h < 1.0 - 1e-12:
                 out.append(
                     self.violate(
                         f"丝印 {silk.id} 字高 {silk.h:.3f} mm < 下限 1.000 mm",

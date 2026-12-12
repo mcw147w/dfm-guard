@@ -202,10 +202,11 @@ class TestP1AuditClosure:
         assert len(only_sm.violations) == 1
         assert only_sm.violations[0].rule_id == "soldermask_bridge"
 
-    def test_black_mask_011mm_single_consistent_verdict(self):
-        """jlc_black_mask 下 0.11mm 间隙统一为 1 条 fatal，不再 pad_to_pad 放行却 soldermask_bridge 报错。"""
+    def test_black_mask_011mm_reports_soldermask_bridge_not_copper_clearance(self):
+        """jlc_black_mask 下铜间距仍为 0.10mm，0.11mm 间隙铜间距合法，仅由 soldermask_bridge(0.13mm) 拦截。"""
         cfg = load_config(profile="jlc_black_mask")
-        assert cfg["min_pad_to_pad_mm"] == pytest.approx(0.13)
+        assert cfg["min_pad_to_pad_mm"] == pytest.approx(0.10)
+        assert cfg["min_soldermask_bridge_mm"] == pytest.approx(0.13)
         geo = Geometry(
             board=Board(width=20.0, height=20.0),
             pads=[
@@ -215,7 +216,7 @@ class TestP1AuditClosure:
         )
         res = scan(geo, cfg)
         assert len(res.violations) == 1
-        assert res.violations[0].rule_id == "clearance_pad_pad"
+        assert res.violations[0].rule_id == "soldermask_bridge"
         assert res.violations[0].limit == pytest.approx(0.13)
 
     def test_vcut_board_edge_not_double_reported(self):

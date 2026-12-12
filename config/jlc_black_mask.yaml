@@ -7,7 +7,7 @@ version: "2026.12-black-mask"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 profile_layers: 2
 
-min_pad_to_pad_mm: 0.13
+min_pad_to_pad_mm: 0.10
 min_via_to_pad_mm: 0.10
 min_via_to_via_mm: 0.10
 min_hole_to_hole_mm: 0.20

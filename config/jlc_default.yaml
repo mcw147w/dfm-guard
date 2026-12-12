@@ -22,7 +22,7 @@ source_url: "https://www.jlc.com/portal/vtechnology.html"
 
 # ---- 常规 1oz 单/双面板（绿色/彩色阻焊） ----
 min_pad_to_pad_mm: 0.10          # 官方 1oz 外层异网焊盘最小间距 0.10 mm
-min_via_to_pad_mm: 0.10          # 官方 standards.ts：过孔焊盘到异网焊盘/线最小 0.10 mm
+min_via_to_pad_mm: 0.10          # 常规 1oz 外层铜间距工程下限 0.10 mm（与焊盘/走线间距口径一致）
 min_via_to_via_mm: 0.10          # 异网过孔焊盘边到边最小间距 0.10 mm（防过孔短路）
 min_hole_to_hole_mm: 0.20        # 官方原文：「过孔孔边到孔边最小间隙 0.20 mm」
 min_annular_ring_mm: 0.05        # 官方原文：「外径比内径大 0.10 mm」= 单边环宽 0.05 mm（最小 0.15/0.25 合规）

@@ -105,6 +105,7 @@ class Silkscreen:
     layer: str = "top_silk"
     pts: list[Point] | None = None
     stroke: float = 0.20
+    is_text: bool = False
 
 
 
@@ -410,12 +411,16 @@ def track_aabb(track: Track) -> tuple[float, float, float, float]:
 NON_COPPER_LAYER_KEYWORDS = (
     "silk", "outline", "board", "mech", "doc", "mask",
     "paste", "assy", "assembly", "courtyard", "fab",
-    "keepout", "3d", "hole", "npth", "comment",
+    "keepout", "3d", "hole", "npth", "comment", "substrate", "non_copper",
 )
 
 
+def _compact_layer(layer: str | None) -> str:
+    return "".join(ch for ch in str(layer or "").strip().lower() if ch.isalnum())
+
+
 def is_copper_layer(layer: str | None) -> bool:
-    """判断层名是否为铜层（顶层/底层/内层/通孔），排除丝印、板框、机械、阻焊、钢网等非铜层。"""
+    """判断层名是否为铜层（含 Top Layer / Bottom Layer / Multi-Layer 官方别名，排除丝印/板框/介质50等非铜层）。"""
     if layer is None:
         return True
     s = str(layer).strip().lower()
@@ -423,18 +428,25 @@ def is_copper_layer(layer: str | None) -> bool:
         return True
     if any(k in s for k in NON_COPPER_LAYER_KEYWORDS):
         return False
-    if s in ("top", "bottom", "through", "multi", "all", "1", "2", "12", "99", "pth"):
+    c = _compact_layer(s)
+    if c in ("top", "toplayer", "bottom", "bottomlayer", "through", "multi", "multilayer", "all", "0", "1", "2", "12", "99", "pth"):
         return True
-    if s.isdigit():
-        n = int(s)
-        return n in (1, 2, 12, 99) or n >= 15
-    if s.startswith(("inner", "sig", "gnd", "pwr", "plane")):
+    if c.isdigit():
+        n = int(c)
+        return n in (0, 1, 2, 12, 99) or (15 <= n <= 46)
+    if c.startswith(("inner", "sig", "gnd", "pwr", "plane")):
         return True
-    if len(s) >= 2 and s[0] == "l" and s[1:].isdigit():
+    if len(c) >= 2 and c[0] == "l" and c[1:].isdigit():
         return True
-    if len(s) >= 3 and s.startswith("in") and s[2].isdigit():
+    if len(c) >= 3 and c.startswith("in") and c[2].isdigit():
         return True
     return False
+
+
+def is_through_pad(pad: Pad) -> bool:
+    """判断焊盘是否为通孔/多层焊盘（兼容 Multi-Layer 等官方别名与有孔焊盘）。"""
+    c = _compact_layer(pad.layer)
+    return c in ("through", "multi", "multilayer", "all", "12", "99", "pth") or pad.hole_diameter is not None
 
 
 def net_relation(a: str | None, b: str | None) -> str:

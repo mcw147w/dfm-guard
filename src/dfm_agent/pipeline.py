@@ -15,8 +15,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
+from .connectivity import find_broken_nets
 from .fixer import apply_fixes
-from .geometry_engine import pad_shape, shape_aabb, via_pad_shape
+from .geometry_engine import pad_shape, shape_aabb, silk_shapes, via_pad_shape
 from .models import Fix, FixAction, Geometry, ScanResult, Violation
 from .scanner import scan
 
@@ -39,6 +40,7 @@ class FixRun:
     after: ScanResult
     applied: list[Fix] = field(default_factory=list)
     skipped: list[Fix] = field(default_factory=list)
+    broken_nets: list[str] = field(default_factory=list)
 
     @property
     def resolved(self) -> list[Violation]:
@@ -59,8 +61,16 @@ class FixRun:
         return len(self.after.violations) < len(self.before.violations)
 
     @property
+    def fatal_clean(self) -> bool:
+        return self.after.fatal_count == 0 and not self.broken_nets
+
+    @property
+    def fully_clean(self) -> bool:
+        return len(self.after.violations) == 0 and not self.broken_nets
+
+    @property
     def clean(self) -> bool:
-        return self.after.fatal_count == 0
+        return self.fatal_clean
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -77,8 +87,11 @@ class FixRun:
             "resolved": len(self.resolved),
             "remaining": len(self.remaining),
             "regressions": len(self.regressions),
+            "broken_nets": list(self.broken_nets),
             "improved": self.improved,
             "clean": self.clean,
+            "fatal_clean": self.fatal_clean,
+            "fully_clean": self.fully_clean,
         }
 
 
@@ -120,7 +133,15 @@ def _target_aabb(geo: Geometry, target_id: str) -> tuple[float, float, float, fl
             return (min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r)
     for sk in geo.silks:
         if sk.id == target_id:
-            return (sk.x - sk.w / 2.0, sk.y - sk.h / 2.0, sk.x + sk.w / 2.0, sk.y + sk.h / 2.0)
+            boxes = [shape_aabb(sh) for sh in silk_shapes(sk)]
+            if boxes:
+                return (
+                    min(b[0] for b in boxes),
+                    min(b[1] for b in boxes),
+                    max(b[2] for b in boxes),
+                    max(b[3] for b in boxes),
+                )
+            return (sk.x, sk.y, sk.x + sk.w, sk.y + sk.h)
     comp_boxes = [shape_aabb(pad_shape(p)) for p in geo.pads if p.component == target_id]
     if comp_boxes:
         return (
@@ -155,13 +176,19 @@ def _extract_local_geometry(
         ys = [pt.y for pt in tr.pts]
         if _box_overlap((min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r), window):
             tracks.append(tr)
-    silks = [
-        sk for sk in geo.silks
-        if _box_overlap(
-            (sk.x - sk.w / 2.0, sk.y - sk.h / 2.0, sk.x + sk.w / 2.0, sk.y + sk.h / 2.0),
-            window,
+    silks = []
+    for sk in geo.silks:
+        sboxes = [shape_aabb(sh) for sh in silk_shapes(sk)]
+        if not sboxes:
+            continue
+        sb = (
+            min(b[0] for b in sboxes),
+            min(b[1] for b in sboxes),
+            max(b[2] for b in sboxes),
+            max(b[3] for b in sboxes),
         )
-    ]
+        if _box_overlap(sb, window):
+            silks.append(sk)
     zones = []
     for z in geo.zones:
         if not z.pts:
@@ -261,9 +288,32 @@ def run_with_fixes(
             new_keys = cand_keys - cur_keys
             worsened = _worsened_violations(cur_scan.violations, cand_scan.violations)
             fatal_up = cand_scan.fatal_count > cur_scan.fatal_count
+            target_unresolved = orig_v is not None and _key(orig_v) in cand_keys
+        else:
+            target_unresolved = orig_v is not None and _key(orig_v) in loc_after_keys
 
-        if new_keys or worsened or fatal_up:
+        # 连通性硬门禁：检查被移动目标所属网络是否被拉断（产生开路）
+        broken_step: list[str] = []
+        if f.action in (FixAction.MOVE_PAD, FixAction.MOVE_COMPONENT, FixAction.NARROW_TRACE, FixAction.RESIZE_VIA):
+            aff_nets: set[str] = set()
+            for p in cur_geo.pads:
+                if (p.id == f.target or (f.action == FixAction.MOVE_COMPONENT and p.component == f.target)) and p.net:
+                    aff_nets.add(p.net)
+            for vi in cur_geo.vias:
+                if vi.id == f.target and vi.net:
+                    aff_nets.add(vi.net)
+            for tr in cur_geo.tracks:
+                if tr.id == f.target and tr.net:
+                    aff_nets.add(tr.net)
+            if aff_nets:
+                broken_step = find_broken_nets(cur_geo, cand_geo, aff_nets)
+
+        if new_keys or worsened or fatal_up or broken_step or target_unresolved:
             reasons: list[str] = []
+            if broken_step:
+                reasons.append("网络断线(" + ", ".join(broken_step) + ")")
+            if target_unresolved:
+                reasons.append("目标违例未消除")
             if new_keys:
                 reasons.append("新增违例(" + ", ".join(sorted({rid for rid, _ in new_keys})) + ")")
             if worsened:

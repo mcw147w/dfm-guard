@@ -89,7 +89,12 @@ def _fix_one(
 
     if rid == "clearance_track":
         min_w = float(cfg.get("min_trace_width_mm", 0.10))
-        limit = float(cfg.get("min_trace_spacing_mm", cfg.get("min_pad_to_pad_mm", 0.10)))
+        both_tracks = len(v.objects) >= 2 and all(oid in tracks for oid in v.objects[:2])
+        limit = float(
+            cfg.get("min_track_to_track_mm", 0.10)
+            if both_tracks
+            else cfg.get("min_track_to_pad_mm", 0.10)
+        )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
         cand_tracks = [tracks[oid] for oid in v.objects if oid in tracks]
         # 选择线宽大于工艺下限且最宽的走线进行收窄
@@ -183,7 +188,7 @@ def _fix_one(
         pad = pads.get(v.objects[1])
         if silk is None or pad is None:
             return _manual(v, "丝印或焊盘对象缺失")
-        dx, dy = _shift_silk_clear(silk, pad, margin=0.10)
+        dx, dy = _shift_silk_clear(silk, pad, margin=0.16)
         return Fix(
             violation_id=v.vid,
             action=FixAction.SHIFT_SILK,
@@ -277,9 +282,17 @@ def _manual(v: Violation, reason: str) -> Fix:
     )
 
 
-def _shift_silk_clear(silk: Any, pad: Any, margin: float = 0.10) -> tuple[float, float]:
-    """选一个最小位移，把丝印矩形移出焊盘包围盒（四方向取最小）。"""
-    sx0, sy0, sx1, sy1 = silk.x, silk.y, silk.x + silk.w, silk.y + silk.h
+def _shift_silk_clear(silk: Any, pad: Any, margin: float = 0.16) -> tuple[float, float]:
+    """选一个最小位移，把丝印（矩形或折线）移出焊盘包围盒（四方向取最小，含 0.15mm 字符间距裕量）。"""
+    pts = getattr(silk, "pts", None)
+    if pts:
+        half_s = float(getattr(silk, "stroke", 0.0) or 0.0) / 2.0
+        sx0 = min(pt.x for pt in pts) - half_s
+        sy0 = min(pt.y for pt in pts) - half_s
+        sx1 = max(pt.x for pt in pts) + half_s
+        sy1 = max(pt.y for pt in pts) + half_s
+    else:
+        sx0, sy0, sx1, sy1 = silk.x, silk.y, silk.x + silk.w, silk.y + silk.h
     px0, py0, px1, py1 = pad_aabb(pad)
     options = [
         (px0 - sx1 - margin, 0.0),   # 左移
@@ -351,8 +364,12 @@ def apply_fixes(
             if obj is None:
                 skipped.append(f)
                 continue
-            obj.x += float(f.params.get("dx", 0.0))
-            obj.y += float(f.params.get("dy", 0.0))
+            dx = float(f.params.get("dx", 0.0))
+            dy = float(f.params.get("dy", 0.0))
+            obj.x += dx
+            obj.y += dy
+            if obj.pts:
+                obj.pts = [Point(pt.x + dx, pt.y + dy) for pt in obj.pts]
             applied.append(f)
             continue
 
@@ -466,30 +483,39 @@ def _choose_feasible_pad_shift(
                     min_clr = d
         return solves_target, in_board, min_clr
 
-    # 1. 快速路径：原始 0° 方向无碰撞且不越板边，直接沿用
-    ok_t, ok_b, clr0 = _eval(ux * need, uy * need)
-    if ok_t and ok_b and clr0 >= -1e-4:
-        return (ux * need, uy * need, "")
+    def _snap_grid(val: float, step: float = 0.05) -> float:
+        if abs(val) < 1e-9:
+            return 0.0
+        sign = 1.0 if val > 0 else -1.0
+        return round(sign * math.ceil(abs(val) / step - 1e-9) * step, 4)
 
-    # 2. 扇区预检：搜索 12 个方向 × 多步长，找净空最大的自由方向
-    best_score: tuple[int, int, float, float, float] | None = None
-    best_shift = (ux * need, uy * need)
+    # 1. 快速路径：原始 0° 方向对齐 0.05mm 栅格后无碰撞且不越板边，直接沿用
+    g0_dx, g0_dy = _snap_grid(ux * need), _snap_grid(uy * need)
+    ok_t, ok_b, clr0 = _eval(g0_dx, g0_dy)
+    if ok_t and ok_b and clr0 >= -1e-4:
+        return (g0_dx, g0_dy, "")
+
+    # 2. 扇区预检：搜索 12 个方向 × 多步长，按「板内 > 无碰撞 > 位移最小 > 正交优先 > 净空更大」排序
+    best_score: tuple[int, int, float, int, float, float] | None = None
+    best_shift = (g0_dx, g0_dy)
     best_ang = 0
 
-    angles = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)
+    angles = (0, 90, -90, 180, 30, -30, 60, -60, 120, -120, 150, -150)
     base_span = max(moving.w, moving.h, other.w, other.h) + limit
     steps = (need, need * 1.5, need * 2.5, max(need * 4.0, base_span * 0.55), base_span)
 
     for deg in angles:
         rad = base_ang + math.radians(deg)
         ca, sa = math.cos(rad), math.sin(rad)
+        is_ortho = 1 if (abs(ca) < 1e-6 or abs(sa) < 1e-6) else 0
         for st in steps:
-            cdx, cdy = ca * st, sa * st
+            cdx, cdy = _snap_grid(ca * st), _snap_grid(sa * st)
+            disp = math.hypot(cdx, cdy)
             ok_t, ok_b, mclr = _eval(cdx, cdy)
             if not ok_t:
                 continue
             clr_ok = 1 if mclr >= -1e-4 else 0
-            score = (1 if ok_b else 0, clr_ok, -round(st, 6), min(mclr, 0.5), -abs(deg))
+            score = (1 if ok_b else 0, clr_ok, -round(disp, 4), is_ortho, min(mclr, 0.5), -abs(deg))
             if best_score is None or score > best_score:
                 best_score = score
                 best_shift = (cdx, cdy)

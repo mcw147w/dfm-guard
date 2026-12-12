@@ -227,6 +227,7 @@ def from_dict(data: dict[str, Any]) -> Geometry:
             pts=[Point(float(pt[0]), float(pt[1])) for pt in s["pts"]]
             if s.get("pts") else None,
             stroke=float(s.get("stroke", 0.20)),
+            is_text=bool(s.get("is_text", False)),
         )
         for s in (data.get("silks") or [])
     ]
@@ -476,41 +477,88 @@ def _outline_mm(data: dict[str, Any]) -> tuple[float, float, float, float]:
 
 
 
-def _normalize_lceda_layer(raw_layer: Any, *, has_hole: bool = False) -> str:
-    """将 EasyEDA Pro 数字层号/名称归一化为标准层名（铜层/丝印层/机械与板框层严格分流）。"""
+def _build_layer_map(raw_layers: Any) -> dict[str, str]:
+    """优先从显式 LAYER 定义表构建 id/name -> 语义层名映射，避免猜测数字层号。"""
+    lmap: dict[str, str] = {}
+    if not isinstance(raw_layers, list):
+        return lmap
+    for item in raw_layers:
+        if not isinstance(item, dict):
+            continue
+        lid = item.get("id") if item.get("id") is not None else item.get("layerId")
+        ltype = str(item.get("type") or item.get("layerType") or item.get("name") or "").strip().upper()
+        if lid is None or not ltype:
+            continue
+        key = str(lid).strip().lower()
+        if ltype in ("TOP", "TOP_LAYER", "TOPLAYER"):
+            lmap[key] = "top"
+        elif ltype in ("BOTTOM", "BOTTOM_LAYER", "BOTTOMLAYER"):
+            lmap[key] = "bottom"
+        elif ltype in ("MULTI", "MULTI_LAYER", "MULTILAYER"):
+            lmap[key] = "through"
+        elif ltype in ("TOP_SILK", "TOPSILK", "TOP_SILKSCREEN"):
+            lmap[key] = "top_silk"
+        elif ltype in ("BOTTOM_SILK", "BOTTOMSILK", "BOTTOM_SILKSCREEN"):
+            lmap[key] = "bottom_silk"
+        elif ltype in ("OUTLINE", "BOARD_OUTLINE"):
+            lmap[key] = "outline"
+        elif ltype in ("SUBSTRATE",):
+            lmap[key] = "substrate"
+        elif ltype in ("SIGNAL", "PLANE", "INNER"):
+            lmap[key] = f"inner_{lid}"
+        else:
+            lmap[key] = f"non_copper_{ltype.lower()}"
+    return lmap
+
+
+def _normalize_lceda_layer(
+    raw_layer: Any,
+    *,
+    has_hole: bool = False,
+    layer_map: dict[str, str] | None = None,
+) -> str:
+    """将 EasyEDA Pro 层号/官方别名归一化为标准层名（优先查 LAYER 定义表，再按官方别名/标准号回退）。"""
     if raw_layer is None:
         return "through" if has_hole else "top"
     s = str(raw_layer).strip().lower()
-    if s in ("1", "top", "toplayer", "l1"):
+    if layer_map and s in layer_map:
+        return layer_map[s]
+    c = "".join(ch for ch in s if ch.isalnum())
+    if c in ("0", "1", "top", "toplayer", "l1"):
         return "top"
-    if s in ("2", "bottom", "bottomlayer", "l2"):
+    if c in ("2", "bottom", "bottomlayer", "l2"):
         return "bottom"
-    if s in ("3", "top_silk", "topsilk", "topsilkscreen", "top_silkscreen"):
+    if c in ("3", "topsilk", "topsilkscreen"):
         return "top_silk"
-    if s in ("4", "bottom_silk", "bottomsilk", "bottomsilkscreen", "bottom_silkscreen"):
+    if c in ("4", "bottomsilk", "bottomsilkscreen"):
         return "bottom_silk"
-    if s in ("5", "top_solder_mask", "topsoldermask"):
+    if c in ("5", "topsoldermask"):
         return "top_solder_mask"
-    if s in ("6", "bottom_solder_mask", "bottomsoldermask"):
+    if c in ("6", "bottomsoldermask"):
         return "bottom_solder_mask"
-    if s in ("7", "top_paste_mask", "toppastemask"):
+    if c in ("7", "toppastemask"):
         return "top_paste_mask"
-    if s in ("8", "bottom_paste_mask", "bottompastemask"):
+    if c in ("8", "bottompastemask"):
         return "bottom_paste_mask"
-    if s in ("9", "top_assembly", "topassembly"):
+    if c in ("9", "topassembly"):
         return "top_assembly"
-    if s in ("10", "bottom_assembly", "bottomassembly"):
+    if c in ("10", "bottomassembly"):
         return "bottom_assembly"
-    if s in ("11", "outline", "boardoutline", "board_outline"):
+    if c in ("11", "outline", "boardoutline"):
         return "outline"
-    if s in ("12", "99", "multi", "multilayer", "through", "all", "pth"):
+    if c in ("12", "99", "multi", "multilayer", "through", "all", "pth"):
         return "through"
-    if s in ("13", "document", "doc"):
+    if c in ("13", "document", "doc"):
         return "document"
-    if s in ("14", "mechanical", "mech"):
+    if c in ("14", "mechanical", "mech"):
         return "mechanical"
-    if s.isdigit():
-        return f"inner_{s}"
+    if c in ("50", "substrate"):
+        return "substrate"
+    if c.isdigit():
+        n = int(c)
+        if 15 <= n <= 46:
+            return f"inner_{n}"
+        return f"non_copper_{n}"
     return s
 
 
@@ -542,6 +590,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
     """把 `_EXTRACT_JS` 的原始 mil 输出转成 mm Geometry（含层号归一化与插件孔/槽孔提取）。"""
     mil = 0.0254
     bw, bh, ox, oy = _outline_mm(data)
+    layer_map = _build_layer_map(data.get("layers"))
 
     pads: list[Pad] = []
     unknown_shapes = 0
@@ -558,7 +607,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
             is_plated = False
         else:
             is_plated = True
-        norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None))
+        norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None), layer_map=layer_map)
         is_through = (norm_layer == "through") or (hole_d is not None)
         pads.append(Pad(
             id=str(raw.get("id") or f"P{len(pads)}"),
@@ -597,7 +646,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         y2 = float(raw.get("y2") or 0.0) * mil - oy
         if abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9:
             continue
-        norm_layer = _normalize_lceda_layer(raw.get("layer"))
+        norm_layer = _normalize_lceda_layer(raw.get("layer"), layer_map=layer_map)
         lw_mm = float(raw.get("width") or 0.0) * mil
         if norm_layer in ("top_silk", "bottom_silk"):
             silks.append(Silkscreen(
