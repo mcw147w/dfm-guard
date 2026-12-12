@@ -73,6 +73,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="确定性输出：省略耗时等运行态字段，同一输入两次扫描产出逐字节相同的 JSON",
     )
     s.add_argument("--sarif", metavar="SARIF", default=None, help="导出行业标准 SARIF v2.1.0 报告（原生接入 GitHub Code Scanning）")
+    s.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件（.dfm-baseline.json），抑制存量违例并仅门禁新增问题")
+    s.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略：fatal(默认) | new(有新增违例即红) | new-fatal(仅新增致命红) | all")
     s.add_argument("--smt-audit", action="store_true", help="附加嘉立创 SMT 贴片可制造性预审（夹持区避让、细间距钢网厚度推荐与炉前清单）")
     s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
 
@@ -109,6 +111,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="确定性输出：省略耗时等运行态字段（CI 回归 diff 用）",
     )
     c.add_argument("--sarif", metavar="SARIF", default=None, help="导出 SARIF v2.1.0 报告供 GitHub Code Scanning 展示")
+    c.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件抑制存量违例")
+    c.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略")
     c.add_argument("--exe", default=None)
 
     # ---- fix（无人闭环：扫描 -> 事务安全修复 -> 写回副本 -> 官方校验 -> 复扫对比）----
@@ -251,7 +255,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pz.add_argument("--drill", metavar="DRL", default=None,
                     help="导出标准 Excellon 2 公制 NC 钻孔文件（Ø2.0mm 定位孔 + STAMP 邮票孔）")
     pz.add_argument("--pack-zip", metavar="ZIP", default=None,
-                    help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 中英文嘉立创工艺说明单）")
+                    help="打包工艺参考包 ZIP（DXF + GKO 机械边框 + DRL 钻孔 + 交互 HTML + SHA-256 校验清单，不含铜层 Gerber）")
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
@@ -282,7 +286,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--dxf", metavar="DXF", default=None, help="导出标准 R12 ASCII DXF 分层拼板工程图（单位 mm）")
     mp.add_argument("--gerber", metavar="GKO", default=None, help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
     mp.add_argument("--drill", metavar="DRL", default=None, help="导出标准 Excellon 2 公制 NC 钻孔文件（定位孔 + STAMP 邮票孔）")
-    mp.add_argument("--pack-zip", metavar="ZIP", default=None, help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 工艺说明单）")
+    mp.add_argument("--pack-zip", metavar="ZIP", default=None, help="打包工艺参考包 ZIP（DXF + GKO 机械边框 + DRL 钻孔 + 交互 HTML + SHA-256 校验清单，不含铜层 Gerber）")
     mp.add_argument("--json", action="store_true")
 
     # ---- mcp（零依赖 stdio MCP Server）----
@@ -453,10 +457,55 @@ def cmd_scan(args: argparse.Namespace) -> int:
     det = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det)
     html_path = write_html(result, out_dir / "report.html")
+    baseline_gate = None
+    suppressed_keys: set[tuple[str, tuple[str, ...]]] = set()
+    fail_on = getattr(args, "fail_on", "fatal") or "fatal"
+    baseline_arg = getattr(args, "baseline", None)
+    if baseline_arg:
+        from .baseline import load_baseline
+        try:
+            bdata = load_baseline(baseline_arg)
+        except Exception as exc:
+            print(f"[基线加载失败] {exc}", file=sys.stderr)
+            return 2
+        for it in (bdata.get("items") or []):
+            suppressed_keys.add((str(it.get("rule", "")), tuple(sorted(it.get("objects") or []))))
+        new_vs = [
+            v for v in result.violations
+            if (v.rule_id, tuple(sorted(v.objects))) not in suppressed_keys
+        ]
+        sup_count = len(result.violations) - len(new_vs)
+        new_fatal = sum(1 for v in new_vs if v.severity.value == "fatal")
+        baseline_gate = {
+            "baseline_file": str(baseline_arg),
+            "fail_on": fail_on,
+            "suppressed": sup_count,
+            "new_total": len(new_vs),
+            "new_fatal": new_fatal,
+        }
+
+    def _compute_exit_code() -> int:
+        if fail_on == "all":
+            return 1 if len(result.violations) > 0 else 0
+        if fail_on == "new":
+            if baseline_gate is not None:
+                return 1 if baseline_gate["new_total"] > 0 else 0
+            return 1 if len(result.violations) > 0 else 0
+        if fail_on == "new-fatal":
+            if baseline_gate is not None:
+                return 1 if baseline_gate["new_fatal"] > 0 else 0
+            return result.exit_code()
+        return result.exit_code()
+
     sarif_path = None
     if getattr(args, "sarif", None):
         from .sarif import write_sarif
-        sarif_path = write_sarif(result, args.sarif, artifact_uri=str(args.project or args.geometry or "board.epcb2"))
+        sarif_path = write_sarif(
+            result,
+            args.sarif,
+            artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+            suppressed_keys=suppressed_keys or None,
+        )
     smt_res = None
     if getattr(args, "smt_audit", False):
         from .smt_audit import audit_smt_readiness
@@ -482,24 +531,32 @@ def cmd_scan(args: argparse.Namespace) -> int:
             print(f"    JSON: {json_path}")
         return result.exit_code()
 
-    if getattr(args, "json", False) and (sarif_path or smt_res):
+    if getattr(args, "json", False) and (sarif_path or smt_res or baseline_gate):
         data = result.to_dict(deterministic=det)
         if sarif_path:
             data["sarif_report"] = str(sarif_path)
         if smt_res:
             data["smt_audit"] = smt_res.to_dict()
+        if baseline_gate:
+            data["baseline_gate"] = baseline_gate
         print(json.dumps(data, ensure_ascii=False, indent=2))
-        return result.exit_code()
+        return _compute_exit_code()
     _print_scan(result, json_path, html_path, args.quiet,
                 getattr(args, "json", False), deterministic=det)
     if not args.quiet:
+        if baseline_gate:
+            print(
+                f"基线门禁: 抑制存量 {baseline_gate['suppressed']} 条 | "
+                f"新增 {baseline_gate['new_total']} 条 (致命 {baseline_gate['new_fatal']}) | "
+                f"策略={baseline_gate['fail_on']}"
+            )
         if sarif_path:
             print(f"SARIF : {sarif_path}")
         if smt_res:
             print(f"SMT 贴片预审得分: {smt_res.readiness_score}/100  |  推荐钢网: {smt_res.recommended_stencil_mm:.2f} mm")
             for w in smt_res.warnings:
                 print(f"  ⚠ {w}")
-    return result.exit_code()
+    return _compute_exit_code()
 
 
 def _print_scope_notice() -> None:
@@ -1483,6 +1540,10 @@ def cmd_fix(args: argparse.Namespace) -> int:
     except (StopIteration, IndexError):
         pass
 
+    # 生成可交互板面定位与修复明细报告 fix_report.html
+    from .fix_report import write_fix_report_html
+    fix_report_html = write_fix_report_html(geo, run, out_root / "fix_report.html", writeback=wb_res)
+
     # 对写回后的磁盘工程直接再扫并生成 before/after diff HTML
     disk_diff = diff_files(src_proj, fixed_dir, cfg=cfg)
     diff_html = write_diff_html(disk_diff, out_root / "diff.html")
@@ -1490,6 +1551,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
     payload = {
         "source_project": str(src_proj),
         "fixed_project": str(wb_res.project_path),
+        "fix_report_html": str(fix_report_html),
         "diff_html": str(diff_html),
         "fix_run": run.summary(),
         "writeback": wb_res.to_dict(),

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import zipfile
 from pathlib import Path
@@ -652,13 +653,27 @@ def _write_fab_zip(
 ) -> Path:
     zp = Path(zip_path)
     zp.parent.mkdir(parents=True, exist_ok=True)
+    payloads = {
+        "panel.dxf": dxf_text.encode("utf-8"),
+        "panel.gko": gerber_text.encode("utf-8"),
+        "panel.drl": drill_text.encode("utf-8"),
+        "panel.html": html_text.encode("utf-8"),
+        "FAB_README.txt": readme_text.encode("utf-8"),
+    }
+    enriched = dict(manifest)
+    enriched.setdefault("pack_type", "craft_reference_pack")
+    enriched.setdefault("contains_copper_gerber", False)
+    enriched.setdefault(
+        "production_notice",
+        "工艺参考包（含机械边框 GKO、DXF、钻孔 DRL 与工艺说明，不含铜层/阻焊/丝印 Gerber；实际投板请配合源工程导出全层生产 Gerber）",
+    )
+    enriched["sha256"] = {
+        name: hashlib.sha256(raw).hexdigest() for name, raw in payloads.items()
+    }
     with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("panel.dxf", dxf_text.encode("utf-8"))
-        zf.writestr("panel.gko", gerber_text.encode("utf-8"))
-        zf.writestr("panel.drl", drill_text.encode("utf-8"))
-        zf.writestr("panel.html", html_text.encode("utf-8"))
-        zf.writestr("FAB_README.txt", readme_text.encode("utf-8"))
-        zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
+        for name, raw in payloads.items():
+            zf.writestr(name, raw)
+        zf.writestr("manifest.json", json.dumps(enriched, ensure_ascii=False, indent=2).encode("utf-8"))
     return zp
 
 

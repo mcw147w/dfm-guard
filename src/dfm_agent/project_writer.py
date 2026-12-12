@@ -88,6 +88,7 @@ def patch_epcb2_fixes(
         FixAction.RESIZE_VIA,
         FixAction.MOVE_COMPONENT,
         FixAction.MOVE_PAD,
+        FixAction.SHIFT_SILK,
         FixAction.INCREASE_PANEL_SPACING,
     }
 
@@ -177,6 +178,17 @@ def patch_epcb2_fixes(
                     if "centerX" in new_body and "centerY" in new_body:
                         new_body["centerX"] = round(float(new_body["centerX"]) + dx_mil, 4)
                         new_body["centerY"] = round(float(new_body["centerY"]) + dy_mil, 4)
+                        applied_ids.add(id(tf))
+                        changed = True
+
+                elif rtype in ("STRING", "TEXT") and tf.action == FixAction.SHIFT_SILK:
+                    dx_mil = float(tf.params.get("dx", 0.0)) * MIL_PER_MM
+                    dy_mil = float(tf.params.get("dy", 0.0)) * MIL_PER_MM
+                    kx = "x" if "x" in new_body else ("centerX" if "centerX" in new_body else None)
+                    ky = "y" if "y" in new_body else ("centerY" if "centerY" in new_body else None)
+                    if kx and ky:
+                        new_body[kx] = round(float(new_body[kx]) + dx_mil, 4)
+                        new_body[ky] = round(float(new_body[ky]) + dy_mil, 4)
                         applied_ids.add(id(tf))
                         changed = True
 

@@ -1,5 +1,5 @@
 name: "dfm-guard JLCPCB DFM & Panelize Gate"
-description: "Run offline JLCPCB PCB DFM pre-flight checks (13 rules, copper pour, hole-to-hole, SARIF v2.1.0) or PR diff regression gate."
+description: "Run offline JLCPCB PCB DFM pre-flight checks (13 rules, baseline suppression, SARIF v2.1.0) or PR diff regression gate."
 author: "mcw147w"
 branding:
   icon: "cpu"
@@ -14,6 +14,14 @@ inputs:
     description: "Path to extracted.json or .epcb2 / .eprj3 (for mode=scan)"
     required: false
     default: "cases/case1_clearance/extracted.json"
+  baseline:
+    description: "Optional path to .dfm-baseline.json to suppress legacy violations in CI & SARIF"
+    required: false
+    default: ""
+  fail-on:
+    description: "Exit-code gate policy for mode=scan: fatal | new | new-fatal | all"
+    required: false
+    default: "fatal"
   before:
     description: "Before board path (.json / .epcb2 / .eprj3) for mode=diff"
     required: false
@@ -59,9 +67,17 @@ runs:
             --profile "${{ inputs.profile }}" \
             --html "${{ inputs.out-dir }}/diff.html"
         else
+          EXTRA_ARGS=()
+          if [ -n "${{ inputs.baseline }}" ]; then
+            EXTRA_ARGS+=(--baseline "${{ inputs.baseline }}")
+          fi
+          if [ -n "${{ inputs.fail-on }}" ]; then
+            EXTRA_ARGS+=(--fail-on "${{ inputs.fail-on }}")
+          fi
           dfm-guard scan --geometry "${{ inputs.geometry }}" \
             --profile "${{ inputs.profile }}" \
             --out "${{ inputs.out-dir }}" \
             --sarif "${{ inputs.sarif-out }}" \
-            --deterministic
+            --deterministic \
+            "${EXTRA_ARGS[@]}"
         fi

@@ -1,6 +1,6 @@
 """行业标准 SARIF v2.1.0 报告导出器（零依赖，原生接入 GitHub Code Scanning / VS Code）。
 
-将 dfm-guard 的 12 条嘉立创工艺规则违例（fatal -> error，cost -> warning，delay -> note）
+将 dfm-guard 的 13 条嘉立创工艺规则违例（fatal -> error，cost -> warning，delay -> note）
 映射为标准 Static Analysis Results Interchange Format (SARIF) 2.1.0 JSON，
 使硬件工程 CI 流水线能在 GitHub Pull Request / Security 标签页中直接展示 DFM 告警。
 """
@@ -32,6 +32,7 @@ def to_sarif(
     result: ScanResult,
     *,
     artifact_uri: str = "board.epcb2",
+    suppressed_keys: set[tuple[str, tuple[str, ...]]] | None = None,
 ) -> dict[str, Any]:
     """将 ScanResult 转换为标准 SARIF 2.1.0 字典结构。"""
     rules_meta = []
@@ -70,7 +71,7 @@ def to_sarif(
             props["objects"] = list(v.objects)
 
         msg = f"[{v.rule_id}] {v.message}{coord_str} (实测 {v.measured:.4g} / 限值 {v.limit:.4g})"
-        sarif_results.append({
+        entry: dict[str, Any] = {
             "ruleId": v.rule_id,
             "level": _severity_to_sarif_level(sev),
             "message": {"text": msg},
@@ -89,7 +90,16 @@ def to_sarif(
                 }
             ],
             "properties": props,
-        })
+        }
+        if suppressed_keys and (v.rule_id, tuple(sorted(v.objects))) in suppressed_keys:
+            entry["suppressions"] = [
+                {
+                    "kind": "inSource",
+                    "status": "accepted",
+                    "justification": "Suppressed by dfm-guard baseline snapshot",
+                }
+            ]
+        sarif_results.append(entry)
 
     return {
         "$schema": SARIF_SCHEMA,
@@ -124,9 +134,10 @@ def write_sarif(
     path: str | Path,
     *,
     artifact_uri: str = "board.epcb2",
+    suppressed_keys: set[tuple[str, tuple[str, ...]]] | None = None,
 ) -> Path:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    data = to_sarif(result, artifact_uri=artifact_uri)
+    data = to_sarif(result, artifact_uri=artifact_uri, suppressed_keys=suppressed_keys)
     p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return p

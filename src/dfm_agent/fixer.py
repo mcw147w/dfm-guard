@@ -86,6 +86,27 @@ def _fix_one(
             expect=f"线宽 {tr.width:.3f} → {limit:.3f} mm",
         )
 
+    if rid == "clearance_track":
+        min_w = float(cfg.get("min_trace_width_mm", 0.10))
+        limit = float(cfg.get("min_trace_spacing_mm", cfg.get("min_pad_to_pad_mm", 0.10)))
+        need = max(0.0, limit - (v.measured or 0.0)) + 0.01
+        cand_tracks = [tracks[oid] for oid in v.objects if oid in tracks]
+        # 选择线宽大于工艺下限且最宽的走线进行收窄
+        cand_tracks = [t for t in cand_tracks if t.width > min_w + 1e-4]
+        if cand_tracks:
+            tr = max(cand_tracks, key=lambda t: t.width)
+            new_w = max(min_w, round(tr.width - 2.0 * need, 4))
+            if new_w < tr.width - 1e-4:
+                return Fix(
+                    violation_id=v.vid,
+                    action=FixAction.NARROW_TRACE,
+                    target=tr.id,
+                    params={"new_width": new_w, "old_width": tr.width},
+                    expect=f"收窄走线 {tr.width:.3f} → {new_w:.3f} mm 以拉开线距",
+                    confidence=0.88,
+                )
+        return _manual(v, "走线已接近最小线宽下限，无法通过收窄拉开间距")
+
     if rid in ("clearance_pad_pad", "soldermask_bridge"):
         if len(v.objects) < 2:
             return _manual(v, "涉事对象不足两个")
@@ -248,26 +269,14 @@ def apply_fixes(
 ) -> tuple[Geometry, list[Fix], list[Fix]]:
     """在几何副本上应用修复动作，返回 (新几何, 已应用, 跳过)。
 
-    采用 Copy-on-Write 结构共享：仅浅拷贝容器列表并单独复制被修改的目标图元，
-    原 `geo` 及其所有图元对象 100% 保持不变，同时消除万级图元大板上的全量 deepcopy 开销。
+    这是离线快照的“真正改版”；接 `.eprj3` 时，同一套 FixAction 会由
+    `easyeda-api` / `lceda-pro invoke` 执行，verifier 再复跑官方 DFM/DRC。
     """
-    need_actions = {f.action for f in fixes if f.action != FixAction.MANUAL}
-    new_board = copy.deepcopy(geo.board) if FixAction.INCREASE_PANEL_SPACING in need_actions else copy.copy(geo.board)
-    pads_list = list(geo.pads)
-    vias_list = list(geo.vias)
-    tracks_list = list(geo.tracks)
-    silks_list = list(geo.silks)
-    zones_list = list(geo.zones)
-
-    pad_idx = {p.id: i for i, p in enumerate(pads_list)} if FixAction.MOVE_PAD in need_actions else {}
-    via_idx = (
-        {v.id: i for i, v in enumerate(vias_list)}
-        if (FixAction.RESIZE_VIA in need_actions or FixAction.MOVE_COMPONENT in need_actions)
-        else {}
-    )
-    track_idx = {t.id: i for i, t in enumerate(tracks_list)} if FixAction.WIDEN_TRACE in need_actions else {}
-    silk_idx = {s.id: i for i, s in enumerate(silks_list)} if FixAction.SHIFT_SILK in need_actions else {}
-
+    new = copy.deepcopy(geo)
+    pads = {p.id: p for p in new.pads}
+    vias = {v.id: v for v in new.vias}
+    tracks = {t.id: t for t in new.tracks}
+    silks = {s.id: s for s in new.silks}
     applied: list[Fix] = []
     skipped: list[Fix] = []
 
@@ -277,79 +286,61 @@ def apply_fixes(
             continue
 
         if f.action == FixAction.MOVE_PAD:
-            idx = pad_idx.get(f.target)
-            if idx is None:
+            obj = pads.get(f.target)
+            if obj is None:
                 skipped.append(f)
                 continue
-            obj = copy.copy(pads_list[idx])
             obj.x += float(f.params.get("dx", 0.0))
             obj.y += float(f.params.get("dy", 0.0))
-            pads_list[idx] = obj
             applied.append(f)
             continue
 
         if f.action == FixAction.RESIZE_VIA:
-            idx = via_idx.get(f.target)
-            if idx is None:
+            obj = vias.get(f.target)
+            if obj is None:
                 skipped.append(f)
                 continue
-            obj = copy.copy(vias_list[idx])
             obj.pad = float(f.params["new_pad"])
-            vias_list[idx] = obj
             applied.append(f)
             continue
 
-        if f.action == FixAction.WIDEN_TRACE:
-            idx = track_idx.get(f.target)
-            if idx is None:
+        if f.action in (FixAction.WIDEN_TRACE, FixAction.NARROW_TRACE):
+            obj = tracks.get(f.target)
+            if obj is None:
                 skipped.append(f)
                 continue
-            obj = copy.copy(tracks_list[idx])
             obj.width = float(f.params["new_width"])
-            tracks_list[idx] = obj
             applied.append(f)
             continue
 
         if f.action == FixAction.SHIFT_SILK:
-            idx = silk_idx.get(f.target)
-            if idx is None:
+            obj = silks.get(f.target)
+            if obj is None:
                 skipped.append(f)
                 continue
-            obj = copy.copy(silks_list[idx])
             obj.x += float(f.params.get("dx", 0.0))
             obj.y += float(f.params.get("dy", 0.0))
-            silks_list[idx] = obj
             applied.append(f)
             continue
 
         if f.action == FixAction.MOVE_COMPONENT:
-            idx = via_idx.get(f.target)
-            if idx is None:
+            obj = vias.get(f.target)
+            if obj is None:
                 skipped.append(f)
                 continue
-            obj = copy.copy(vias_list[idx])
             obj.x += float(f.params.get("dx", 0.0))
             obj.y += float(f.params.get("dy", 0.0))
-            vias_list[idx] = obj
             applied.append(f)
             continue
 
         if f.action == FixAction.INCREASE_PANEL_SPACING:
-            new_board.unit_spacing = float(f.params["new_spacing"])
+            new.board.unit_spacing = float(f.params["new_spacing"])
             applied.append(f)
             continue
 
         # ADJUST_PASTE / NARROW_TRACE 等暂未实现 -> 跳过，交给人工
         skipped.append(f)
 
-    new = copy.copy(geo)
-    new.board = new_board
-    new.pads = pads_list
-    new.vias = vias_list
-    new.tracks = tracks_list
-    new.silks = silks_list
-    new.zones = zones_list
-    new.nets = dict(geo.nets)
     return new, applied, skipped
 
 
