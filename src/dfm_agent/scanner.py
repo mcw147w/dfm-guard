@@ -39,6 +39,41 @@ def scan(
     started = time.perf_counter()
     violations = rule_registry.run(geo, cfg, only=only, skip=skip)
 
+    # 去重 1：LDI 1:1 开窗（soldermask_expansion_mm == 0）且阻焊桥下限 <= 焊盘间距下限时，
+    # soldermask_bridge 与 clearance_pad_pad 在同一焊盘对上数学等价，避免违例总数虚高一倍。
+    # （单独运行 only=["soldermask_bridge"] 时 pad_pairs 为空，不受影响。）
+    exp = float(cfg.get("soldermask_expansion_mm", 0.0))
+    bridge_lim = float(cfg.get("min_soldermask_bridge_mm", 0.10))
+    pad_lim = float(cfg.get("min_pad_to_pad_mm", 0.10))
+    if abs(exp) <= 1e-12 and bridge_lim <= pad_lim + 1e-12:
+        pad_pairs = {
+            tuple(sorted(v.objects))
+            for v in violations
+            if v.rule_id == "clearance_pad_pad"
+        }
+        if pad_pairs:
+            violations = [
+                v for v in violations
+                if not (v.rule_id == "soldermask_bridge" and tuple(sorted(v.objects)) in pad_pairs)
+            ]
+
+    # 去重 2：板边 V-CUT 线已由 board_edge_margin 按 0.40 mm 拦截时，不重复产出同对象的 vcut_margin
+    vcut_edge_objs = {
+        v.objects[0]
+        for v in violations
+        if v.rule_id == "board_edge_margin" and "V-CUT" in v.message and v.objects
+    }
+    if vcut_edge_objs:
+        violations = [
+            v for v in violations
+            if not (
+                v.rule_id == "vcut_margin"
+                and len(v.objects) >= 2
+                and v.objects[0] in vcut_edge_objs
+                and str(v.objects[1]).startswith("V-CUT#")
+            )
+        ]
+
     # 稳定排序：fatal 优先，然后按规则 ID、对象
     sev_order = {"fatal": 0, "cost": 1, "delay": 2}
     violations.sort(key=lambda v: (sev_order[v.severity.value], v.rule_id, v.objects))

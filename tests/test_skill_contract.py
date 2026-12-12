@@ -43,8 +43,8 @@ class TestSkillContract:
     def test_submit_strict_three_cases_agent_json_contract(self, tmp_path, capsys):
         """按 SUBMIT.md §3.2 的严格数字口径核验 Agent JSON 消费链路。"""
         expected = [
-            ("case1_clearance", 4, 4, 0, 0, 1),
-            ("case2_mask", 4, 2, 2, 0, 1),
+            ("case1_clearance", 3, 3, 0, 0, 1),
+            ("case2_mask", 3, 1, 2, 0, 1),
             ("case3_baseline", 0, 0, 0, 0, 0),
         ]
         for case, total, fatal, cost, delay, exit_code in expected:

@@ -33,15 +33,14 @@ class TestCase1Clearance:
 
     def test_defect_count(self, cfg):
         r = _scan("case1_clearance", cfg)
-        # 埋点：焊盘间距 / 阻焊桥 / 过孔环宽 / 线宽
-        assert len(r.violations) == 4, [v.message for v in r.violations]
+        # 埋点：焊盘间距（LDI 1:1 去重阻焊桥）/ 过孔环宽 / 线宽
+        assert len(r.violations) == 3, [v.message for v in r.violations]
 
     def test_all_rules_hit(self, cfg):
         r = _scan("case1_clearance", cfg)
         hit = set(r.by_rule())
         expected = {
             "clearance_pad_pad",
-            "soldermask_bridge",
             "via_annular_ring",
             "trace_width",
         }
@@ -49,7 +48,7 @@ class TestCase1Clearance:
 
     def test_fatal_count(self, cfg):
         r = _scan("case1_clearance", cfg)
-        assert r.fatal_count == 4
+        assert r.fatal_count == 3
 
     def test_exit_code_nonzero(self, cfg):
         r = _scan("case1_clearance", cfg)
@@ -70,20 +69,19 @@ class TestCase2Mask:
 
     def test_defect_count(self, cfg):
         r = _scan("case2_mask", cfg)
-        assert len(r.violations) == 4, [v.message for v in r.violations]
+        assert len(r.violations) == 3, [v.message for v in r.violations]
 
     def test_all_rules_hit(self, cfg):
         r = _scan("case2_mask", cfg)
         assert set(r.by_rule()) == {
             "clearance_pad_pad",
-            "soldermask_bridge",
             "paste_aperture",
             "silk_on_pad",
         }
 
     def test_severity_split(self, cfg):
         r = _scan("case2_mask", cfg)
-        assert r.fatal_count == 2
+        assert r.fatal_count == 1
         assert r.cost_count == 2
 
 

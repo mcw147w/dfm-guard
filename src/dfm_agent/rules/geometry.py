@@ -11,7 +11,7 @@ from ..geometry_engine import (
     track_shapes,
     via_pad_shape,
 )
-from ..models import Board, Geometry, Point, Severity, Violation
+from ..models import Board, Geometry, Point, Severity, Violation, is_copper_layer
 from .base import Rule, register
 
 
@@ -33,6 +33,8 @@ class TraceWidth(Rule):
         limit = float(cfg["min_trace_width_mm"])
         out: list[Violation] = []
         for tr in geo.tracks:
+            if not is_copper_layer(tr.layer):
+                continue
             if tr.width >= limit:
                 continue
             first = tr.pts[0] if tr.pts else Point(0, 0)
@@ -155,6 +157,8 @@ class BoardEdgeMargin(Rule):
             )
 
         for tr in geo.tracks:
+            if not is_copper_layer(tr.layer):
+                continue
             hits: list[tuple[float, float, bool]] = []
             for cap in track_shapes(tr):
                 d, limit, is_vcut = _edge_limit(cap, geo.board, route_lim, vcut_lim)

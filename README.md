@@ -7,7 +7,7 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-320%20passed%20%7C%207%20skipped-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-333%20passed%20%7C%207%20skipped-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则)
@@ -16,7 +16,7 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **13 条嘉立创工艺预检 & 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`docs/demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**320 passed, 7 skipped**，共 327 项）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**333 passed, 7 skipped**，共 340 项）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
 > - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 13 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [全功能演练数据](docs/SHOWCASE_DATA.md)）。
 
@@ -79,8 +79,8 @@ dfm-guard 就干这一件事：**在点下单之前，用板厂口径的阈值�
 ```text
 $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
 几何  : {'pads': 6, 'vias': 3, 'tracks': 4, 'silks': 2, 'nets': 4}
-违例  : 共 4 条 (致命 4 / 加价 0 / 拖延 0)
-修复  : 4 条方案
+违例  : 共 3 条 (致命 3 / 加价 0 / 拖延 0)
+修复  : 3 条方案
 耗时  : 1 ms
 输出  : out\case1\violations.json
         out\case1\report.html
@@ -92,9 +92,9 @@ $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --out out/case1
 
 ```text
 $ dfm-guard scan --geometry cases/case1_clearance/extracted.json --apply --out out/case1
-修复前: 共 4 条 (致命 4 / 加价 0 / 拖延 0)
+修复前: 共 3 条 (致命 3 / 加价 0 / 拖延 0)
 已应用: 3 条；转人工: 0 条
-已解决: 4 条；新增回归: 0 条
+已解决: 3 条；新增回归: 0 条
 修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
 
 ✅ 修复后无致命违例，可进入下单前人工复核。
@@ -450,9 +450,9 @@ dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --au
 |---|---|---|---|---|---|---|---|---|
 | 官方 4 层参考板 (`prompt-badge-4layer`) | 96.52×49.53 | 4层 / 100片 | 0 条 (fatal 0) | 0.965 mm | VCUT 3×2 (6片/板×17板) | 203.0×158.6 | 89.1% | ¥251.80 |
 | 双层贴边接口小板（传感器模块） | 28.00×18.00 | 2层 / 30片 | 0 条 (fatal 0) | 0.250 mm | STAMP 6×5 (30片/板×1板) | 156.4×126.0 | 76.7% | ¥8.08 |
-| 双层常规控制板 (`case1_clearance`) | 40.00×30.00 | 2层 / 30片 | 4 条 (fatal 4) | 4.020 mm | VCUT 6×5 (30片/板×1板) | 210.0×190.0 | 90.2% | ¥16.36 |
+| 双层常规控制板 (`case1_clearance`) | 40.00×30.00 | 2层 / 30片 | 3 条 (fatal 3) | 4.020 mm | VCUT 6×5 (30片/板×1板) | 210.0×190.0 | 90.2% | ¥16.36 |
 | 双层合规基准板 (`case3_baseline`) | 50.00×40.00 | 2层 / 50片 | 0 条 (fatal 0) | 4.875 mm | VCUT 5×2 (10片/板×5板) | 110.0×210.0 | 86.6% | ¥47.36 |
-| 四层主控板 (`case2_mask`) | 60.00×45.00 | 4层 / 50片 | 4 条 (fatal 2) | 9.750 mm | VCUT 5×2 (10片/板×5板) | 130.0×235.0 | 88.4% | ¥70.27 |
+| 四层主控板 (`case2_mask`) | 60.00×45.00 | 4层 / 50片 | 3 条 (fatal 1) | 9.750 mm | VCUT 5×2 (10片/板×5板) | 130.0×235.0 | 88.4% | ¥70.27 |
 
 > 注：第二行传感器模块最小板边距 `0.250 mm` 满足锣边 `≥0.20 mm`（故单板 DFM 0 违例），但低于 V-CUT `≥0.40 mm` 余量，联动求解器因此自动将 TOP-1 切换为 `STAMP`（邮票孔 1.6 mm 间距）。
 
@@ -549,7 +549,7 @@ lceda-pro format validate --file out/panel/pcb/PCB1.epcb2 --lenient true
 
 | # | 案例 | 板子来源 | 埋了什么缺陷 | 运行命令 | 预期结果 |
 |---|---|---|---|---|---|
-| 1 | `case1_clearance` | 双层小板 40×30 mm（L1/L2），6 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | ① 焊盘间距 **0.130 mm** < 0.150<br>② 阻焊桥 **0.030 mm** < 0.100<br>③ 过孔环宽 **0.080 mm** < 0.100<br>④ 线宽 **0.080 mm** < 0.100 | `dfm-guard run case1_clearance` | **共 4 条**（致命 **3** / 加价 1 / 拖延 0），命中 4 条规则，退出码 `1` |
+| 1 | `case1_clearance` | 双层小板 40×30 mm（L1/L2），6 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | ① 焊盘间距 **0.080 mm** < 0.100（LDI 1:1 合并阻焊桥去重）<br>② 过孔环宽 **0.030 mm** < 0.050<br>③ 线宽 **0.080 mm** < 0.100 | `dfm-guard run case1_clearance` | **共 3 条**（致命 **3** / 加价 0 / 拖延 0），命中 3 条规则，退出码 `1` |
 | 2 | `case2_mask` | 四层板 60×45 mm（L1/In1_GND/In2_VCC/L4），6 焊盘 / 2 过孔 / 2 走线 / 2 丝印，4 网络 | ① 阻焊桥 **0.080 mm** < 0.100<br>② 钢网开窗比 **1.35** > 1.10<br>③ 丝印压焊盘（几何相交，无标量） | `dfm-guard run case2_mask` | **共 3 条**（致命 **1** / 加价 2 / 拖延 0），命中 3 条规则，退出码 `1` |
 | 3 | `case3_baseline` | 合规板 50×40 mm（L1/L4），5 焊盘 / 3 过孔 / 4 走线 / 2 丝印，4 网络 | 无（所有间距均满足下限，专门测**不误报**） | `dfm-guard run case3_baseline` | **共 0 条**（致命 0 / 加价 0 / 拖延 0），退出码 `0` |
 
@@ -563,9 +563,9 @@ dfm-guard run case1_clearance --apply
 
 ```text
 案例: case1_clearance
-修复前: 共 4 条 (致命 4 / 加价 0 / 拖延 0)
+修复前: 共 3 条 (致命 3 / 加价 0 / 拖延 0)
 已应用: 3 条；转人工: 0 条
-已解决: 4 条；新增回归: 0 条
+已解决: 3 条；新增回归: 0 条
 修复后: 共 0 条 (致命 0 / 加价 0 / 拖延 0)
 
 ✅ 修复后无致命违例，可进入下单前人工复核。
@@ -592,7 +592,7 @@ dfm-guard run case2_mask --apply
 
 ```text
 案例: case2_mask
-修复前: 共 3 条 (致命 2 / 加价 2 / 拖延 0)
+修复前: 共 3 条 (致命 1 / 加价 2 / 拖延 0)
 已应用: 2 条；转人工: 1 条
 已解决: 2 条；新增回归: 0 条
 修复后: 共 1 条 (致命 0 / 加价 1 / 拖延 0)
@@ -648,10 +648,10 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **327 collected**（离线 **320 passed** / 7 skipped 需桌面端 / 0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **340 collected**（离线 **333 passed** / 7 skipped 需桌面端 / 0 failed） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **13 条** | `dfm-guard rules` |
-| 案例 1 检出数 | 4 条 | **4 条**（致命 4 / 加价 0） | `dfm-guard run case1_clearance` |
-| 案例 2 检出数 | 4 条 | **4 条**（致命 2 / 加价 2） | `dfm-guard run case2_mask` |
+| 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
+| 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
 | 案例 3 误报数 | 0 条 | **0 条** | `dfm-guard run case3_baseline` |
 | 案例 1 自动修复率 | ≥ 75% | **100%**（4/4 自动，修复后 0 条） | `run case1_clearance --apply` |
 | 案例 2 自动修复率 | ≥ 50% | **75%**（3/4 自动，1 条转人工） | `run case2_mask --apply` |
@@ -687,11 +687,11 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | # | 模型 / 宿主 | 版本或型号 | case1 | case2 | case3 | 通过 | 备注 |
 |---|---|---|---|---|---|---|---|
-| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 4 条 / 致命 4 | 4 条 / 致命 2 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
+| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 3 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
 | 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 | 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 
-评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 4 条 / 致命 4，case2 = 4 条 / 致命 2，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
+评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 3 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
 ---
 
@@ -916,7 +916,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 327 项 pytest
+├── tests/                             # 340 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：13 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1189,7 +1189,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 327 项 |
+| 1 | 全量单测 | 340 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1222,7 +1222,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 320 passed, 7 skipped in 55.00s ==============================
+============================= 333 passed, 7 skipped in 55.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1262,7 +1262,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：327 项测试的框架。
+- **pytest**（MIT）：340 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

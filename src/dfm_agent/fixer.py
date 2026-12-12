@@ -23,6 +23,7 @@ from .models import (
     FixAction,
     Geometry,
     Pad,
+    Point,
     Via,
     Violation,
     pad_aabb,
@@ -113,12 +114,31 @@ def _fix_one(
         p1, p2 = pads.get(v.objects[0]), pads.get(v.objects[1])
         if p1 is None or p2 is None:
             return _manual(v, "焊盘对象缺失")
+        # 封装完整性保护：同一器件内部焊盘禁止拆散单动，必须人工更换/修改封装
+        if p1.component and p1.component == p2.component:
+            return _manual(
+                v,
+                f"同一封装 {p1.component} 内部焊盘间距不足，禁止单独移动焊盘，请人工调整封装",
+            )
         limit = float(
             cfg["min_pad_to_pad_mm"]
             if rid == "clearance_pad_pad"
             else cfg["min_soldermask_bridge_mm"]
         )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
+        if p2.component:
+            comp_pads = [p for p in pads.values() if p.component == p2.component]
+            shift_dx, shift_dy, sector_note = _choose_feasible_pad_shift(
+                p2, p1, need, limit, pads, vias, board, cfg, group_pads=comp_pads
+            )
+            return Fix(
+                violation_id=v.vid,
+                action=FixAction.MOVE_COMPONENT,
+                target=p2.component,
+                params={"dx": shift_dx, "dy": shift_dy},
+                expect=f"整体平移器件 {p2.component}：间距 {(v.measured or 0):.3f} → ≥{limit:.3f} mm{sector_note}",
+                confidence=0.92,
+            )
         shift_dx, shift_dy, sector_note = _choose_feasible_pad_shift(
             p2, p1, need, limit, pads, vias, board, cfg
         )
@@ -188,13 +208,22 @@ def _fix_one(
             ]
             _, axis, delta, side = min(options, key=lambda t: t[0])
             dx, dy = (delta, 0.0) if axis == 0.0 else (0.0, delta)
+            if pad.component:
+                return Fix(
+                    violation_id=v.vid,
+                    action=FixAction.MOVE_COMPONENT,
+                    target=pad.component,
+                    params={"dx": dx, "dy": dy},
+                    expect=f"板边距 {(v.measured or 0):.3f} → {limit:.3f} mm（整体平移器件 {pad.component} 向{side}内移）",
+                    confidence=0.70,
+                )
             return Fix(
                 violation_id=v.vid,
                 action=FixAction.MOVE_PAD,
                 target=obj_id,
                 params={"dx": dx, "dy": dy},
                 expect=f"板边距 {(v.measured or 0):.3f} → {limit:.3f} mm（向{side}内移）",
-                confidence=0.8,
+                confidence=0.70,
             )
         if obj_id in vias and board is not None:
             via = vias[obj_id]
@@ -214,7 +243,7 @@ def _fix_one(
                 target=obj_id,
                 params={"dx": dx, "dy": dy},
                 expect=f"板边距 {(v.measured or 0):.3f} → {limit:.3f} mm（向{side}内移）",
-                confidence=0.8,
+                confidence=0.70,
             )
         return _manual(v, "板边距修复需人工确认方向")
 
@@ -290,8 +319,12 @@ def apply_fixes(
             if obj is None:
                 skipped.append(f)
                 continue
-            obj.x += float(f.params.get("dx", 0.0))
-            obj.y += float(f.params.get("dy", 0.0))
+            dx = float(f.params.get("dx", 0.0))
+            dy = float(f.params.get("dy", 0.0))
+            obj.x += dx
+            obj.y += dy
+            if obj.points:
+                obj.points = [Point(pt.x + dx, pt.y + dy) for pt in obj.points]
             applied.append(f)
             continue
 
@@ -324,12 +357,23 @@ def apply_fixes(
             continue
 
         if f.action == FixAction.MOVE_COMPONENT:
+            dx = float(f.params.get("dx", 0.0))
+            dy = float(f.params.get("dy", 0.0))
             obj = vias.get(f.target)
-            if obj is None:
+            if obj is not None:
+                obj.x += dx
+                obj.y += dy
+                applied.append(f)
+                continue
+            comp_pads = [p for p in new.pads if p.component == f.target]
+            if not comp_pads:
                 skipped.append(f)
                 continue
-            obj.x += float(f.params.get("dx", 0.0))
-            obj.y += float(f.params.get("dy", 0.0))
+            for p in comp_pads:
+                p.x += dx
+                p.y += dy
+                if p.points:
+                    p.points = [Point(pt.x + dx, pt.y + dy) for pt in p.points]
             applied.append(f)
             continue
 
@@ -353,11 +397,16 @@ def _choose_feasible_pad_shift(
     vias: dict[str, Via],
     board: Any,
     cfg: dict[str, Any],
+    group_pads: list[Pad] | None = None,
 ) -> tuple[float, float, str]:
     """可行方向扇区预检：优先沿连线外移；若该方向会撞邻近异网焊盘/过孔或越板边，
-    则在 12 个候选扇区方向中挑选净空最大的自由方向，避免密集板上盲推回滚。
+    则在 12 个候选扇区方向中以「板内 > 无碰撞 > 位移最小 > 净空更大」排序挑选方向。
+    当提供 group_pads 时，对整个封装所有焊盘同步做刚体碰撞检测。
     """
     from dataclasses import replace as _dc_replace
+
+    moving_group = group_pads if group_pads else [moving]
+    group_ids = {p.id for p in moving_group}
 
     dx0, dy0 = moving.x - other.x, moving.y - other.y
     dist0 = math.hypot(dx0, dy0)
@@ -369,36 +418,52 @@ def _choose_feasible_pad_shift(
 
     neighbor_pads = [
         p for p in pads.values()
-        if p.id not in (moving.id, other.id)
-        and p.layer == moving.layer
-        and (not moving.net or not p.net or p.net != moving.net)
-        and math.hypot(p.x - moving.x, p.y - moving.y) <= max(p.w, p.h) + max(moving.w, moving.h) + need * 5.0 + 2.0
+        if p.id not in group_ids and p.id != other.id
+        and any(
+            p.layer == mp.layer
+            and (not mp.net or not p.net or p.net != mp.net)
+            and math.hypot(p.x - mp.x, p.y - mp.y) <= max(p.w, p.h) + max(mp.w, mp.h) + need * 5.0 + 2.0
+            for mp in moving_group
+        )
     ]
     neighbor_vias = [
         vi for vi in vias.values()
-        if (not moving.net or not vi.net or vi.net != moving.net)
-        and math.hypot(vi.x - moving.x, vi.y - moving.y) <= vi.pad + max(moving.w, moving.h) + need * 5.0 + 2.0
+        if any(
+            (not mp.net or not vi.net or vi.net != mp.net)
+            and math.hypot(vi.x - mp.x, vi.y - mp.y) <= vi.pad + max(mp.w, mp.h) + need * 5.0 + 2.0
+            for mp in moving_group
+        )
     ]
 
     other_sh = pad_shape(other)
     has_board = board is not None and getattr(board, "width", 0.0) > 0 and getattr(board, "height", 0.0) > 0
 
     def _eval(cand_dx: float, cand_dy: float) -> tuple[bool, bool, float]:
-        cand = _dc_replace(moving, x=moving.x + cand_dx, y=moving.y + cand_dy)
-        sh = pad_shape(cand)
-        solves_target = shape_distance(sh, other_sh) >= limit - 1e-4
         in_board = True
-        if has_board:
-            in_board = shape_to_board_edge(sh, board) >= edge_limit - 1e-4
         min_clr = float("inf")
-        for np in neighbor_pads:
-            d = shape_distance(sh, pad_shape(np)) - limit
-            if d < min_clr:
-                min_clr = d
-        for nv in neighbor_vias:
-            d = shape_distance(sh, via_pad_shape(nv)) - via_limit
-            if d < min_clr:
-                min_clr = d
+        solves_target = False
+        for mp in moving_group:
+            pts = [Point(pt.x + cand_dx, pt.y + cand_dy) for pt in mp.points] if mp.points else None
+            cand = _dc_replace(mp, x=mp.x + cand_dx, y=mp.y + cand_dy, points=pts)
+            sh = pad_shape(cand)
+            if mp.id == moving.id:
+                solves_target = shape_distance(sh, other_sh) >= limit - 1e-4
+            if has_board and shape_to_board_edge(sh, board) < edge_limit - 1e-4:
+                in_board = False
+            for np in neighbor_pads:
+                if np.layer != mp.layer:
+                    continue
+                if mp.net and np.net and np.net == mp.net:
+                    continue
+                d = shape_distance(sh, pad_shape(np)) - limit
+                if d < min_clr:
+                    min_clr = d
+            for nv in neighbor_vias:
+                if mp.net and nv.net and nv.net == mp.net:
+                    continue
+                d = shape_distance(sh, via_pad_shape(nv)) - via_limit
+                if d < min_clr:
+                    min_clr = d
         return solves_target, in_board, min_clr
 
     # 1. 快速路径：原始 0° 方向无碰撞且不越板边，直接沿用
@@ -424,7 +489,7 @@ def _choose_feasible_pad_shift(
             if not ok_t:
                 continue
             clr_ok = 1 if mclr >= -1e-4 else 0
-            score = (1 if ok_b else 0, clr_ok, min(mclr, 0.5), -st, -abs(deg))
+            score = (1 if ok_b else 0, clr_ok, -round(st, 6), min(mclr, 0.5), -abs(deg))
             if best_score is None or score > best_score:
                 best_score = score
                 best_shift = (cdx, cdy)

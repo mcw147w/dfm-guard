@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .models import Board, Geometry, Pad, Point, Silkscreen, Track, Via, Zone
+from .models import Board, Geometry, Pad, Point, Silkscreen, Track, Via, Zone, is_copper_layer
 
 
 class ExtractError(RuntimeError):
@@ -180,6 +180,10 @@ def from_dict(data: dict[str, Any]) -> Geometry:
             points=[Point(float(pt[0]), float(pt[1])) for pt in p["points"]]
             if p.get("points") else None,
             paste_ratio=float(p["paste_ratio"]) if "paste_ratio" in p else None,
+            hole_diameter=float(p["hole_diameter"]) if p.get("hole_diameter") is not None else None,
+            hole_length=float(p["hole_length"]) if p.get("hole_length") is not None else None,
+            plated=bool(p.get("plated", True)),
+            component=str(p.get("component") or ""),
         )
         for p in (data.get("pads") or [])
     ]
@@ -317,6 +321,8 @@ return {
     pad: safe(() => p.getState_Pad()),
     layer: safe(() => p.getState_Layer()),
     hole: safe(() => p.getState_Hole()),
+    plated: safe(() => p.getState_Plated()),
+    component: safe(() => p.getState_ComponentPrimitiveId() || ""),
     padNumber: safe(() => p.getState_PadNumber()),
   })),
   vias: vias.map(v => ({
@@ -471,7 +477,7 @@ def _outline_mm(data: dict[str, Any]) -> tuple[float, float, float, float]:
 
 
 def _normalize_lceda_layer(raw_layer: Any, *, has_hole: bool = False) -> str:
-    """将 EasyEDA Pro 数字层号/名称归一化为标准铜层名（防止 1/2/99 与 top/bottom 失配导致插件焊盘漏检）。"""
+    """将 EasyEDA Pro 数字层号/名称归一化为标准层名（铜层/丝印层/机械与板框层严格分流）。"""
     if raw_layer is None:
         return "through" if has_hole else "top"
     s = str(raw_layer).strip().lower()
@@ -479,8 +485,30 @@ def _normalize_lceda_layer(raw_layer: Any, *, has_hole: bool = False) -> str:
         return "top"
     if s in ("2", "bottom", "bottomlayer", "l2"):
         return "bottom"
+    if s in ("3", "top_silk", "topsilk", "topsilkscreen", "top_silkscreen"):
+        return "top_silk"
+    if s in ("4", "bottom_silk", "bottomsilk", "bottomsilkscreen", "bottom_silkscreen"):
+        return "bottom_silk"
+    if s in ("5", "top_solder_mask", "topsoldermask"):
+        return "top_solder_mask"
+    if s in ("6", "bottom_solder_mask", "bottomsoldermask"):
+        return "bottom_solder_mask"
+    if s in ("7", "top_paste_mask", "toppastemask"):
+        return "top_paste_mask"
+    if s in ("8", "bottom_paste_mask", "bottompastemask"):
+        return "bottom_paste_mask"
+    if s in ("9", "top_assembly", "topassembly"):
+        return "top_assembly"
+    if s in ("10", "bottom_assembly", "bottomassembly"):
+        return "bottom_assembly"
+    if s in ("11", "outline", "boardoutline", "board_outline"):
+        return "outline"
     if s in ("12", "99", "multi", "multilayer", "through", "all", "pth"):
         return "through"
+    if s in ("13", "document", "doc"):
+        return "document"
+    if s in ("14", "mechanical", "mech"):
+        return "mechanical"
     if s.isdigit():
         return f"inner_{s}"
     return s
@@ -522,6 +550,14 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         if unknown:
             unknown_shapes += 1
         hole_d, hole_l = _parse_lceda_hole_mm(raw.get("hole"), mil=mil)
+        raw_hole = raw.get("hole")
+        raw_plated = raw.get("plated")
+        if raw_plated is False or str(raw.get("padType") or "").upper() == "NPTH":
+            is_plated = False
+        elif isinstance(raw_hole, dict) and raw_hole.get("plated") is False:
+            is_plated = False
+        else:
+            is_plated = True
         norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None))
         is_through = (norm_layer == "through") or (hole_d is not None)
         pads.append(Pad(
@@ -536,6 +572,8 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
             paste=not is_through,
             hole_diameter=hole_d,
             hole_length=hole_l,
+            plated=is_plated,
+            component=str(raw.get("component") or ""),
             points=[Point(p.x * mil - ox, p.y * mil - oy) for p in pts] if pts else None,
         ))
 
@@ -551,6 +589,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         ))
 
     tracks: list[Track] = []
+    silks: list[Silkscreen] = []
     for raw in data.get("lines", []):
         x1 = float(raw.get("x1") or 0.0) * mil - ox
         y1 = float(raw.get("y1") or 0.0) * mil - oy
@@ -558,17 +597,68 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         y2 = float(raw.get("y2") or 0.0) * mil - oy
         if abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9:
             continue
+        norm_layer = _normalize_lceda_layer(raw.get("layer"))
+        lw_mm = float(raw.get("width") or 0.0) * mil
+        if norm_layer in ("top_silk", "bottom_silk"):
+            silks.append(Silkscreen(
+                id=str(raw.get("id") or f"S{len(silks)}"),
+                x=min(x1, x2),
+                y=min(y1, y2),
+                w=abs(x2 - x1),
+                h=abs(y2 - y1),
+                layer=norm_layer,
+                pts=[Point(x1, y1), Point(x2, y2)],
+                stroke=lw_mm if lw_mm > 0 else 0.15,
+            ))
+            continue
+        if not is_copper_layer(norm_layer):
+            continue  # 板框层(11)/机械层(14)/文档层(13)/阻焊/钢网不进入铜走线
         tracks.append(Track(
             id=str(raw.get("id") or f"T{len(tracks)}"),
             net=str(raw.get("net") or ""),
-            width=float(raw.get("width") or 0.0) * mil,
+            width=lw_mm,
             pts=[Point(x1, y1), Point(x2, y2)],
-            layer=_normalize_lceda_layer(raw.get("layer")),
+            layer=norm_layer,
         ))
 
+    for raw in data.get("silks", []):
+        slayer = _normalize_lceda_layer(raw.get("layer") or "top_silk")
+        if slayer not in ("top_silk", "bottom_silk"):
+            slayer = "top_silk"
+        silks.append(Silkscreen(
+            id=str(raw.get("id") or f"S{len(silks)}"),
+            x=float(raw.get("x") or 0.0) * mil - ox,
+            y=float(raw.get("y") or 0.0) * mil - oy,
+            w=float(raw.get("w") or 0.0) * mil,
+            h=float(raw.get("h") or 0.0) * mil,
+            layer=slayer,
+            pts=[Point(float(pt[0]) * mil - ox, float(pt[1]) * mil - oy) for pt in raw["pts"]]
+            if raw.get("pts") else None,
+            stroke=float(raw.get("stroke") or 0.0) * mil or 0.15,
+        ))
+
+    # 动态推导真实层栈，避免 4/6 层板被硬编码成 2 层
+    board_raw = data.get("board") or {}
+    raw_stack = board_raw.get("layer_stack") if isinstance(board_raw, dict) else None
+    if isinstance(raw_stack, list) and len(raw_stack) >= 2:
+        layer_stack = [str(x) for x in raw_stack]
+    else:
+        inner_layers = sorted(
+            {obj.layer for obj in (*pads, *tracks) if obj.layer.startswith("inner_")},
+            key=lambda name: (int(name.split("_", 1)[1]) if name.split("_", 1)[1].isdigit() else 999, name),
+        )
+        total_layers = 2 + len(inner_layers)
+        layer_stack = [f"L{i}" for i in range(1, total_layers + 1)]
+
+    nets: dict[str, int] = {}
+    for obj in (*pads, *vias, *tracks):
+        net_name = (obj.net or "").strip()
+        if net_name:
+            nets[net_name] = nets.get(net_name, 0) + 1
+
     return Geometry(
-        board=Board(width=bw, height=bh, layer_stack=["L1", "L4"]),
-        pads=pads, vias=vias, tracks=tracks, silks=[], nets={},
+        board=Board(width=bw, height=bh, layer_stack=layer_stack),
+        pads=pads, vias=vias, tracks=tracks, silks=silks, nets=nets,
         unknown_pad_shapes=unknown_shapes,
     )
 

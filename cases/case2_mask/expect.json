@@ -1,19 +1,17 @@
 {
   "case": "case2_mask",
-  "description": "四层板 60x45 mm（L1/In1_GND/In2_VCC/L4），人工埋入 3 处缺陷：阻焊桥 / 钢网开窗比 / 丝印压焊盘",
-  "expected_total": 4,
-  "expected_fatal": 2,
+  "description": "四层板 60x45 mm（L1/In1_GND/In2_VCC/L4），人工埋入 3 处缺陷：焊盘间距（LDI 1:1 合并阻焊桥）/ 钢网开窗比 / 丝印压焊盘",
+  "expected_total": 3,
+  "expected_fatal": 1,
   "expected_cost": 2,
   "expected_delay": 0,
   "expected_rules": [
     "clearance_pad_pad",
-    "soldermask_bridge",
     "paste_aperture",
     "silk_on_pad"
   ],
   "expected_must_include": [
     "clearance_pad_pad",
-    "soldermask_bridge",
     "paste_aperture",
     "silk_on_pad"
   ],
@@ -33,17 +31,6 @@
         "PAD_C1_2"
       ],
       "detail": "两盘间距 0.080 mm < 官方下限 0.100 mm（网络 GND/VCC，层 top）",
-      "measured": 0.08,
-      "limit": 0.1,
-      "expect_severity": "fatal"
-    },
-    {
-      "rule": "soldermask_bridge",
-      "objects": [
-        "PAD_C1_1",
-        "PAD_C1_2"
-      ],
-      "detail": "LDI 1:1 开窗下阻焊桥 0.080 mm < 官方下限 0.100 mm（层 top）",
       "measured": 0.08,
       "limit": 0.1,
       "expect_severity": "fatal"

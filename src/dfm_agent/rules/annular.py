@@ -50,6 +50,8 @@ class ViaAnnularRing(Rule):
         for pad in geo.pads:
             if pad.hole_diameter is None or pad.hole_diameter <= 0:
                 continue
+            if not pad.plated:
+                continue  # NPTH 无铜安装孔没有铜焊环，不进入有铜插件孔焊环检查
             ring = (min(pad.w, pad.h) - pad.hole_diameter) / 2.0
             if ring >= pth_lim - 1e-12:
                 continue

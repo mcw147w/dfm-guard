@@ -45,8 +45,8 @@ class TestMcpServer:
         })
         assert resp_scan["result"]["isError"] is False
         scan_data = json.loads(resp_scan["result"]["content"][0]["text"])
-        assert scan_data["summary"]["total"] == 4
-        assert scan_data["summary"]["fatal"] == 4
+        assert scan_data["summary"]["total"] == 3
+        assert scan_data["summary"]["fatal"] == 3
         assert len(scan_data["clusters"]) >= 1
 
         out_html = tmp_path / "mcp_mix.html"

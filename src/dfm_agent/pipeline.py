@@ -121,6 +121,14 @@ def _target_aabb(geo: Geometry, target_id: str) -> tuple[float, float, float, fl
     for sk in geo.silks:
         if sk.id == target_id:
             return (sk.x - sk.w / 2.0, sk.y - sk.h / 2.0, sk.x + sk.w / 2.0, sk.y + sk.h / 2.0)
+    comp_boxes = [shape_aabb(pad_shape(p)) for p in geo.pads if p.component == target_id]
+    if comp_boxes:
+        return (
+            min(b[0] for b in comp_boxes),
+            min(b[1] for b in comp_boxes),
+            max(b[2] for b in comp_boxes),
+            max(b[3] for b in comp_boxes),
+        )
     return None
 
 

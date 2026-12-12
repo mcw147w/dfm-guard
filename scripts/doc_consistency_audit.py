@@ -44,7 +44,7 @@ for pat, label in [
 # 反向：不应再有旧规则数/过期测试数表述
 bad_rules = re.findall(r"(?<!原 )(?:11|12) 条工艺规则|已注册规则 (?:11|12) 条", readme)
 check("README 无旧「11/12 条」表述", len(bad_rules) == 0, f"发现 {len(bad_rules)} 处")
-bad_tests = re.findall(r"257 passed|0 skipped|fatal 3|致命 3|致命 1 / 加价 2|环宽正好 0\.100", readme)
+bad_tests = re.findall(r"257 passed|0 skipped|环宽正好 0\.100", readme)
 check("README 无过期测试数/误导性 0 skipped", len(bad_tests) == 0, f"发现 {bad_tests}")
 
 print("\n=== B. 赛道口径一致 ===")
@@ -83,8 +83,8 @@ check(
 
 print("\n=== E. 三案例数字一致 ===")
 for case, exp_total, exp_fatal in [
-    ("case1_clearance", 4, 4),
-    ("case2_mask", 4, 2),
+    ("case1_clearance", 3, 3),
+    ("case2_mask", 3, 1),
     ("case3_baseline", 0, 0),
 ]:
     out = ROOT / "out" / f"docchk_{case}"

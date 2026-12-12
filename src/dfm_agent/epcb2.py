@@ -672,6 +672,11 @@ def parse_epcb2(path: str | Path) -> StaticResult:
 
                 w_mm = round(mil(pw), 4)
                 h_mm = round(mil(ph_h), 4)
+                is_plated = (
+                    pb.get("plated") is not False
+                    and str(pb.get("padType") or "").upper() != "NPTH"
+                    and str(dp.get("padType") or "").upper() != "NPTH"
+                )
                 res.pads.append({
                     "id": pad_id,
                     "net": net,
@@ -686,6 +691,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                     "paste": not is_tht,
                     "hole_diameter": _extract_pad_hole_mm(pb)[0],
                     "hole_length": _extract_pad_hole_mm(pb)[1],
+                    "plated": is_plated,
+                    "component": des or cid,
                 })
                 fp_valid_pads += 1
                 instantiated += 1

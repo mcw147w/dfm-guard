@@ -20,11 +20,11 @@ def _run(case: str):
 class TestCase1FixLoop:
     def test_before_after(self):
         run = _run("case1_clearance")
-        assert len(run.before.violations) == 4
+        assert len(run.before.violations) == 3
         assert len(run.after.violations) == 0
         assert len(run.applied) == 3
-        assert len(run.skipped) == 0  # 重复修复已由前序动作覆盖，不产生人工动作
-        assert len(run.resolved) == 4
+        assert len(run.skipped) == 0
+        assert len(run.resolved) == 3
         assert run.regressions == []
         assert run.clean
         assert run.improved
@@ -33,12 +33,12 @@ class TestCase1FixLoop:
 class TestCase2FixLoop:
     def test_partial_auto_fix(self):
         run = _run("case2_mask")
-        assert len(run.before.violations) == 4
+        assert len(run.before.violations) == 3
         assert len(run.applied) == 2
-        assert len(run.skipped) == 1  # paste aperture -> manual（重复修复不再计入）
+        assert len(run.skipped) == 1  # paste aperture -> manual
         assert len(run.after.violations) == 1
         assert run.after.fatal_count == 0
-        assert len(run.resolved) == 3
+        assert len(run.resolved) == 2
         assert run.regressions == []
 
 

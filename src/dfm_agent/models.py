@@ -65,6 +65,8 @@ class Pad:
     paste_ratio: float | None = None    # 钢网开窗比；None = 未提供，跳过该项
     hole_diameter: float | None = None  # 插件/槽孔成品孔径 mm（None = 贴片焊盘无钻孔）
     hole_length: float | None = None    # 槽孔（Slot/Oval）长轴 mm；> hole_diameter 时按胶囊槽孔建模
+    plated: bool = True                 # False = NPTH 无铜安装孔，不进入有铜焊环检查
+    component: str = ""                 # 所属器件/封装位号（非空时禁止拆散单动焊盘）
 
 
 @dataclass
@@ -405,6 +407,36 @@ def track_aabb(track: Track) -> tuple[float, float, float, float]:
 # --------------------------------------------------------------------------
 # 网络关系判定（空网语义）
 # --------------------------------------------------------------------------
+NON_COPPER_LAYER_KEYWORDS = (
+    "silk", "outline", "board", "mech", "doc", "mask",
+    "paste", "assy", "assembly", "courtyard", "fab",
+    "keepout", "3d", "hole", "npth", "comment",
+)
+
+
+def is_copper_layer(layer: str | None) -> bool:
+    """判断层名是否为铜层（顶层/底层/内层/通孔），排除丝印、板框、机械、阻焊、钢网等非铜层。"""
+    if layer is None:
+        return True
+    s = str(layer).strip().lower()
+    if not s:
+        return True
+    if any(k in s for k in NON_COPPER_LAYER_KEYWORDS):
+        return False
+    if s in ("top", "bottom", "through", "multi", "all", "1", "2", "12", "99", "pth"):
+        return True
+    if s.isdigit():
+        n = int(s)
+        return n in (1, 2, 12, 99) or n >= 15
+    if s.startswith(("inner", "sig", "gnd", "pwr", "plane")):
+        return True
+    if len(s) >= 2 and s[0] == "l" and s[1:].isdigit():
+        return True
+    if len(s) >= 3 and s.startswith("in") and s[2].isdigit():
+        return True
+    return False
+
+
 def net_relation(a: str | None, b: str | None) -> str:
     """判定两个对象是否同网。
 

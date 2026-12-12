@@ -1,19 +1,17 @@
 {
   "case": "case1_clearance",
-  "description": "双层小板 40x30 mm（L1/L2），人工埋入 4 处缺陷：焊盘间距 / 阻焊桥 / 过孔环宽 / 线宽",
-  "expected_total": 4,
-  "expected_fatal": 4,
+  "description": "双层小板 40x30 mm（L1/L2），人工埋入 3 处缺陷：焊盘间距（LDI 1:1 合并阻焊桥）/ 过孔环宽 / 线宽",
+  "expected_total": 3,
+  "expected_fatal": 3,
   "expected_cost": 0,
   "expected_delay": 0,
   "expected_rules": [
     "clearance_pad_pad",
-    "soldermask_bridge",
     "via_annular_ring",
     "trace_width"
   ],
   "expected_must_include": [
     "clearance_pad_pad",
-    "soldermask_bridge",
     "via_annular_ring",
     "trace_width"
   ],
@@ -34,17 +32,6 @@
         "PAD_R1_2"
       ],
       "detail": "两盘间距 0.080 mm < 官方下限 0.100 mm（网络 VCC/LED_A，层 top）",
-      "measured": 0.08,
-      "limit": 0.1,
-      "expect_severity": "fatal"
-    },
-    {
-      "rule": "soldermask_bridge",
-      "objects": [
-        "PAD_R1_1",
-        "PAD_R1_2"
-      ],
-      "detail": "LDI 1:1 开窗下两盘阻焊桥 0.080 mm < 官方下限 0.100 mm（层 top）",
       "measured": 0.08,
       "limit": 0.1,
       "expect_severity": "fatal"

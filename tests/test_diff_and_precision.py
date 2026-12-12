@@ -82,7 +82,7 @@ class TestDiffAndDryRun:
         rep = diff_files(before, after, cfg=load_config())
         assert rep.verdict == "improved_clean"
         assert rep.exit_code() == 0
-        assert len(rep.resolved) == 4
+        assert len(rep.resolved) == 3
         assert len(rep.introduced) == 0
 
         html_out = tmp_path / "diff.html"
@@ -101,7 +101,7 @@ class TestDiffAndDryRun:
         assert rc == 1
         data = json.loads(capsys.readouterr().out)
         assert data["verdict"] == "regressed"
-        assert data["summary"]["introduced_fatal_count"] == 4
+        assert data["summary"]["introduced_fatal_count"] == 3
 
     def test_scan_apply_dry_run_blocks_disk_writeback(self, tmp_path, capsys):
         """--apply --dry-run 必须只输出预演摘要与回滚列表，绝不在磁盘创建 --write-project 目录。"""
@@ -139,4 +139,4 @@ class TestDiffAndDryRun:
         assert resp is not None and resp["result"]["isError"] is False
         data = json.loads(resp["result"]["content"][0]["text"])
         assert data["verdict"] == "improved_clean"
-        assert data["summary"]["resolved_count"] == 4
+        assert data["summary"]["resolved_count"] == 3
