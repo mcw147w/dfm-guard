@@ -14,7 +14,6 @@ from ..geometry_engine import (
     pad_shape,
     shape_aabb,
     shape_distance,
-    shape_intersects,
     silk_shapes,
 )
 from ..models import Geometry, Point, Severity, Violation, net_relation
@@ -129,10 +128,39 @@ class SilkOnPad(Rule):
         out: list[Violation] = []
         if not geo.silks or not geo.pads:
             return out
+        text_dims = bool(cfg.get("check_silk_text_dims", False))
         pad_info = [(p, pad_shape(p), shape_aabb(pad_shape(p))) for p in geo.pads]
         for silk in geo.silks:
             sl = str(silk.layer or "top_silk").lower()
             target_side = "bottom" if "bottom" in sl else "top"
+            # 矩形丝印可能是器件外框而非字符；字符间距默认只对折线字符检查，
+            # 需要严格模式时用 check_silk_text_dims 一并覆盖矩形丝印。
+            check_spacing = getattr(silk, "pts", None) is not None or text_dims
+            stroke = float(getattr(silk, "stroke", 0.0) or 0.0)
+            if 0 < stroke < 0.10 - 1e-12:
+                out.append(
+                    self.violate(
+                        f"丝印 {silk.id} 线宽 {stroke:.3f} mm < 下限 0.100 mm",
+                        [silk.id],
+                        cfg,
+                        location=Point(silk.x, silk.y),
+                        measured=stroke,
+                        limit=0.10,
+                        fix_hint=f"加粗 {silk.id} 丝印线宽至 ≥0.10 mm",
+                    )
+                )
+            if text_dims and getattr(silk, "pts", None) is None and 0 < silk.h < 1.0 - 1e-12:
+                out.append(
+                    self.violate(
+                        f"丝印 {silk.id} 字高 {silk.h:.3f} mm < 下限 1.000 mm",
+                        [silk.id],
+                        cfg,
+                        location=Point(silk.x, silk.y),
+                        measured=silk.h,
+                        limit=1.0,
+                        fix_hint=f"增高 {silk.id} 字符至 ≥1.00 mm，或改用矢量字体",
+                    )
+                )
             for sshape in silk_shapes(silk):
                 sbox = shape_aabb(sshape)
                 for pad, pshape, pbox in pad_info:
@@ -140,17 +168,31 @@ class SilkOnPad(Rule):
                     is_th = pl in ("through", "multi", "all", "12", "99") or pad.hole_diameter is not None
                     if not is_th and pl != target_side:
                         continue
-                    if sbox[2] < pbox[0] or pbox[2] < sbox[0] or sbox[3] < pbox[1] or pbox[3] < sbox[1]:
+                    margin = 0.15
+                    if (sbox[2] < pbox[0] - margin or pbox[2] < sbox[0] - margin
+                            or sbox[3] < pbox[1] - margin or pbox[3] < sbox[1] - margin):
                         continue
-                    if not shape_intersects(sshape, pshape):
-                        continue
-                    out.append(
-                        self.violate(
-                            f"丝印 {silk.id} 与焊盘 {pad.id} 相交（层 {silk.layer}）",
-                            [silk.id, pad.id],
-                            cfg,
-                            location=Point(pad.x, pad.y),
-                            fix_hint=f"将 {silk.id} 外移或裁掉压盘部分（保持可读）",
+                    d = shape_distance(sshape, pshape)
+                    if d <= 1e-9:
+                        out.append(
+                            self.violate(
+                                f"丝印 {silk.id} 与焊盘 {pad.id} 相交（层 {silk.layer}）",
+                                [silk.id, pad.id],
+                                cfg,
+                                location=Point(pad.x, pad.y),
+                                fix_hint=f"将 {silk.id} 外移或裁掉压盘部分（保持可读）",
+                            )
                         )
-                    )
+                    elif check_spacing and d < 0.15 - 1e-12:
+                        out.append(
+                            self.violate(
+                                f"丝印 {silk.id} 距焊盘 {pad.id} 仅 {d:.3f} mm < 0.150 mm",
+                                [silk.id, pad.id],
+                                cfg,
+                                location=Point(pad.x, pad.y),
+                                measured=d,
+                                limit=0.15,
+                                fix_hint=f"将 {silk.id} 外移，确保距焊盘 ≥0.15 mm",
+                            )
+                        )
         return out

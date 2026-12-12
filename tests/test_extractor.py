@@ -28,28 +28,30 @@ class TestSessionId:
 
 class TestPadShape:
     def test_ellipse_square_is_circle(self):
-        shape, w, h, pts = _parse_pad_shape(["ELLIPSE", 40, 40])
+        shape, w, h, pts, unknown = _parse_pad_shape(["ELLIPSE", 40, 40])
         assert shape == "circle"
         assert w == 40 and h == 40
         assert pts is None
+        assert unknown is False
 
     def test_ellipse_rect_is_obround(self):
-        shape, w, h, _ = _parse_pad_shape(["ELLIPSE", 60, 40])
+        shape, w, h, _, _ = _parse_pad_shape(["ELLIPSE", 60, 40])
         assert shape == "obround"
         assert w == 60 and h == 40
 
     def test_rect(self):
-        shape, w, h, _ = _parse_pad_shape(["RECT", 60, 30])
+        shape, w, h, _, _ = _parse_pad_shape(["RECT", 60, 30])
         assert shape == "rect"
         assert w == 60 and h == 30
 
     def test_polygon(self):
-        shape, w, h, pts = _parse_pad_shape(
+        shape, w, h, pts, unknown = _parse_pad_shape(
             ["POLYGON", [[0, 0], [100, 0], [100, 50], [0, 50]]]
         )
         assert shape == "polygon"
         assert w == 100 and h == 50
         assert len(pts) == 4
+        assert unknown is False
 
 
 class TestPayload:

@@ -38,6 +38,9 @@ min_board_edge_margin_mm: 0.20   # 官方锣边最小 0.20 mm
 min_track_to_track_mm: 0.10      # 异网走线边到边最小间距 0.10 mm
 min_track_to_pad_mm: 0.10        # 走线到异网焊盘最小间距 0.10 mm
 
+# ---- 修复安全 ----
+min_auto_confidence: 0.80        # 低于该置信度的修复动作自动降级为 MANUAL 转人工
+
 # ---- 钢网 / SMT ----
 paste_aperture_ratio_min: 0.90   # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10   # 上限

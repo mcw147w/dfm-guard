@@ -1145,6 +1145,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         geo=geo,
         vcut_clearance=vcut_clr,
         route_clearance=route_clr,
+        layers=int(getattr(args, "layer", 2) or 2),
     )
 
     if getattr(args, "auto_safe", False) and top_plans:

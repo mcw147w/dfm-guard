@@ -7,7 +7,7 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-311%20passed%20%7C%207%20skipped-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-320%20passed%20%7C%207%20skipped-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则)
@@ -16,7 +16,7 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **13 条嘉立创工艺预检 & 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`docs/demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**311 passed, 7 skipped**，共 318 项）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**320 passed, 7 skipped**，共 327 项）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
 > - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 13 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [全功能演练数据](docs/SHOWCASE_DATA.md)）。
 
@@ -648,7 +648,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **318 collected**（离线 **311 passed** / 7 skipped 需桌面端 / 0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **327 collected**（离线 **320 passed** / 7 skipped 需桌面端 / 0 failed） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **13 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 4 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 4 条 | **4 条**（致命 2 / 加价 2） | `dfm-guard run case2_mask` |
@@ -916,7 +916,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 318 项 pytest
+├── tests/                             # 327 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：13 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1022,6 +1022,7 @@ paste_aperture_ratio_min: 0.90       # 钢网开窗面积比下限
 paste_aperture_ratio_max: 1.10       # 上限
 min_track_to_track_mm: 0.10          # 异网走线边到边最小间距
 min_track_to_pad_mm: 0.10            # 走线到异网焊盘最小间距
+min_auto_confidence: 0.80            # 低于该置信度的修复动作自动降级为 MANUAL 转人工
 min_panel_spacing_mm: 1.60           # 拼板间距下限（邮票孔默认 1.6/2）
 min_panel_rail_mm: 3.00              # 工艺边最小宽度
 min_panel_rail_smt_mm: 5.00          # SMT 需要的工艺边宽度
@@ -1188,7 +1189,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 318 项 |
+| 1 | 全量单测 | 327 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1221,7 +1222,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 311 passed, 7 skipped in 55.00s ==============================
+============================= 320 passed, 7 skipped in 55.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1261,7 +1262,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：318 项测试的框架。
+- **pytest**（MIT）：327 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

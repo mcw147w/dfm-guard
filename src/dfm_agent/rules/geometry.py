@@ -11,7 +11,7 @@ from ..geometry_engine import (
     track_shapes,
     via_pad_shape,
 )
-from ..models import Geometry, Point, Severity, Violation
+from ..models import Board, Geometry, Point, Severity, Violation
 from .base import Rule, register
 
 
@@ -51,6 +51,55 @@ class TraceWidth(Rule):
         return out
 
 
+def _vcut_board_edges(board: Board) -> set[str]:
+    """返回与 V-CUT 线重合的板边名（left/right/bottom/top）。"""
+    if not getattr(board, "vcut_enabled", False):
+        return set()
+    lines = getattr(board, "vcut_lines", None) or []
+    tol = 0.05
+    names: set[str] = set()
+    for line in lines:
+        if not isinstance(line, (list, tuple)) or len(line) < 2:
+            continue
+        try:
+            orient = str(line[0]).lower()
+            pos = float(line[1])
+        except (TypeError, ValueError):
+            continue
+        if orient == "v":
+            if abs(pos) <= tol:
+                names.add("left")
+            if abs(pos - board.width) <= tol:
+                names.add("right")
+        elif orient == "h":
+            if abs(pos) <= tol:
+                names.add("bottom")
+            if abs(pos - board.height) <= tol:
+                names.add("top")
+    return names
+
+
+def _edge_limit(
+    shape: Any, board: Board, route_lim: float, vcut_lim: float
+) -> tuple[float, float, bool]:
+    """返回 (到板边距离, 适用下限, 最近边是否为 V-CUT 边)。"""
+    d = shape_to_board_edge(shape, board)
+    vcut_edges = _vcut_board_edges(board)
+    if not vcut_edges:
+        return d, route_lim, False
+    edges = {
+        "left": (Point(0.0, 0.0), Point(0.0, board.height)),
+        "right": (Point(board.width, 0.0), Point(board.width, board.height)),
+        "bottom": (Point(0.0, 0.0), Point(board.width, 0.0)),
+        "top": (Point(0.0, board.height), Point(board.width, board.height)),
+    }
+    dists = {name: shape_to_segment(shape, a, b) for name, (a, b) in edges.items()}
+    nearest = min(dists.values())
+    nearest_edges = [name for name, dv in dists.items() if dv <= nearest + 1e-9]
+    is_vcut = any(name in vcut_edges for name in nearest_edges)
+    return d, (vcut_lim if is_vcut else route_lim), is_vcut
+
+
 @register
 class BoardEdgeMargin(Rule):
     id = "board_edge_margin"
@@ -66,16 +115,20 @@ class BoardEdgeMargin(Rule):
         return f"嘉立创官方工艺：锣边处铜/孔到板框最小 {lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
-        limit = float(cfg["min_board_edge_margin_mm"])
+        route_lim = float(cfg["min_board_edge_margin_mm"])
+        vcut_lim = float(cfg.get("vcut_clearance_mm", 0.40))
         out: list[Violation] = []
 
+        def _note(is_vcut: bool) -> str:
+            return "（V-CUT 边）" if is_vcut else ""
+
         for pad in geo.pads:
-            d = shape_to_board_edge(pad_shape(pad), geo.board)
+            d, limit, is_vcut = _edge_limit(pad_shape(pad), geo.board, route_lim, vcut_lim)
             if d >= limit - 1e-12:
                 continue
             out.append(
                 self.violate(
-                    f"焊盘 {pad.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm",
+                    f"焊盘 {pad.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm{_note(is_vcut)}",
                     [pad.id],
                     cfg,
                     location=Point(pad.x, pad.y),
@@ -86,12 +139,12 @@ class BoardEdgeMargin(Rule):
             )
 
         for via in geo.vias:
-            d = shape_to_board_edge(via_pad_shape(via), geo.board)
+            d, limit, is_vcut = _edge_limit(via_pad_shape(via), geo.board, route_lim, vcut_lim)
             if d >= limit - 1e-12:
                 continue
             out.append(
                 self.violate(
-                    f"过孔 {via.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm",
+                    f"过孔 {via.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm{_note(is_vcut)}",
                     [via.id],
                     cfg,
                     location=Point(via.x, via.y),
@@ -102,13 +155,17 @@ class BoardEdgeMargin(Rule):
             )
 
         for tr in geo.tracks:
-            d = min((shape_to_board_edge(cap, geo.board) for cap in track_shapes(tr)),
-                    default=float("inf"))
-            if d >= limit - 1e-12:
+            hits: list[tuple[float, float, bool]] = []
+            for cap in track_shapes(tr):
+                d, limit, is_vcut = _edge_limit(cap, geo.board, route_lim, vcut_lim)
+                if d < limit - 1e-12:
+                    hits.append((d, limit, is_vcut))
+            if not hits:
                 continue
+            d, limit, is_vcut = min(hits, key=lambda item: item[0])
             out.append(
                 self.violate(
-                    f"走线 {tr.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm",
+                    f"走线 {tr.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm{_note(is_vcut)}",
                     [tr.id],
                     cfg,
                     location=tr.pts[0] if tr.pts else Point(0, 0),

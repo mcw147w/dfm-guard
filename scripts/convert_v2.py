@@ -11,7 +11,6 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
-raw = json.loads((ROOT / "cases/official/raw_v2.json").read_text(encoding="utf-8"))
 
 MIL = 0.0254
 BOARD_W, BOARD_H = 96.52, 49.53  # 官方文档值
@@ -22,7 +21,7 @@ def layer_name(n):
         return "top"
     if n == 2:
         return "bottom"
-    return "inner"
+    return f"inner_{n}"
 
 
 def parse_pad_shape(ps):
@@ -55,87 +54,94 @@ def parse_hole(hl):
     return True, d
 
 
-pads, skipped, shape_stats = [], 0, {}
-for i, p in enumerate(raw["pads"]):
-    x, y = p.get("x"), p.get("y")
-    shape, w, h, _rot_from_shape = parse_pad_shape(p.get("padShape"))
-    if x is None or y is None or w is None:
-        skipped += 1
-        continue
-    is_tht, drill = parse_hole(p.get("hole"))
-    shape_stats[shape] = shape_stats.get(shape, 0) + 1
-    pads.append({
-        "id": p.get("id") or f"PAD_{i}",
-        "net": p.get("net") or "",
-        "x": round(float(x) * MIL, 4),
-        "y": round(float(y) * MIL + BOARD_H, 4),
-        "w": round(w, 4),
-        "h": round(h, 4),
-        "shape": shape,
-        "rot": float(p.get("rotation") or 0),
-        "layer": layer_name(p.get("layer") if isinstance(p.get("layer"), int) else 1),
-        "is_smd": not is_tht,
-        "paste": not is_tht,
-    })
+def main():
+    raw = json.loads((ROOT / "cases/official/raw_v2.json").read_text(encoding="utf-8"))
 
-vias, vskip = [], 0
-for i, v in enumerate(raw["vias"]):
-    x, y = v.get("x"), v.get("y")
-    hd = v.get("holeDiameter")
-    drill = float(hd) * MIL if hd is not None else None
-    dia = v.get("diameter")
-    if None in (x, y, drill, dia):
-        vskip += 1
-        continue
-    vias.append({
-        "id": v.get("id") or f"VIA_{i}",
-        "net": v.get("net") or "",
-        "x": round(float(x) * MIL, 4),
-        "y": round(float(y) * MIL + BOARD_H, 4),
-        "drill": round(drill, 4),
-        "pad": round(float(dia) * MIL, 4),
-    })
+    pads, skipped, shape_stats = [], 0, {}
+    for i, p in enumerate(raw["pads"]):
+        x, y = p.get("x"), p.get("y")
+        shape, w, h, _rot_from_shape = parse_pad_shape(p.get("padShape"))
+        if x is None or y is None or w is None:
+            skipped += 1
+            continue
+        is_tht, drill = parse_hole(p.get("hole"))
+        shape_stats[shape] = shape_stats.get(shape, 0) + 1
+        pads.append({
+            "id": p.get("id") or f"PAD_{i}",
+            "net": p.get("net") or "",
+            "x": round(float(x) * MIL, 4),
+            "y": round(float(y) * MIL + BOARD_H, 4),
+            "w": round(w, 4),
+            "h": round(h, 4),
+            "shape": shape,
+            "rot": float(p.get("rotation") or 0),
+            "layer": layer_name(p.get("layer") if isinstance(p.get("layer"), int) else 1),
+            "is_smd": not is_tht,
+            "paste": not is_tht,
+        })
 
-tracks, tskip = [], 0
-for i, l in enumerate(raw["lines"]):
-    vals = [l.get(k) for k in ("x1", "y1", "x2", "y2", "width")]
-    if any(x is None for x in vals):
-        tskip += 1
-        continue
-    tracks.append({
-        "id": l.get("id") or f"TRK_{i}",
-        "net": l.get("net") or "",
-        "width": round(float(l["width"]) * MIL, 4),
-        "pts": [[round(float(l["x1"]) * MIL, 4), round(float(l["y1"]) * MIL + BOARD_H, 4)],
-                [round(float(l["x2"]) * MIL, 4), round(float(l["y2"]) * MIL + BOARD_H, 4)]],
-        "layer": layer_name(l.get("layer") if isinstance(l.get("layer"), int) else 1),
-    })
+    vias, vskip = [], 0
+    for i, v in enumerate(raw["vias"]):
+        x, y = v.get("x"), v.get("y")
+        hd = v.get("holeDiameter")
+        drill = float(hd) * MIL if hd is not None else None
+        dia = v.get("diameter")
+        if None in (x, y, drill, dia):
+            vskip += 1
+            continue
+        vias.append({
+            "id": v.get("id") or f"VIA_{i}",
+            "net": v.get("net") or "",
+            "x": round(float(x) * MIL, 4),
+            "y": round(float(y) * MIL + BOARD_H, 4),
+            "drill": round(drill, 4),
+            "pad": round(float(dia) * MIL, 4),
+        })
 
-nets = {}
-for o in pads + vias + tracks:
-    if o["net"]:
-        nets[o["net"]] = nets.get(o["net"], 0) + 1
+    tracks, tskip = [], 0
+    for i, l in enumerate(raw["lines"]):
+        vals = [l.get(k) for k in ("x1", "y1", "x2", "y2", "width")]
+        if any(x is None for x in vals):
+            tskip += 1
+            continue
+        tracks.append({
+            "id": l.get("id") or f"TRK_{i}",
+            "net": l.get("net") or "",
+            "width": round(float(l["width"]) * MIL, 4),
+            "pts": [[round(float(l["x1"]) * MIL, 4), round(float(l["y1"]) * MIL + BOARD_H, 4)],
+                    [round(float(l["x2"]) * MIL, 4), round(float(l["y2"]) * MIL + BOARD_H, 4)]],
+            "layer": layer_name(l.get("layer") if isinstance(l.get("layer"), int) else 1),
+        })
 
-out = {
-    "_comment": "官方参考板 prompt-badge-4layer，经 lceda-pro invoke + eda.pcb_Primitive* "
-                "真实提取。焊盘外形来自 getState_Pad()，孔来自 getState_Hole()。"
-                "原始单位 mil，已换算 mm；y 轴已翻转为左下原点。",
-    "board": {
-        "width": BOARD_W, "height": BOARD_H,
-        "layer_stack": ["L1", "In1_GND", "In2_5V", "L4"],
-        "is_panel": False, "vcut_enabled": False,
-    },
-    "pads": pads, "vias": vias, "tracks": tracks,
-    "silks": [], "nets": nets,
-}
+    nets = {}
+    for o in pads + vias + tracks:
+        if o["net"]:
+            nets[o["net"]] = nets.get(o["net"], 0) + 1
 
-dst = ROOT / "cases/official/extracted.json"
-dst.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    out = {
+        "_comment": "官方参考板 prompt-badge-4layer，经 lceda-pro invoke + eda.pcb_Primitive* "
+                    "真实提取。焊盘外形来自 getState_Pad()，孔来自 getState_Hole()。"
+                    "原始单位 mil，已换算 mm；y 轴已翻转为左下原点。",
+        "board": {
+            "width": BOARD_W, "height": BOARD_H,
+            "layer_stack": ["L1", "In1_GND", "In2_5V", "L4"],
+            "is_panel": False, "vcut_enabled": False,
+        },
+        "pads": pads, "vias": vias, "tracks": tracks,
+        "silks": [], "nets": nets,
+    }
 
-print(f"焊盘 {len(pads)}（跳过 {skipped}）")
-print(f"过孔 {len(vias)}（跳过 {vskip}）")
-print(f"走线 {len(tracks)}（跳过 {tskip}）")
-print(f"网络 {len(nets)}  空网焊盘 {sum(1 for p in pads if not p['net'])}")
-print(f"形状分布 {shape_stats}")
-ws = sorted(p["w"] for p in pads)
-print(f"焊盘宽度 min/med/max: {ws[0]:.3f} / {ws[len(ws)//2]:.3f} / {ws[-1]:.3f} mm")
+    dst = ROOT / "cases/official/extracted.json"
+    dst.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    print(f"焊盘 {len(pads)}（跳过 {skipped}）")
+    print(f"过孔 {len(vias)}（跳过 {vskip}）")
+    print(f"走线 {len(tracks)}（跳过 {tskip}）")
+    print(f"网络 {len(nets)}  空网焊盘 {sum(1 for p in pads if not p['net'])}")
+    print(f"形状分布 {shape_stats}")
+    ws = sorted(p["w"] for p in pads)
+    print(f"焊盘宽度 min/med/max: {ws[0]:.3f} / {ws[len(ws)//2]:.3f} / {ws[-1]:.3f} mm")
+
+
+if __name__ == "__main__":
+    main()

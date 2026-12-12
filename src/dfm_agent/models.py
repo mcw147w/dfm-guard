@@ -142,12 +142,13 @@ class Geometry:
     silks: list[Silkscreen] = field(default_factory=list)
     zones: list[Zone] = field(default_factory=list)
     nets: dict[str, int] = field(default_factory=dict)
+    unknown_pad_shapes: int = 0   # 解析时无法识别、按 24×24 mil 兜底的焊盘数
 
     def pads_on(self, layer: str) -> list[Pad]:
         return [p for p in self.pads if p.layer == layer]
 
     def stats(self) -> dict[str, int]:
-        return {
+        out = {
             "pads": len(self.pads),
             "vias": len(self.vias),
             "tracks": len(self.tracks),
@@ -155,6 +156,9 @@ class Geometry:
             "zones": len(self.zones),
             "nets": len(self.nets),
         }
+        if self.unknown_pad_shapes:
+            out["unknown_pad_shapes"] = self.unknown_pad_shapes
+        return out
 
 
 # --------------------------------------------------------------------------

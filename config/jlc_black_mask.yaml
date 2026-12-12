@@ -21,6 +21,8 @@ min_trace_width_mm: 0.10
 min_board_edge_margin_mm: 0.20
 min_track_to_track_mm: 0.10
 min_track_to_pad_mm: 0.10
+
+min_auto_confidence: 0.80        # 低于该置信度的修复动作自动降级为 MANUAL 转人工
 paste_aperture_ratio_min: 0.90
 paste_aperture_ratio_max: 1.10
 min_panel_spacing_mm: 1.60

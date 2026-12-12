@@ -47,6 +47,7 @@ REQUIRED_KEYS = (
     "min_board_edge_margin_mm",
     "min_track_to_track_mm",
     "min_track_to_pad_mm",
+    "min_auto_confidence",
     "paste_aperture_ratio_min",
     "paste_aperture_ratio_max",
     "min_panel_spacing_mm",

@@ -393,34 +393,45 @@ def _bbox_of_raw(data: dict[str, Any]) -> tuple[float, float]:
     return max(xs) + 2.0, max(ys) + 2.0
 
 
-def _parse_pad_shape(raw: Any) -> tuple[str, float, float, list[Point] | None]:
-    """把 getState_Pad() 的返回值转成 (shape, w, h, points)。单位 mil。
+KNOWN_PAD_SHAPES = {
+    "rect", "rectangle", "square", "circle", "ellipse",
+    "oval", "obround", "capsule", "polygon",
+}
+
+
+def _parse_pad_shape(raw: Any) -> tuple[str, float, float, list[Point] | None, bool]:
+    """把 getState_Pad() 的返回值转成 (shape, w, h, points, unknown)。单位 mil。
 
     EasyEDA Pro 的 tag 实测有 RECT / OVAL / ELLIPSE / POLYGON；OVAL 是
     长圆形（obround），必须走胶囊分支，否则会被当成兜底方块，导致相邻
-    细长焊盘假性重叠。R
+    细长焊盘假性重叠。未知 tag 保留 24×24 mil 兜底尺寸以防崩溃，但把
+    unknown 标记出来，由 Geometry 统计进 geometry_stats["unknown_pad_shapes"]。
     """
     if isinstance(raw, dict):
         shape = str(raw.get("shape") or raw.get("type") or "rect").lower()
+        unknown = shape not in KNOWN_PAD_SHAPES
         w = _pick_number(raw, ("w", "width", "x", "diameter"), 24.0)
         h = _pick_number(raw, ("h", "height", "y", "diameter"), 24.0)
         pts = raw.get("points")
         points = [Point(float(p[0]), float(p[1])) for p in pts] if pts else None
         if shape in ("oval", "obround", "capsule"):
-            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None)
-        return ("circle" if shape in ("ellipse", "circle") and abs(w - h) < 1e-6 else shape, w, h, points)
+            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None, False)
+        return (
+            "circle" if shape in ("ellipse", "circle") and abs(w - h) < 1e-6 else shape,
+            w, h, points, unknown,
+        )
     if isinstance(raw, (list, tuple)) and raw:
         tag = str(raw[0]).upper()
         if tag in ("ELLIPSE", "CIRCLE", "OVAL", "OBROUND", "ROUND", "CAPSULE") and len(raw) >= 3:
             w, h = float(raw[1]), float(raw[2])
-            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None)
+            return ("circle" if abs(w - h) < 1e-6 else "obround", w, h, None, False)
         if tag in ("RECT", "RECTANGLE", "SQUARE") and len(raw) >= 3:
-            return ("rect", float(raw[1]), float(raw[2]), None)
+            return ("rect", float(raw[1]), float(raw[2]), None, False)
         if tag in ("POLYGON",) and len(raw) >= 2 and isinstance(raw[1], (list, tuple)):
             pts = [Point(float(p[0]), float(p[1])) for p in raw[1]]
             xs, ys = [p.x for p in pts], [p.y for p in pts]
-            return ("polygon", max(xs) - min(xs), max(ys) - min(ys), pts)
-    return ("rect", 24.0, 24.0, None)
+            return ("polygon", max(xs) - min(xs), max(ys) - min(ys), pts, False)
+    return ("rect", 24.0, 24.0, None, True)
 
 
 def _outline_mm(data: dict[str, Any]) -> tuple[float, float, float, float]:
@@ -505,8 +516,11 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
     bw, bh, ox, oy = _outline_mm(data)
 
     pads: list[Pad] = []
+    unknown_shapes = 0
     for raw in data.get("pads", []):
-        shape, w, h, pts = _parse_pad_shape(raw.get("pad"))
+        shape, w, h, pts, unknown = _parse_pad_shape(raw.get("pad"))
+        if unknown:
+            unknown_shapes += 1
         hole_d, hole_l = _parse_lceda_hole_mm(raw.get("hole"), mil=mil)
         norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None))
         is_through = (norm_layer == "through") or (hole_d is not None)
@@ -555,6 +569,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
     return Geometry(
         board=Board(width=bw, height=bh, layer_stack=["L1", "L4"]),
         pads=pads, vias=vias, tracks=tracks, silks=[], nets={},
+        unknown_pad_shapes=unknown_shapes,
     )
 
 

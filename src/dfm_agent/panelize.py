@@ -36,6 +36,16 @@ from typing import Any
 
 MIL_PER_MM = 1.0 / 0.0254
 
+#: 嘉立创 2026-09-21 公告口径：单/双面板材 410 元/㎡，4 层及以上 460 元/㎡
+JLC_PRICE_PER_M2_2L = 410.0
+JLC_PRICE_PER_M2_4L = 460.0
+COST_DISCLAIMER = "仅板材面积估算，不含工程费、表面处理、运费及阶梯价"
+
+
+def default_price_per_m2(layers: int) -> float:
+    """按层数返回默认板材单价（元/㎡）。1/2 层 410，4 层及以上 460。"""
+    return JLC_PRICE_PER_M2_4L if int(layers) >= 4 else JLC_PRICE_PER_M2_2L
+
 
 class CutType(str, Enum):
     VCUT = "vcut"        # V 割
@@ -263,8 +273,8 @@ class QtyPlan:
 
 
 def solve_for_qty(board_w: float, board_h: float, need_qty: int,
-                  spec: PanelSpec, price_per_m2: float = 410.0,
-                  max_surplus_ratio: float = 0.30) -> QtyPlan | None:
+                  spec: PanelSpec, price_per_m2: float | None = None,
+                  max_surplus_ratio: float = 0.30, layers: int = 2) -> QtyPlan | None:
     """按订单量反推最省料的拼板方案。
 
     为什么需要：
@@ -277,6 +287,8 @@ def solve_for_qty(board_w: float, board_h: float, need_qty: int,
     做法：枚举所有可行 (rows, cols, 朝向)，算需要几块拼板、
     总用料面积、总价，取总价最低者（并列时取余量小者）。
     """
+    if price_per_m2 is None:
+        price_per_m2 = default_price_per_m2(layers)
     if board_w <= 0 or board_h <= 0 or need_qty <= 0:
         return None
 
@@ -326,8 +338,11 @@ def solve_for_qty(board_w: float, board_h: float, need_qty: int,
 
 
 def compare_max_vs_qty(board_w: float, board_h: float, need_qty: int,
-                       spec: PanelSpec, price_per_m2: float = 410.0) -> dict:
+                       spec: PanelSpec, price_per_m2: float | None = None,
+                       layers: int = 2) -> dict:
     """对比「最大利用率方案」与「按订单量最优方案」的成本差。"""
+    if price_per_m2 is None:
+        price_per_m2 = default_price_per_m2(layers)
     max_util = solve_grid(board_w, board_h, spec)
     qty_plan = solve_for_qty(board_w, board_h, need_qty, spec, price_per_m2)
 
@@ -411,12 +426,14 @@ def vcut_plan(result: PackingResult, board_w: float, board_h: float,
 
 def panel_cost(result: PackingResult, board_w: float, board_h: float,
                need_qty: int, spec: PanelSpec,
-               price_per_m2: float = 410.0) -> dict:
+               price_per_m2: float | None = None, layers: int = 2) -> dict:
     """算拼板的经济性：需要几块拼板、材料利用率、成本对比。
 
     对比基准：不拼板（一片一片做）—— 通常是打样场景；
     拼板的价值在量产：减少贴片次数、提升材料利用率、降低单价。
     """
+    if price_per_m2 is None:
+        price_per_m2 = default_price_per_m2(layers)
     if not result.ok or result.total <= 0:
         return {"ok": False, "reason": result.reason}
 
@@ -442,6 +459,7 @@ def panel_cost(result: PackingResult, board_w: float, board_h: float,
         "cost_if_perfect": round(cost_board_only, 2),
         "cost_actual": round(cost_with_waste, 2),
         "extra_cost": round(cost_with_waste - cost_board_only, 2),
+        "cost_note": COST_DISCLAIMER,
     }
 
 
@@ -753,6 +771,7 @@ class PanelPlanOption:
     tags: list[str] = field(default_factory=list)
     recommended: bool = False
     reason: str = ""
+    cost_note: str = COST_DISCLAIMER
     packing: PackingResult | None = field(default=None, repr=False)
     spec: PanelSpec | None = field(default=None, repr=False)
 
@@ -783,6 +802,7 @@ class PanelPlanOption:
             "tags": list(self.tags),
             "recommended": self.recommended,
             "reason": self.reason,
+            "cost_note": self.cost_note,
         }
 
 
@@ -970,11 +990,12 @@ def recommend_panel_plans(
     board_h: float,
     spec: PanelSpec,
     need_qty: int = 0,
-    price_per_m2: float = 410.0,
+    price_per_m2: float | None = None,
     geo: Any | None = None,
     vcut_clearance: float = 0.40,
     route_clearance: float = 0.20,
     top_k: int = 3,
+    layers: int = 2,
 ) -> list[PanelPlanOption]:
     """综合 100×100mm 特价尺寸框、目标需求量与板边 DFM 约束，生成 TOP-K 候选拼板方案。
 
@@ -985,7 +1006,11 @@ def recommend_panel_plans(
       4. 邮票孔安全替代 / 统一朝向 SMT 方案：解决 V-CUT 板边冲突或满足统一贴片极性
 
     成本口径声明：总料费与单板均摊料费均严格按公开平米板材单价计算，不虚构未公开的动态报价。
+    默认单价按层数分档（1/2 层 410、4 层及以上 460 元/㎡）；仅板材面积估算，
+    不含工程费、表面处理、运费及阶梯价。
     """
+    if price_per_m2 is None:
+        price_per_m2 = default_price_per_m2(layers)
     if board_w <= 0 or board_h <= 0 or top_k <= 0:
         return []
 
@@ -1153,9 +1178,9 @@ def recommend_panel_plans(
         unique_opts.sort(
             key=lambda o: (
                 not o.dfm_safe,
+                not o.within_100x100,
                 o.total_cost_cny,
                 o.surplus,
-                not o.within_100x100,
                 -o.utilization,
             )
         )
@@ -1163,8 +1188,8 @@ def recommend_panel_plans(
         unique_opts.sort(
             key=lambda o: (
                 not o.dfm_safe,
-                -o.utilization,
                 not o.within_100x100,
+                -o.utilization,
                 o.total_cost_cny,
             )
         )
