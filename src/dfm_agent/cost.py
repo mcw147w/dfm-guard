@@ -132,3 +132,131 @@ def compare_finish(width_mm: float, height_mm: float,
         save = rows[0]["total_cny"] - rows[1]["total_cny"]
         rows[1]["saving_vs_hasl_cny"] = round(save, 2)
     return rows
+
+
+# ---------------------------------------------------------------------------
+# 违例级加价与交期影响估算（公开工艺档位量级参考，非实时报价）
+# ---------------------------------------------------------------------------
+_RULE_IMPACT_TABLE: dict[str, tuple[float, int, str]] = {
+    # rule_id: (单单工艺加价估算 CNY, 典型 EQ/返工延期工作日, 说明)
+    "trace_width": (50.0, 0, "细线宽精密工艺档位（<0.10mm 触发加价与良率风险）"),
+    "clearance_pad_pad": (50.0, 0, "精密焊盘间距档位（过近易连锡/退单）"),
+    "clearance_via_pad": (50.0, 0, "精密孔盘间距档位"),
+    "clearance_track_track": (50.0, 0, "细线距精密蚀刻档位"),
+    "clearance_track_pad": (50.0, 0, "线盘精密间距档位"),
+    "annular_ring": (50.0, 0, "小环宽精密钻孔档位（易破环报废）"),
+    "drill_to_copper": (50.0, 0, "孔壁到铜精密间距档位"),
+    "soldermask_bridge": (30.0, 1, "阻焊桥过窄（需 EQ 确认或取消阻焊桥）"),
+    "board_edge_margin": (30.0, 1, "铜/孔距板边过近（铣边露铜风险，需 EQ 确认）"),
+    "panel_spacing": (30.0, 1, "拼板铣槽间距不足（工艺调整与 EQ 确认）"),
+    "vcut_margin": (30.0, 1, "V-CUT 余量不足（需改邮票孔或工程确认）"),
+    "silk_on_pad": (0.0, 1, "丝印压焊盘（EQ 确认或板厂自动削丝印）"),
+    "paste_aperture": (0.0, 1, "钢网开窗比异常（SMT 工程确认）"),
+}
+
+
+@dataclass
+class ViolationImpactItem:
+    """单类规则违例对应的成本与交期影响（按规则去重计费）。"""
+
+    rule_id: str
+    severity: str
+    count: int
+    surcharge_cny: float
+    delay_days: int
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "severity": self.severity,
+            "count": self.count,
+            "surcharge_cny": round(self.surcharge_cny, 2),
+            "delay_days": self.delay_days,
+            "reason": self.reason,
+        }
+
+
+@dataclass
+class ViolationImpact:
+    """整板违例的汇总加价、返工风险与交期影响（确定性输出）。"""
+
+    surcharge_cny: float
+    rework_risk_cny: float
+    delay_days: int
+    items: list[ViolationImpactItem]
+    note: str = "基于嘉立创公开工艺档位与典型 EQ/返工周期的保守量级估算，非实时 API 报价"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "surcharge_cny": round(self.surcharge_cny, 2),
+            "rework_risk_cny": round(self.rework_risk_cny, 2),
+            "delay_days": self.delay_days,
+            "items": [it.to_dict() for it in self.items],
+            "note": self.note,
+        }
+
+
+def estimate_violation_impact(violations: list[Any], qty: int = 5) -> ViolationImpact:
+    """将扫描违例清单换算为确定性的工艺加价、返工风险与交期顺延（工作日）。
+
+    同一规则命中多处时按单份工程单去重计一次工艺档位加价，避免线性夸大；
+    若存在任意 fatal 违例，按改版重打样计保守返工风险与交期顺延（≥3 工作日）。
+    """
+    if not violations:
+        return ViolationImpact(
+            surcharge_cny=0.0,
+            rework_risk_cny=0.0,
+            delay_days=0,
+            items=[],
+        )
+
+    sev_rank = {"fatal": 0, "cost": 1, "delay": 2}
+    grouped: dict[str, list[Any]] = {}
+    for v in violations:
+        grouped.setdefault(v.rule_id, []).append(v)
+
+    items: list[ViolationImpactItem] = []
+    total_surcharge = 0.0
+    max_delay = 0
+    fatal_rules = 0
+
+    for rid in sorted(grouped.keys()):
+        vs = grouped[rid]
+        sevs = [v.severity.value if hasattr(v.severity, "value") else str(v.severity) for v in vs]
+        top_sev = min(sevs, key=lambda s: sev_rank.get(s, 9))
+        base_fee, base_delay, reason = _RULE_IMPACT_TABLE.get(
+            rid, (30.0 if top_sev == "cost" else 0.0, 1 if top_sev == "delay" else 0, "工艺边界需人工确认")
+        )
+
+        if top_sev == "fatal":
+            fatal_rules += 1
+            item_fee = 0.0
+            item_delay = max(base_delay, 3)
+        elif top_sev == "cost":
+            item_fee = base_fee
+            item_delay = base_delay
+        else:
+            item_fee = 0.0
+            item_delay = max(base_delay, 1)
+
+        total_surcharge += item_fee
+        max_delay = max(max_delay, item_delay)
+        items.append(ViolationImpactItem(
+            rule_id=rid,
+            severity=top_sev,
+            count=len(vs),
+            surcharge_cny=item_fee,
+            delay_days=item_delay,
+            reason=reason,
+        ))
+
+    items.sort(key=lambda x: (sev_rank.get(x.severity, 9), -x.surcharge_cny, x.rule_id))
+    rework_risk = REWORK_BASE_CNY * max(1, qty) if fatal_rules > 0 else 0.0
+
+    return ViolationImpact(
+        surcharge_cny=total_surcharge,
+        rework_risk_cny=rework_risk,
+        delay_days=max_delay,
+        items=items,
+    )

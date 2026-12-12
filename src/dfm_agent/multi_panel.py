@@ -21,6 +21,7 @@ from .panelize import CutType, JLC_SPECIAL_MAX_MM
 JLC_MULTI_MAX_KINDS = 5
 JLC_MULTI_MAX_SIZE_MM = 200.0
 JLC_VCUT_MIN_MM = 70.0
+JLC_VCUT_MIN_THICKNESS_MM = 0.6
 
 
 def thickness_max_panel_mm(thickness_mm: float) -> float:
@@ -115,6 +116,7 @@ class MultiPanelResult:
     warnings: list[str] = field(default_factory=list)
     unplaced: list[str] = field(default_factory=list)
     cost_comparison: dict[str, Any] = field(default_factory=dict)
+    stamp_fallback: dict[str, Any] | None = None
     reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -134,6 +136,7 @@ class MultiPanelResult:
             "warnings": list(self.warnings),
             "unplaced": list(self.unplaced),
             "cost_comparison": dict(self.cost_comparison),
+            "stamp_fallback": dict(self.stamp_fallback) if self.stamp_fallback else None,
             "placements": [p.to_dict() for p in self.placements],
             "cuts": [c.to_dict() for c in self.cuts],
         }
@@ -308,6 +311,7 @@ def solve_multi_board(
     cut: CutType = CutType.VCUT,
     thickness_mm: float = 1.6,
     price_per_m2: float = 410.0,
+    _compute_fallback: bool = True,
 ) -> MultiPanelResult:
     """多板混拼 Guillotine 求解器：支持 V-CUT 贯通可行性判定与分板工艺自动推荐。"""
     if not items:
@@ -377,7 +381,8 @@ def solve_multi_board(
                 len(placed) <= 1
                 or (pw >= JLC_VCUT_MIN_MM - 1e-6 and ph >= JLC_VCUT_MIN_MM - 1e-6)
             )
-            full_vcut = (len(blocked_cuts) == 0) and size_vcut_ok
+            thickness_vcut_ok = thickness_mm >= JLC_VCUT_MIN_THICKNESS_MM - 1e-6
+            full_vcut = (len(blocked_cuts) == 0) and size_vcut_ok and thickness_vcut_ok
 
             # 择优排序键：全装下优先 -> 卡100x100优先 -> (若选V-CUT)全贯通优先 -> 总面积最小
             score_key = (
@@ -408,6 +413,10 @@ def solve_multi_board(
                     warnings.append(f"工艺边 {rail}mm < 官方最小 3mm")
                 if cut == CutType.STAMP and spacing < 1.6 - 1e-9:
                     warnings.append(f"邮票孔间距 {spacing}mm < 官方最小 1.6mm")
+                if cut == CutType.VCUT and not thickness_vcut_ok:
+                    warnings.append(
+                        f"板厚 {thickness_mm}mm < 0.6mm（嘉立创不支持超薄板 V-CUT 走刀），强制建议改用邮票孔/铣槽（STAMP）"
+                    )
                 if cut == CutType.VCUT and not size_vcut_ok:
                     warnings.append(
                         f"拼板外框 {pw:.1f}×{ph:.1f}mm < V-CUT 最小夹持尺寸 70×70mm，建议改用邮票孔"
@@ -471,6 +480,36 @@ def solve_multi_board(
             ok=False,
             reason=f"可用区 {usable_w:.1f}×{usable_h:.1f}mm 放不下任何子板",
         )
+
+    # 当请求 V-CUT 但存在阻挡切线 / 尺寸不足 / 超薄板禁 V-CUT 时，自动生成 STAMP 1.6mm 重排对照方案
+    if _compute_fallback and cut == CutType.VCUT and not best_res.full_vcut_feasible and best_res.ok:
+        fb_spacing = max(spacing, 1.6)
+        fb = solve_multi_board(
+            items=items,
+            max_w=max_w,
+            max_h=max_h,
+            rail=rail,
+            spacing=fb_spacing,
+            cut=CutType.STAMP,
+            thickness_mm=thickness_mm,
+            price_per_m2=price_per_m2,
+            _compute_fallback=False,
+        )
+        base_area = best_res.panel_w * best_res.panel_h
+        fb_area = fb.panel_w * fb.panel_h if fb.ok else 0.0
+        area_delta = round(((fb_area / base_area) - 1.0) * 100.0, 2) if (fb.ok and base_area > 0) else None
+        best_res.stamp_fallback = {
+            "ok": fb.ok,
+            "spacing": round(fb_spacing, 3),
+            "panel_w": round(fb.panel_w, 3),
+            "panel_h": round(fb.panel_h, 3),
+            "utilization": round(fb.utilization, 4),
+            "within_100x100": fb.within_100x100,
+            "area_delta_pct": area_delta,
+            "mixed_board_cost_cny": fb.cost_comparison.get("mixed_board_cost_cny") if fb.ok else None,
+            "reason": fb.reason,
+        }
+
     return best_res
 
 
@@ -505,7 +544,7 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
     ox, oy = margin, margin
 
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w:.1f} {svg_h:.1f}" '
+        f'<svg id="mix-panel-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w:.1f} {svg_h:.1f}" '
         f'style="width:100%;max-width:{int(svg_w)}px;height:auto;display:block;margin:0 auto">'
     ]
 
@@ -548,9 +587,14 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
         bx = ox + p.x * scale
         by = oy + draw_h - (p.y + p.h) * scale
         bw_px, bh_px = p.w * scale, p.h * scale
+        rot_str = "90°" if p.rotated else "0°"
         parts.append(
-            f'<rect x="{bx:.2f}" y="{by:.2f}" width="{bw_px:.2f}" height="{bh_px:.2f}" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>'
+            f'<rect class="board-rect" x="{bx:.2f}" y="{by:.2f}" width="{bw_px:.2f}" height="{bh_px:.2f}" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1.4" '
+            f'data-name="{html.escape(f"{p.name}#{p.instance}")}" '
+            f'data-pos="({p.x:.1f}, {p.y:.1f}) mm" '
+            f'data-size="{p.w:.1f}×{p.h:.1f} mm" '
+            f'data-rot="{rot_str}"/>'
         )
         # 标签
         if bw_px >= 28 and bh_px >= 20:
@@ -573,17 +617,24 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
     for c in res.cuts:
         col = "#d32f2f" if c.through_panel else "#f57c00"
         dash = "6,3" if c.through_panel else "2,3"
+        status_txt = "全板贯通 (可 V-CUT)" if c.through_panel else "受阻不可贯通 (需 STAMP/铣槽)"
+        orient_txt = "垂直 V" if c.orientation == "v" else "水平 H"
+        blockers_txt = html.escape(", ".join(c.blocked_by) or "无")
         if c.orientation == "v":
             px = ox + c.position * scale
             parts.append(
-                f'<line x1="{px:.2f}" y1="{oy - 4:.2f}" x2="{px:.2f}" y2="{oy + draw_h + 4:.2f}" '
-                f'stroke="{col}" stroke-width="1.3" stroke-dasharray="{dash}"/>'
+                f'<line class="cut-line" x1="{px:.2f}" y1="{oy - 4:.2f}" x2="{px:.2f}" y2="{oy + draw_h + 4:.2f}" '
+                f'stroke="{col}" stroke-width="1.6" stroke-dasharray="{dash}" '
+                f'data-orient="{orient_txt}" data-pos="{c.position:.2f} mm" '
+                f'data-status="{status_txt}" data-blockers="{blockers_txt}"/>'
             )
         else:
             py = oy + draw_h - c.position * scale
             parts.append(
-                f'<line x1="{ox - 4:.2f}" y1="{py:.2f}" x2="{ox + draw_w + 4:.2f}" y2="{py:.2f}" '
-                f'stroke="{col}" stroke-width="1.3" stroke-dasharray="{dash}"/>'
+                f'<line class="cut-line" x1="{ox - 4:.2f}" y1="{py:.2f}" x2="{ox + draw_w + 4:.2f}" y2="{py:.2f}" '
+                f'stroke="{col}" stroke-width="1.6" stroke-dasharray="{dash}" '
+                f'data-orient="{orient_txt}" data-pos="{c.position:.2f} mm" '
+                f'data-status="{status_txt}" data-blockers="{blockers_txt}"/>'
             )
     parts.append("</g>")
 
@@ -637,6 +688,28 @@ def render_multi_panel_html(
         for c in res.cuts
     ) or '<tr><td colspan="4" style="text-align:center;color:#6b7785">无内部切线</td></tr>'
 
+    fb = res.stamp_fallback
+    if fb:
+        if fb.get("ok"):
+            delta_s = f"+{fb['area_delta_pct']:.1f}%" if (fb.get("area_delta_pct") or 0) >= 0 else f"{fb['area_delta_pct']:.1f}%"
+            fb_block = f"""
+  <section>
+    <h2>V-CUT 不可行 → STAMP 邮票孔（间距 {fb['spacing']:.1f}mm）自动重排对照</h2>
+    <table>
+      <tr><th>方案</th><th>拼板外框 (mm)</th><th>材料利用率</th><th>≤100×100 特价框</th><th>面积变化</th></tr>
+      <tr><td>原排布（V-CUT 不可贯通/受限）</td><td>{res.panel_w:.1f} × {res.panel_h:.1f}</td><td>{res.utilization*100:.1f}%</td><td>{'是' if res.within_100x100 else '否'}</td><td>基准</td></tr>
+      <tr><td><strong>推荐重排（STAMP {fb['spacing']:.1f}mm）</strong></td><td><strong>{fb['panel_w']:.1f} × {fb['panel_h']:.1f}</strong></td><td><strong>{fb['utilization']*100:.1f}%</strong></td><td><strong>{'✅ 是' if fb['within_100x100'] else '否'}</strong></td><td><strong>{delta_s}</strong></td></tr>
+    </table>
+  </section>"""
+        else:
+            fb_block = f"""
+  <section>
+    <h2>STAMP 邮票孔（间距 {fb['spacing']:.1f}mm）自动重排尝试</h2>
+    <p style="color:#c62828;margin:0">{html.escape(fb.get('reason') or '当前上限无法以 1.6mm 间距装下全部子板，请适当放宽 --panel-w/--panel-h。')}</p>
+  </section>"""
+    else:
+        fb_block = ""
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -656,9 +729,17 @@ def render_multi_panel_html(
   th {{ text-align:left; padding:7px 8px; background:#f0f3f6; border-bottom:1px solid #e3e8ee; }}
   td {{ padding:7px 8px; border-bottom:1px solid #eef1f4; }}
   .foot {{ text-align:center; font-size:12px; color:#6b7785; margin-top:20px; }}
-  .toolbar {{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:10px;
+  .toolbar {{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:10px;
               padding:8px 12px; background:#f6f8fa; border:1px solid #e3e8ee; border-radius:8px; font-size:12.5px; }}
+  .toolbar .checks {{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; }}
   .toolbar label {{ display:inline-flex; align-items:center; gap:5px; cursor:pointer; user-select:none; }}
+  .toolbar button {{ padding:4px 10px; border:1px solid #cfd8dc; border-radius:6px; background:#fff; cursor:pointer; font-size:12px; color:#1f2328; }}
+  .toolbar button:hover {{ background:#eef3f7; }}
+  .inspector {{ margin-bottom:10px; padding:7px 12px; background:#f8fafc; border-left:3px solid #1565c0; border-radius:4px; font-size:12.5px; color:#37474f; }}
+  .board-rect {{ cursor:pointer; transition:opacity 0.12s, stroke-width 0.12s; }}
+  .board-rect:hover {{ opacity:0.86; stroke-width:2.4; }}
+  .cut-line {{ cursor:pointer; }}
+  .cut-line:hover {{ stroke-width:3.0; }}
   .hide-cuts .layer-cuts {{ display:none; }}
   .hide-tooling .layer-tooling {{ display:none; }}
   .hide-labels .layer-labels {{ display:none; }}
@@ -678,10 +759,14 @@ def render_multi_panel_html(
     <section>
       <h2>多板混拼工程图（离线交互式 SVG 工作台）</h2>
       <div class="toolbar">
-        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-cuts', !this.checked)"> 贯通/受阻刀路</label>
-        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-tooling', !this.checked)"> 定位孔 &amp; L形Mark点</label>
-        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-labels', !this.checked)"> 子板编号与尺寸</label>
+        <div class="checks">
+          <label><input type="checkbox" checked onchange="toggleMixLayer('hide-cuts', !this.checked)"> 贯通/受阻刀路</label>
+          <label><input type="checkbox" checked onchange="toggleMixLayer('hide-tooling', !this.checked)"> 定位孔 &amp; L形Mark点</label>
+          <label><input type="checkbox" checked onchange="toggleMixLayer('hide-labels', !this.checked)"> 子板编号与尺寸</label>
+        </div>
+        <button type="button" onclick="exportMixSvg()">导出 SVG 图纸</button>
       </div>
+      <div id="mix-inspector" class="inspector">悬停或点击任意子板 / 切线查看精确坐标、旋转角或 V-CUT 阻挡明细</div>
       <div id="mix-svg-host">{svg}</div>
     </section>
     <section>
@@ -689,7 +774,7 @@ def render_multi_panel_html(
       <ul>{warn_li}</ul>
       <table><tr><th>方向</th><th>位置</th><th>贯通判定</th><th>阻挡子板</th></tr>{cut_rows}</table>
     </section>
-  </div>
+  </div>{fb_block}
   <section>
     <h2>子板落位坐标明细（原点为拼板左下角）</h2>
     <table><tr><th>子板</th><th>左下角坐标 (mm)</th><th>占宽 × 占高</th><th>旋转</th></tr>{place_rows}</table>
@@ -702,6 +787,33 @@ function toggleMixLayer(cls, hide) {{
   if (!host) return;
   if (hide) host.classList.add(cls); else host.classList.remove(cls);
 }}
+function exportMixSvg() {{
+  var svg = document.getElementById('mix-panel-svg');
+  if (!svg) return;
+  var blob = new Blob([svg.outerHTML], {{type: 'image/svg+xml;charset=utf-8'}});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'dfm-guard-mix-panel.svg';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}}
+(function() {{
+  var host = document.getElementById('mix-svg-host');
+  var info = document.getElementById('mix-inspector');
+  if (!host || !info) return;
+  function inspect(el) {{
+    if (el.classList && el.classList.contains('board-rect')) {{
+      info.textContent = '子板 ' + el.dataset.name + ' · 坐标 ' + el.dataset.pos + ' · 尺寸 ' + el.dataset.size + ' · 旋转 ' + el.dataset.rot;
+    }} else if (el.classList && el.classList.contains('cut-line')) {{
+      info.textContent = '切线 ' + el.dataset.orient + ' @ ' + el.dataset.pos + ' · ' + el.dataset.status + ' · 阻挡子板: ' + el.dataset.blockers;
+    }}
+  }}
+  host.addEventListener('mouseover', function(e) {{ inspect(e.target); }});
+  host.addEventListener('click', function(e) {{ inspect(e.target); }});
+}})();
 </script>
 </body>
 </html>

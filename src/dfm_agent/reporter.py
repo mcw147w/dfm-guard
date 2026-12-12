@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 from .clustering import cluster
+from .cost import estimate_violation_impact
 from .models import ScanResult, Severity
 
 SEV_COLOR = {
@@ -329,6 +330,33 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
     else:
         cluster_section = ""
 
+    # ---- 违例级加价与交期影响估算 ----
+    impact = estimate_violation_impact(result.violations)
+    if impact.items:
+        imp_rows = "".join(
+            f'<tr>'
+            f'<td style="color:{SEV_COLOR[Severity.parse(it.severity)]};font-weight:600">'
+            f'{SEV_LABEL[Severity.parse(it.severity)]}</td>'
+            f'<td><code>{html.escape(it.rule_id)}</code></td>'
+            f'<td>{it.count}</td>'
+            f'<td>{"+¥" + f"{it.surcharge_cny:.0f}" if it.surcharge_cny > 0 else "—"}</td>'
+            f'<td>{"+" + str(it.delay_days) + " 工作日" if it.delay_days > 0 else "—"}</td>'
+            f'<td>{html.escape(it.reason)}</td>'
+            f'</tr>'
+            for it in impact.items
+        )
+        impact_section = f"""
+  <section>
+    <h2>成本与交期影响估算（工艺加价 +¥{impact.surcharge_cny:.0f} · 返工风险 ¥{impact.rework_risk_cny:.0f} · 交期 +{impact.delay_days} 工作日）</h2>
+    <table>
+      <tr><th>最高严重级</th><th>规则</th><th>命中数</th><th>单单加价估算</th><th>交期影响</th><th>工艺说明</th></tr>
+      {imp_rows}
+    </table>
+    <p style="margin:8px 0 0;font-size:12px;color:#6b7785">{html.escape(impact.note)}</p>
+  </section>"""
+    else:
+        impact_section = ""
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -394,6 +422,7 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
     </section>
   </div>
 {cluster_section}
+{impact_section}
 
   <section>
     <h2>修复方案（自动 {auto} 条 / 人工 {manual} 条 · 自动率 {fix_rate:.1f}%）</h2>

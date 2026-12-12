@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from dfm_agent.clustering import cluster
-from dfm_agent.cost import compare_finish, estimate
+from dfm_agent.cost import compare_finish, estimate, estimate_violation_impact
 from dfm_agent.models import Point, Severity, Violation
 
 
@@ -118,3 +118,40 @@ class TestCost:
     def test_notes_mention_source(self):
         e = estimate(100, 100, 4, 5)
         assert any("4 层" in n for n in e.notes)
+
+
+class TestViolationImpact:
+    def test_empty_violations(self):
+        imp = estimate_violation_impact([])
+        assert imp.surcharge_cny == 0.0
+        assert imp.rework_risk_cny == 0.0
+        assert imp.delay_days == 0
+        assert imp.items == []
+
+    def test_dedup_cost_and_eq_delay(self):
+        """同规则多条 cost 违例按单份工程单去重计费；delay 项触发 EQ 延期。"""
+        vs = [
+            _v("trace_width", 10, 10, 0.08, severity=Severity.COST),
+            _v("trace_width", 20, 10, 0.08, severity=Severity.COST),
+            _v("silk_on_pad", 30, 10, 0.0, severity=Severity.DELAY),
+        ]
+        imp = estimate_violation_impact(vs, qty=5)
+        assert imp.surcharge_cny == 50.0
+        assert imp.rework_risk_cny == 0.0
+        assert imp.delay_days == 1
+        d = imp.to_dict()
+        assert len(d["items"]) == 2
+        assert d["surcharge_cny"] == 50.0
+
+    def test_fatal_rework_and_html_report_embed(self):
+        from dfm_agent.extractor import load_geometry
+        from dfm_agent.reporter import render_html
+        from dfm_agent.scanner import scan
+
+        geo = load_geometry(snapshot="cases/case1_clearance/extracted.json")
+        res = scan(geo)
+        imp = estimate_violation_impact(res.violations)
+        assert imp.rework_risk_cny > 0
+        assert imp.delay_days >= 3
+        doc = render_html(res)
+        assert "成本与交期影响估算" in doc

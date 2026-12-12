@@ -334,19 +334,70 @@ def mil(v) -> float:
     return float(v) * MIL
 
 
+def _extract_panel_board_fields(res: StaticResult) -> dict:
+    """从 .epcb2 的 PANELIZE 记录提取拼板间距与 V-CUT 字段，打通 panel_spacing / vcut_margin 规则。"""
+    p = res.panelize
+    if not isinstance(p, dict) or not p.get("on"):
+        return {"is_panel": False, "vcut_enabled": False}
+
+    rows = int(p.get("row") or 1)
+    cols = int(p.get("column") or 1)
+    row_sp = mil(p["rowSpacing"]) if p.get("rowSpacing") is not None else 0.0
+    col_sp = mil(p["columnSpacing"]) if p.get("columnSpacing") is not None else 0.0
+
+    h_stamp = isinstance(p.get("horizontalStamp"), dict) and bool(p["horizontalStamp"].get("on"))
+    v_stamp = isinstance(p.get("verticalStamp"), dict) and bool(p["verticalStamp"].get("on"))
+    stamp_on = h_stamp or v_stamp
+
+    spacings: list[float] = []
+    if rows > 1 or row_sp > 1e-6:
+        spacings.append(row_sp)
+    if cols > 1 or col_sp > 1e-6:
+        spacings.append(col_sp)
+    min_sp = round(min(spacings), 4) if spacings else 0.0
+
+    # 邮票孔或带明确单元间距的铣槽拼板 -> 填充 unit_spacing 供 panel_spacing 规则检查
+    if stamp_on or min_sp > 1e-6:
+        return {
+            "is_panel": True,
+            "unit_spacing": min_sp,
+            "vcut_enabled": False,
+        }
+
+    # 无邮票孔、零间距且多行/多列 -> V-CUT 拼板，自动推导单板边缘 V-CUT 切割线
+    if rows > 1 or cols > 1:
+        vcut_lines: list[list] = []
+        if cols > 1 and res.width_mm > 0:
+            vcut_lines.append(["v", 0.0])
+            vcut_lines.append(["v", round(res.width_mm, 4)])
+        if rows > 1 and res.height_mm > 0:
+            vcut_lines.append(["h", 0.0])
+            vcut_lines.append(["h", round(res.height_mm, 4)])
+        out: dict = {
+            "is_panel": True,
+            "vcut_enabled": True,
+            "vcut_lines": vcut_lines,
+        }
+        if isinstance(p.get("vcutTabWidths"), list):
+            out["vcut_tab_widths"] = [round(mil(v), 4) for v in p["vcutTabWidths"]]
+        return out
+
+    return {"is_panel": True, "vcut_enabled": False}
+
+
 def to_geometry_dict(res: StaticResult) -> dict:
     """转成 dfm_agent 能吃的 extracted.json 结构。"""
     layers = ["L1", "L2"]
+    board_dict = {
+        "width": res.width_mm,
+        "height": res.height_mm,
+        "layer_stack": layers,
+        **_extract_panel_board_fields(res),
+        **({"outline": res.outline_mm} if res.outline_mm else {}),
+    }
     return {
         "_comment": "静态解析（未加载封装库，器件焊盘未包含）",
-        "board": {
-            "width": res.width_mm,
-            "height": res.height_mm,
-            "layer_stack": layers,
-            "is_panel": bool(res.panelize and res.panelize.get("on")),
-            "vcut_enabled": False,
-            **({"outline": res.outline_mm} if res.outline_mm else {}),
-        },
+        "board": board_dict,
         "pads": res.pads,
         "vias": res.vias,
         "tracks": res.tracks,

@@ -116,3 +116,39 @@ class TestMultiBoardPacking:
         assert rc == 0
         payload = json.loads(capsys.readouterr().out)
         assert any("0.6mm" in w for w in payload["warnings"])
+
+    def test_ultrathin_04mm_forbids_vcut_and_emits_stamp_fallback(self):
+        """0.4mm 超薄板禁用 V-CUT，必须强制推荐 STAMP 并自动给出 1.6mm 重排对照。"""
+        items = [
+            BoardItem("A", 40.0, 35.0, qty=2),
+            BoardItem("B", 35.0, 35.0, qty=2),
+        ]
+        res = solve_multi_board(
+            items, max_w=200.0, max_h=200.0, rail=5.0,
+            spacing=0.0, cut=CutType.VCUT, thickness_mm=0.4,
+        )
+        assert res.ok
+        assert res.full_vcut_feasible is False
+        assert res.recommended_cut == "stamp"
+        assert any("0.4mm" in w or "0.6mm" in w for w in res.warnings)
+        assert res.stamp_fallback is not None
+        assert res.stamp_fallback["ok"] is True
+        assert res.stamp_fallback["spacing"] == 1.6
+
+    def test_interactive_workbench_exports_svg_and_inspector(self):
+        """离线工作台 HTML 应含 SVG 导出、悬停检查器与 STAMP 对照表。"""
+        items = [
+            BoardItem("Main", 55.0, 40.0, qty=1),
+            BoardItem("SubA", 30.0, 25.0, qty=1),
+            BoardItem("SubB", 30.0, 15.0, qty=1),
+            BoardItem("SubC", 25.0, 35.0, qty=1),
+        ]
+        res = solve_multi_board(
+            items, max_w=120.0, max_h=120.0, rail=5.0,
+            spacing=0.0, cut=CutType.VCUT, thickness_mm=0.4,
+        )
+        html_doc = render_multi_panel_html(res)
+        assert "exportMixSvg" in html_doc
+        assert "mix-inspector" in html_doc
+        assert "data-name=" in html_doc
+        assert "STAMP 邮票孔" in html_doc

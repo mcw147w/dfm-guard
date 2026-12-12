@@ -93,48 +93,127 @@ class ClearanceTrack(Rule):
         limit_t2p = float(cfg.get("min_track_to_pad_mm", 0.10))
         out: list[Violation] = []
 
-        # --- 走线 vs 走线（同层）---
+        if not geo.tracks:
+            return out
+
+        import math
+
+        def _track_aabb(t) -> tuple[float, float, float, float] | None:
+            if not t.pts:
+                return None
+            hw = t.width * 0.5
+            xs = [pt.x for pt in t.pts]
+            ys = [pt.y for pt in t.pts]
+            return (min(xs) - hw, min(ys) - hw, max(xs) + hw, max(ys) + hw)
+
+        cell = max(2.0, limit_t2t * 4.0, limit_t2p * 4.0)
+
+        # --- 走线 vs 走线（同层，空间网格 + AABB 无损剪枝）---
         by_layer: dict[str, list] = {}
         for t in geo.tracks:
             by_layer.setdefault(t.layer, []).append(t)
 
         for layer, tracks in by_layer.items():
-            n = len(tracks)
-            for i in range(n):
-                a = tracks[i]
-                for j in range(i + 1, n):
-                    b = tracks[j]
-                    if net_relation(a.net, b.net) != "diff":
-                        continue
-                    center = _track_centerline_distance(a, b)
-                    gap = center - (a.width + b.width) / 2.0
-                    if gap >= limit_t2t:
-                        continue
-                    out.append(
-                        self.violate(
-                            f"走线 {a.id} 与 {b.id} 铜间距 {gap:.3f} mm < 下限 {limit_t2t:.3f} mm"
-                            f"（网络 {a.net}/{b.net}，层 {layer}）",
-                            [a.id, b.id],
-                            cfg,
-                            location=a.pts[0] if a.pts else Point(0, 0),
-                            measured=gap,
-                            limit=limit_t2t,
-                            fix_hint=(
-                                f"挪开 {b.id} 或收窄其中之一；"
-                                f"若是加宽导致，应回退该加宽"
-                            ),
-                        )
-                    )
+            boxes = [_track_aabb(t) for t in tracks]
+            grid: dict[tuple[int, int], list[int]] = {}
+            pad_margin = limit_t2t + 1e-6
+            cand_pairs: set[tuple[int, int]] = set()
 
-        # --- 走线 vs 焊盘 ---
+            for idx, box in enumerate(boxes):
+                if box is None:
+                    continue
+                x0, y0, x1, y1 = box
+                cx0 = math.floor((x0 - pad_margin) / cell)
+                cy0 = math.floor((y0 - pad_margin) / cell)
+                cx1 = math.floor((x1 + pad_margin) / cell)
+                cy1 = math.floor((y1 + pad_margin) / cell)
+                for cx in range(cx0, cx1 + 1):
+                    for cy in range(cy0, cy1 + 1):
+                        bucket = grid.get((cx, cy))
+                        if bucket:
+                            for prev in bucket:
+                                cand_pairs.add((prev, idx))
+                        grid.setdefault((cx, cy), []).append(idx)
+
+            for i, j in sorted(cand_pairs):
+                a, b = tracks[i], tracks[j]
+                if net_relation(a.net, b.net) != "diff":
+                    continue
+                ba, bb = boxes[i], boxes[j]
+                assert ba is not None and bb is not None
+                if (
+                    ba[2] + pad_margin < bb[0]
+                    or bb[2] + pad_margin < ba[0]
+                    or ba[3] + pad_margin < bb[1]
+                    or bb[3] + pad_margin < ba[1]
+                ):
+                    continue
+                center = _track_centerline_distance(a, b)
+                gap = center - (a.width + b.width) / 2.0
+                if gap >= limit_t2t:
+                    continue
+                out.append(
+                    self.violate(
+                        f"走线 {a.id} 与 {b.id} 铜间距 {gap:.3f} mm < 下限 {limit_t2t:.3f} mm"
+                        f"（网络 {a.net}/{b.net}，层 {layer}）",
+                        [a.id, b.id],
+                        cfg,
+                        location=a.pts[0] if a.pts else Point(0, 0),
+                        measured=gap,
+                        limit=limit_t2t,
+                        fix_hint=(
+                            f"挪开 {b.id} 或收窄其中之一；"
+                            f"若是加宽导致，应回退该加宽"
+                        ),
+                    )
+                )
+
+        # --- 走线 vs 焊盘（同层，空间网格 + AABB 无损剪枝）---
+        if not geo.pads:
+            return out
+
+        pads_by_layer: dict[str, list[tuple[int, Any, tuple[float, float, float, float]]]] = {}
+        for pi, pad in enumerate(geo.pads):
+            pads_by_layer.setdefault(pad.layer, []).append((pi, pad, pad_aabb(pad)))
+
+        pad_grids: dict[str, dict[tuple[int, int], list[tuple[int, Any, tuple[float, float, float, float]]]]] = {}
+        for layer, entries in pads_by_layer.items():
+            pg: dict[tuple[int, int], list] = {}
+            for entry in entries:
+                _, _, (px0, py0, px1, py1) = entry
+                for cx in range(math.floor(px0 / cell), math.floor(px1 / cell) + 1):
+                    for cy in range(math.floor(py0 / cell), math.floor(py1 / cell) + 1):
+                        pg.setdefault((cx, cy), []).append(entry)
+            pad_grids[layer] = pg
+
+        m_t2p = limit_t2p + 1e-6
         for t in geo.tracks:
+            pg = pad_grids.get(t.layer)
+            if not pg:
+                continue
+            tbox = _track_aabb(t)
+            if tbox is None:
+                continue
+            tx0, ty0, tx1, ty1 = tbox
+            seen_pads: dict[int, tuple[Any, tuple[float, float, float, float]]] = {}
+            for cx in range(math.floor((tx0 - m_t2p) / cell), math.floor((tx1 + m_t2p) / cell) + 1):
+                for cy in range(math.floor((ty0 - m_t2p) / cell), math.floor((ty1 + m_t2p) / cell) + 1):
+                    for pi, pad, pbox in pg.get((cx, cy), ()):
+                        if pi not in seen_pads:
+                            seen_pads[pi] = (pad, pbox)
+
             hw = t.width / 2.0
-            for pad in geo.pads:
+            for pi in sorted(seen_pads.keys()):
+                pad, box = seen_pads[pi]
                 if net_relation(pad.net, t.net) != "diff":
                     continue
-                if pad.layer != t.layer:
+                if (
+                    tx1 + m_t2p < box[0]
+                    or box[2] + m_t2p < tx0
+                    or ty1 + m_t2p < box[1]
+                    or box[3] + m_t2p < ty0
+                ):
                     continue
-                box = pad_aabb(pad)
                 best = float("inf")
                 if len(t.pts) == 1:
                     best = _point_to_aabb(t.pts[0], box)

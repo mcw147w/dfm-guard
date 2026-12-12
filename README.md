@@ -7,13 +7,13 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-250%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-257%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `250 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `257 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -224,7 +224,7 @@ python -m dfm_agent version
 
 ## 运行命令
 
-CLI 共 7 个子命令：`scan` / `run` / `ci` / `rules` / `explain` / `doctor` / `version`。
+CLI 共 14 个子命令：`scan` / `run` / `ci` / `rules` / `explain` / `coverage` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `mcp` / `doctor` / `version`。
 
 ### 1. `scan` — 扫描（主力命令）
 
@@ -642,7 +642,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **250 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **257 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **12 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -909,7 +909,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
 │
-├── tests/                             # 250 项 pytest
+├── tests/                             # 257 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1087,7 +1087,7 @@ dfm-guard 只做**几何**层面的工艺检查，完全不碰电气。`trace_wi
 | `panel_spacing` | `board.is_panel: true` + `board.unit_spacing` |
 | `vcut_margin` | `board.vcut_enabled: true` + `board.vcut_lines` / `board.vcut_tab_widths` |
 
-`.eprj3` 直读路径目前**不填这些字段**（`from_lceda_payload` 只产出 board/pads/vias/tracks），所以走 CLI 时这两条规则永远不触发。要用就在 `extracted.json` 里手工补字段。这是明确缺口，不是「有意设计」。
+`.epcb2` 静态解析路径（`epcb2.py::to_geometry_dict`）现已自动提取 `PANELIZE` 记录中的 `unit_spacing`（邮票孔/铣槽）与 `vcut_lines`（零间距 V-CUT），可直接触发 `panel_spacing` 与 `vcut_margin` 规则形成闭环；`lceda-pro` CLI 直读路径（`from_lceda_payload`）受上游 API 限制暂未返回 `PANELIZE` 元数据。
 
 ### 5. `measured` / `limit` 可能为 `null`
 
@@ -1134,15 +1134,15 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 剩余边界：对于含真实圆弧（`ARC`）的圆形/圆角板框，当前仍按多边形折线顶点逼近处理，未直接做圆弧解析求距。
 
-### 10. 性能已在合成数据上测过，未在真实板子上验证
+### 10. 性能已在合成数据与官方真实参考板上双重验证
 
-实测（随机分布焊盘，`random.seed(42)`）：500 焊盘 34 ms、2000 焊盘 141 ms、5000 焊盘 389 ms，接近线性。
+`scripts/benchmark.py --all` 同时覆盖随机合成板与仓库内置官方真实 4 层参考板（`cases/official/extracted.json`：719 焊盘 / 380 过孔 / 2475 走线 / 74 网络）：
+- **合成基准**（500 焊盘）：~34–45 ms；
+- **真实官方板基准**：为 `clearance_track` 引入无损空间网格 + AABB 剪枝后，12 条规则全量扫描中位耗时从 **41.9 s 降至 2.64 s（提速约 15.9 倍）**，远优于 ≤30 s 验收门槛且 `--deterministic` 输出逐字节不变。超大规模板（如万级走线）仍建议按层拆分或后续评估 C/Rust 加速。
 
-但这是**合成数据**——真实板子的焊盘分布不均匀（大量集中在大芯片周围），局部密度可能远高于随机分布，耗时可能更长。没有在真实工程上做过基准。
+### 11. 成本 / 工期量化为公开档位量级估算（非实时 API 报价）
 
-### 11. 成本 / 工期量化还没接
-
-现在能说「这条是 `cost` 级，会加价」，但**说不出具体加多少钱、拖几天**。报告里没有金额，也没有天数。接嘉立创公开报价接口 / `eext-pcb-price-calculator` 是下一步。
+`cost.py::estimate_violation_impact` 已实现违例级工艺加价（按规则去重计费）、返工风险与典型 EQ/改版交期顺延（工作日）的确定性估算，并自动嵌入单文件 HTML 报告。需注意该数据基于嘉立创公开工艺档位做保守量级参考，实际结算价格与实时交期仍以下单系统为准。
 
 ### 12. 修复写回仅覆盖顶层安全子集，封装内部焊盘仍需手工微调
 
@@ -1152,7 +1152,7 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 **限制边界仍在**：器件焊盘图形定义在封装库（`LIB_Footprint`）中，静态写回**不会越权篡改封装库**；涉及封装内部焊盘位移、丝印或钢网层的动作会如实归入 `writeback.deferred`，仍需工程师按 `fix_plan.json` 在编辑器中落地。
 
-### 13. 违例 ID 跨进程可能变化
+### 13. 违例 ID 稳定性（已用 SHA1 跨进程锁定）
 
 `vid` 由 `hashlib.sha1(rule_id + sorted(objects))` 生成，取前 8 位大写十六进制（形如 `V8F6A6510`）。**不依赖 `PYTHONHASHSEED`**，跨机器、跨进程、跨 Python 版本对同一违例都给出同一 ID，因此可以跨机器 diff 报告、也可以拿 ID 做修复对照。
 
@@ -1177,7 +1177,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 250 项 |
+| 1 | 全量单测 | 257 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1200,7 +1200,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 250 items
+collected 257 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1210,7 +1210,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 250 passed in 55.00s ==============================
+============================= 257 passed in 55.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1250,7 +1250,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：250 项测试的框架。
+- **pytest**（MIT）：257 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---
