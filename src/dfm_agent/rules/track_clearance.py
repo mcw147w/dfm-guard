@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import math
+
 from typing import Any
 
 from ..models import (
@@ -72,6 +74,33 @@ def _track_centerline_distance(a, b) -> float:
             if best == 0.0:
                 return 0.0
     return best
+
+
+def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
+    """线段到焊盘的精确距离：对非正交旋转焊盘（如 45° LQFP）变换至局部坐标系做 OBB 精确求解。"""
+    rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
+    if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
+        return segment_to_aabb(p1, p2, aabb)
+    rad = math.radians(-rot)
+    c, s = math.cos(rad), math.sin(rad)
+    dx1, dy1 = p1.x - pad.x, p1.y - pad.y
+    dx2, dy2 = p2.x - pad.x, p2.y - pad.y
+    lp1 = Point(dx1 * c - dy1 * s, dx1 * s + dy1 * c)
+    lp2 = Point(dx2 * c - dy2 * s, dx2 * s + dy2 * c)
+    local_box = (-pad.w / 2.0, -pad.h / 2.0, pad.w / 2.0, pad.h / 2.0)
+    return segment_to_aabb(lp1, lp2, local_box)
+
+
+def _point_to_pad_distance(pt: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
+    rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
+    if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
+        return _point_to_aabb(pt, aabb)
+    rad = math.radians(-rot)
+    c, s = math.cos(rad), math.sin(rad)
+    dx, dy = pt.x - pad.x, pt.y - pad.y
+    lpt = Point(dx * c - dy * s, dx * s + dy * c)
+    local_box = (-pad.w / 2.0, -pad.h / 2.0, pad.w / 2.0, pad.h / 2.0)
+    return _point_to_aabb(lpt, local_box)
 
 
 @register
@@ -216,12 +245,12 @@ class ClearanceTrack(Rule):
                     continue
                 best = float("inf")
                 if len(t.pts) == 1:
-                    best = _point_to_aabb(t.pts[0], box)
+                    best = _point_to_pad_distance(t.pts[0], pad, box)
                 else:
                     for k in range(len(t.pts) - 1):
                         best = min(
                             best,
-                            segment_to_aabb(t.pts[k], t.pts[k + 1], box),
+                            _segment_to_pad_distance(t.pts[k], t.pts[k + 1], pad, box),
                         )
                 gap = best - hw
                 if gap >= limit_t2p:
