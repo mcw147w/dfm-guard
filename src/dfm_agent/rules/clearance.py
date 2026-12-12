@@ -10,6 +10,7 @@ import math
 from typing import Any
 
 from ..geometry_engine import (
+    Polygon,
     candidate_pairs,
     pad_shape,
     shape_aabb,
@@ -121,6 +122,80 @@ class ClearancePadPad(Rule):
                         ),
                     )
                 )
+        # 铺铜（POUR / FILL / Zone）到同层异网焊盘 / 过孔 / 走线的铜间距检查
+        zones = getattr(geo, "zones", None) or []
+        if zones:
+            for zone in zones:
+                if len(zone.pts) < 3:
+                    continue
+                zpoly = Polygon(tuple(zone.pts))
+                zbox = shape_aabb(zpoly)
+                # 1) 铺铜 <-> 同层异网焊盘
+                for pad in geo.pads:
+                    if pad.layer != zone.layer or net_relation(pad.net, zone.net) != "diff":
+                        continue
+                    ps = pad_shape(pad)
+                    if not _aabb_within(zbox, shape_aabb(ps), limit + 1e-6):
+                        continue
+                    d = shape_distance(zpoly, ps)
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"铺铜 {zone.id} 到异网焊盘 {pad.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
+                            f"（网络 {zone.net}/{pad.net}，层 {zone.layer}）",
+                            [zone.id, pad.id],
+                            cfg,
+                            location=Point(pad.x, pad.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"增大铺铜 {zone.id} 避让间距或重铺铜，确保距异网焊盘 ≥{limit:.2f} mm",
+                        )
+                    )
+                # 2) 铺铜 <-> 异网过孔外径
+                for via in geo.vias:
+                    if net_relation(via.net, zone.net) != "diff":
+                        continue
+                    vs = via_pad_shape(via)
+                    if not _aabb_within(zbox, shape_aabb(vs), limit + 1e-6):
+                        continue
+                    d = shape_distance(zpoly, vs)
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"铺铜 {zone.id} 到异网过孔 {via.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
+                            f"（网络 {zone.net}/{via.net}，层 {zone.layer}）",
+                            [zone.id, via.id],
+                            cfg,
+                            location=Point(via.x, via.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"增大铺铜 {zone.id} 对过孔 {via.id} 的反焊盘/避让间隙",
+                        )
+                    )
+                # 3) 铺铜 <-> 同层异网走线
+                for tr in geo.tracks:
+                    if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
+                        continue
+                    caps = track_shapes(tr)
+                    if not caps:
+                        continue
+                    d = min((shape_distance(zpoly, cap) for cap in caps), default=float("inf"))
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"铺铜 {zone.id} 到异网走线 {tr.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
+                            f"（网络 {zone.net}/{tr.net}，层 {zone.layer}）",
+                            [zone.id, tr.id],
+                            cfg,
+                            location=tr.pts[0] if tr.pts else Point(0, 0),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"增大铺铜 {zone.id} 与走线 {tr.id} 的避让规则并重铺铜",
+                        )
+                    )
         return out
 
 
@@ -347,56 +422,90 @@ class ClearanceViaVia(Rule):
         return f"嘉立创官方工艺：异网过孔盘-盘 ≥{p_lim:.2f} mm，孔边-孔边 ≥{h_lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
-        if len(geo.vias) < 2:
-            return []
         pad_lim = float(cfg.get("min_via_to_via_mm", cfg["min_pad_to_pad_mm"]))
         hole_lim = float(cfg.get("min_hole_to_hole_mm", cfg["min_drill_to_copper_mm"]))
         reach = max(pad_lim, hole_lim)
-
-        by_id = {v.id: v for v in geo.vias}
-        items = [(v.id, shape_aabb(via_pad_shape(v))) for v in geo.vias]
         out: list[Violation] = []
 
-        for id_a, id_b in candidate_pairs(items, reach=reach):
-            va, vb = by_id[id_a], by_id[id_b]
-            is_diff = net_relation(va.net, vb.net) == "diff"
-            center = math.hypot(va.x - vb.x, va.y - vb.y)
-            d_pad = center - (va.pad + vb.pad) / 2.0
-            d_hole = center - (va.drill + vb.drill) / 2.0
+        # 1) 过孔-过孔：异网盘-盘间距/短路 + 全网络孔边-孔边机械下限
+        if len(geo.vias) >= 2:
+            by_id = {v.id: v for v in geo.vias}
+            items = [(v.id, shape_aabb(via_pad_shape(v))) for v in geo.vias]
+            for id_a, id_b in candidate_pairs(items, reach=reach):
+                va, vb = by_id[id_a], by_id[id_b]
+                is_diff = net_relation(va.net, vb.net) == "diff"
+                center = math.hypot(va.x - vb.x, va.y - vb.y)
+                d_pad = center - (va.pad + vb.pad) / 2.0
+                d_hole = center - (va.drill + vb.drill) / 2.0
 
-            if is_diff and d_pad < pad_lim - 1e-12:
-                if d_pad <= 1e-9:
-                    msg = (
-                        f"异网过孔 {va.id} 与 {vb.id} 焊盘重叠/接触（重叠 {-d_pad:.3f} mm，短路风险，"
-                        f"网络 {va.net}/{vb.net}）"
+                if is_diff and d_pad < pad_lim - 1e-12:
+                    if d_pad <= 1e-9:
+                        msg = (
+                            f"异网过孔 {va.id} 与 {vb.id} 焊盘重叠/接触（重叠 {-d_pad:.3f} mm，短路风险，"
+                            f"网络 {va.net}/{vb.net}）"
+                        )
+                    else:
+                        msg = (
+                            f"异网过孔 {va.id} 与 {vb.id} 焊盘间距 {d_pad:.3f} mm < 下限 {pad_lim:.3f} mm"
+                            f"（网络 {va.net}/{vb.net}）"
+                        )
+                    out.append(
+                        self.violate(
+                            msg,
+                            [va.id, vb.id],
+                            cfg,
+                            location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
+                            measured=d_pad,
+                            limit=pad_lim,
+                            fix_hint=f"拉开过孔 {va.id}/{vb.id} 间距，或缩小过孔外径并复核环宽",
+                        )
                     )
-                else:
-                    msg = (
-                        f"异网过孔 {va.id} 与 {vb.id} 焊盘间距 {d_pad:.3f} mm < 下限 {pad_lim:.3f} mm"
-                        f"（网络 {va.net}/{vb.net}）"
+                elif d_hole < hole_lim - 1e-12:
+                    out.append(
+                        self.violate(
+                            f"过孔 {va.id} 与 {vb.id} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {hole_lim:.3f} mm"
+                            f"（网络 {va.net}/{vb.net}）",
+                            [va.id, vb.id],
+                            cfg,
+                            location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
+                            measured=d_hole,
+                            limit=hole_lim,
+                            fix_hint=f"增大过孔 {va.id}/{vb.id} 中心距或减小钻孔直径",
+                        )
                     )
+
+        # 2) 全形态孔-孔矩阵补齐：PTH/槽孔 ↔ 过孔孔、PTH/槽孔 ↔ PTH/槽孔（含圆孔与胶囊槽孔）
+        pth_holes: list[tuple[str, str, float, float, Any]] = []
+        for p in geo.pads:
+            hs = pad_hole_shape(p)
+            if hs is not None:
+                pth_holes.append((p.id, p.net, p.x, p.y, hs))
+        if pth_holes:
+            all_holes: list[tuple[str, str, str, float, float, Any]] = [
+                ("via", v.id, v.net, v.x, v.y, via_drill_shape(v)) for v in geo.vias
+            ] + [
+                ("pth", pid, pnet, px, py, hs) for pid, pnet, px, py, hs in pth_holes
+            ]
+            h_map = {f"{kind}:{oid}": (kind, oid, net, x, y, sh) for kind, oid, net, x, y, sh in all_holes}
+            h_items = [(k, shape_aabb(v[5])) for k, v in h_map.items()]
+            for ka, kb in candidate_pairs(h_items, reach=hole_lim):
+                ta, ida, na, xa, ya, sha = h_map[ka]
+                tb, idb, nb, xb, yb, shb = h_map[kb]
+                if ta == "via" and tb == "via":
+                    continue  # 已在步骤 1 检查
+                d_hole = shape_distance(sha, shb)
+                if d_hole >= hole_lim - 1e-12:
+                    continue
                 out.append(
                     self.violate(
-                        msg,
-                        [va.id, vb.id],
+                        f"钻孔/槽孔 {ida} 与 {idb} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {hole_lim:.3f} mm"
+                        f"（网络 {na}/{nb}）",
+                        [ida, idb],
                         cfg,
-                        location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
-                        measured=d_pad,
-                        limit=pad_lim,
-                        fix_hint=f"拉开过孔 {va.id}/{vb.id} 间距，或缩小过孔外径并复核环宽",
-                    )
-                )
-            elif d_hole < hole_lim - 1e-12:
-                out.append(
-                    self.violate(
-                        f"过孔 {va.id} 与 {vb.id} 孔边到孔边仅 {d_hole:.3f} mm < 下限 {hole_lim:.3f} mm"
-                        f"（网络 {va.net}/{vb.net}）",
-                        [va.id, vb.id],
-                        cfg,
-                        location=Point((va.x + vb.x) / 2.0, (va.y + vb.y) / 2.0),
+                        location=Point((xa + xb) / 2.0, (ya + yb) / 2.0),
                         measured=d_hole,
                         limit=hole_lim,
-                        fix_hint=f"增大过孔 {va.id}/{vb.id} 中心距或减小钻孔直径",
+                        fix_hint=f"拉开 {ida} 与 {idb} 钻孔/槽孔间距，确保孔边到孔边 ≥{hole_lim:.2f} mm",
                     )
                 )
         return out

@@ -39,6 +39,7 @@ class StaticResult:
     pads: list[dict] = field(default_factory=list)
     vias: list[dict] = field(default_factory=list)
     tracks: list[dict] = field(default_factory=list)
+    zones: list[dict] = field(default_factory=list)
     components: list[dict] = field(default_factory=list)
     panelize: dict | None = None
     nets: dict[str, int] = field(default_factory=dict)
@@ -679,6 +680,33 @@ def parse_epcb2(path: str | Path) -> StaticResult:
     res.declared_pad_count = declared
     res.instantiated_pad_count = instantiated
 
+    # ---- 铺铜 / 填充区域（POUR / FILL / COPPERAREA） ----
+    for h, b in recs:
+        if h.get("type") not in ("POUR", "FILL", "COPPERAREA") or not isinstance(b, dict):
+            continue
+        lid = b.get("layerId")
+        if lid not in copper_names:
+            continue
+        path_raw = b.get("path") or b.get("outline") or []
+        poly_mil = _outline_polygon_from_path(path_raw)
+        if not poly_mil:
+            rect = _outline_from_path(path_raw)
+            if rect is not None:
+                rx, ry, rw, rh = rect
+                poly_mil = [(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)]
+        if not poly_mil or len(poly_mil) < 3:
+            continue
+        pts_mm = [
+            [round(px * MIL - res.x0_mm, 4), round(py * MIL - res.y0_mm, 4)]
+            for px, py in poly_mil
+        ]
+        res.zones.append({
+            "id": str(h.get("id") or f"ZONE_{len(res.zones) + 1}"),
+            "net": str(b.get("netName") or b.get("net") or ""),
+            "layer": copper_names[lid],
+            "pts": pts_mm,
+        })
+
     # ---- 拼板 ----
     for h, b in recs:
         if h.get("type") == "PANELIZE" and isinstance(b, dict):
@@ -773,6 +801,7 @@ def to_geometry_dict(res: StaticResult) -> dict:
         "pads": res.pads,
         "vias": res.vias,
         "tracks": res.tracks,
+        "zones": res.zones,
         "silks": [],
         "nets": res.nets,
     }

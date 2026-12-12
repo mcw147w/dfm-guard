@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .models import Board, Geometry, Pad, Point, Silkscreen, Track, Via
+from .models import Board, Geometry, Pad, Point, Silkscreen, Track, Via, Zone
 
 
 class ExtractError(RuntimeError):
@@ -203,6 +203,17 @@ def from_dict(data: dict[str, Any]) -> Geometry:
         for t in (data.get("tracks") or [])
     ]
 
+    zones = [
+        Zone(
+            id=str(z["id"]),
+            net=str(z.get("net") or ""),
+            layer=str(z.get("layer") or "top"),
+            pts=[Point(float(pt[0]), float(pt[1])) for pt in z.get("pts", [])],
+            is_pour=bool(z.get("is_pour", True)),
+        )
+        for z in data.get("zones", [])
+        if len(z.get("pts") or []) >= 3
+    ]
     silks = [
         Silkscreen(
             id=str(s["id"]),
@@ -219,7 +230,7 @@ def from_dict(data: dict[str, Any]) -> Geometry:
     nets = {str(k): int(v) for k, v in (data.get("nets") or {}).items()}
 
     return Geometry(board=board, pads=pads, vias=vias,
-                    tracks=tracks, silks=silks, nets=nets)
+                    tracks=tracks, silks=silks, zones=zones, nets=nets)
 
 
 def from_json_file(path: str | Path) -> Geometry:

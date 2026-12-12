@@ -105,6 +105,18 @@ class Silkscreen:
     stroke: float = 0.20
 
 
+
+
+@dataclass
+class Zone:
+    """铺铜 / 铜皮填充区域（POUR / FILL / COPPERAREA）。pts 为外轮廓多边形顶点（单位 mm）。"""
+    id: str
+    net: str
+    layer: str
+    pts: list[Point]
+    is_pour: bool = True
+
+
 @dataclass
 class Board:
     """板框 + 叠层。"""
@@ -128,6 +140,7 @@ class Geometry:
     vias: list[Via] = field(default_factory=list)
     tracks: list[Track] = field(default_factory=list)
     silks: list[Silkscreen] = field(default_factory=list)
+    zones: list[Zone] = field(default_factory=list)
     nets: dict[str, int] = field(default_factory=dict)
 
     def pads_on(self, layer: str) -> list[Pad]:
@@ -139,6 +152,7 @@ class Geometry:
             "vias": len(self.vias),
             "tracks": len(self.tracks),
             "silks": len(self.silks),
+            "zones": len(self.zones),
             "nets": len(self.nets),
         }
 

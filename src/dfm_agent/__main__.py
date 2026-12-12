@@ -111,6 +111,17 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("--sarif", metavar="SARIF", default=None, help="导出 SARIF v2.1.0 报告供 GitHub Code Scanning 展示")
     c.add_argument("--exe", default=None)
 
+    # ---- fix（无人闭环：扫描 -> 事务安全修复 -> 写回副本 -> 官方校验 -> 复扫对比）----
+    fx = sub.add_parser("fix", help="无人闭环一键修复：扫描 -> 事务安全修复 -> copy-first 写回 -> 官方格式校验 -> 磁盘复扫 diff")
+    fx.add_argument("--project", required=True, metavar="EPRJ3", help="源 .eprj3 工程路径")
+    fx.add_argument("--geometry", default=None, metavar="JSON", help="可选：覆盖离线几何快照路径（默认离线解析源工程 .epcb2）")
+    fx.add_argument("--out", required=True, metavar="DIR", help="输出目录（生成 fixed_project/ + diff.html + fix_summary.json）")
+    fx.add_argument("--config", default=None, help="工艺配置文件")
+    fx.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    fx.add_argument("--overwrite", action="store_true", help="允许覆盖已存在的输出工程目录")
+    fx.add_argument("--json", action="store_true", help="输出结构化 JSON")
+    fx.add_argument("--quiet", action="store_true", help="静默模式")
+
     # ---- diff（改板前后对比）----
     df = sub.add_parser("diff", help="对比改板前后的 DFM 违例增减、回归与 100×100 特价框变化（支持 .json/.epcb2/.eprj3）")
     df.add_argument("before", help="改板前文件（.json / .epcb2 / .eprj3）")
@@ -1430,6 +1441,81 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fix(args: argparse.Namespace) -> int:
+    """无人闭环修复：离线加载 -> 事务安全修复 -> 仅写回 run.applied -> 官方校验 -> 落盘复扫 diff。"""
+    from .diff import diff_files, load_board_any, write_diff_html
+    from .project_writer import ProjectWriteError, write_fixes_to_project
+    from .validate import compare as validate_compare
+
+    try:
+        cfg = load_config(args.config, profile=getattr(args, "profile", None))
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
+        return 2
+
+    src_proj = Path(args.project)
+    out_root = Path(args.out)
+    out_root.mkdir(parents=True, exist_ok=True)
+    fixed_dir = out_root / "fixed_project"
+
+    try:
+        geo = load_board_any(args.geometry) if args.geometry else load_board_any(src_proj)
+    except (FileNotFoundError, ValueError, ExtractError) as exc:
+        print(f"[加载失败] {exc}", file=sys.stderr)
+        return 3
+
+    run = run_with_fixes(geo, cfg=cfg)
+    try:
+        wb_res = write_fixes_to_project(
+            src_proj, fixed_dir, run.applied, overwrite=getattr(args, "overwrite", False)
+        )
+    except ProjectWriteError as exc:
+        print(f"[写回失败] {exc}", file=sys.stderr)
+        return 4
+
+    # 官方格式校验（若本机装有 lceda-pro 自动比对增量错误；无客户端则诚实标注未执行）
+    wb_check = None
+    src_root = src_proj.parent if src_proj.is_file() else src_proj
+    try:
+        orig_epcb = next(src_root.rglob("*.epcb2"))
+        gen_epcb = wb_res.epcb2_files[0]
+        wb_check = validate_compare(orig_epcb, gen_epcb)
+    except (StopIteration, IndexError):
+        pass
+
+    # 对写回后的磁盘工程直接再扫并生成 before/after diff HTML
+    disk_diff = diff_files(src_proj, fixed_dir, cfg=cfg)
+    diff_html = write_diff_html(disk_diff, out_root / "diff.html")
+
+    payload = {
+        "source_project": str(src_proj),
+        "fixed_project": str(wb_res.project_path),
+        "diff_html": str(diff_html),
+        "fix_run": run.summary(),
+        "writeback": wb_res.to_dict(),
+        "official_validate": wb_check.to_dict() if wb_check else None,
+        "disk_rescan_diff": disk_diff.to_dict(),
+    }
+    summary_path = out_root / "fix_summary.json"
+    summary_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif not getattr(args, "quiet", False):
+        s = run.summary()
+        print(f"无人闭环完成: {src_proj} -> {wb_res.project_path}")
+        print(f"  事务修复  : 应用 {s['applied']} 条 / 回滚转人工 {s['skipped']} 条 / 新增回归 {s['regressions']} 条")
+        print(f"  工程写回  : 落盘 {len(wb_res.written)} 条 / 待人工 {len(wb_res.deferred)} 条")
+        if wb_check is not None:
+            print(f"  官方校验  : {'通过 ' + wb_check.summary() if (wb_check.available and wb_check.clean) else (wb_check.reason if not wb_check.available else '新增错误 ' + wb_check.summary())}")
+        print(f"  磁盘复扫  : verdict={disk_diff.verdict} (已解决 -{len(disk_diff.resolved)} / 新增 +{len(disk_diff.introduced)})")
+        print(f"  双报告输出: {diff_html} | {summary_path}")
+
+    if wb_check is not None and wb_check.available and not wb_check.clean:
+        return 1
+    return 1 if disk_diff.introduced_fatal > 0 else 0
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     from .diff import diff_files, write_diff_html
 
@@ -1501,6 +1587,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handler = {
         "scan": cmd_scan,
+        "fix": cmd_fix,
         "diff": cmd_diff,
         "run": cmd_run,
         "ci": cmd_ci,

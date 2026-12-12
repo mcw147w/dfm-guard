@@ -1,0 +1,67 @@
+name: "dfm-guard JLCPCB DFM & Panelize Gate"
+description: "Run offline JLCPCB PCB DFM pre-flight checks (13 rules, copper pour, hole-to-hole, SARIF v2.1.0) or PR diff regression gate."
+author: "mcw147w"
+branding:
+  icon: "cpu"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Run mode: 'scan' or 'diff'"
+    required: false
+    default: "scan"
+  geometry:
+    description: "Path to extracted.json or .epcb2 / .eprj3 (for mode=scan)"
+    required: false
+    default: "cases/case1_clearance/extracted.json"
+  before:
+    description: "Before board path (.json / .epcb2 / .eprj3) for mode=diff"
+    required: false
+    default: ""
+  after:
+    description: "After board path (.json / .epcb2 / .eprj3) for mode=diff"
+    required: false
+    default: ""
+  profile:
+    description: "JLCPCB craft profile: jlc_default | jlc_4layer | jlc_black_mask | jlc_2oz"
+    required: false
+    default: "jlc_default"
+  sarif-out:
+    description: "Path to write SARIF v2.1.0 report for GitHub Code Scanning"
+    required: false
+    default: "out/dfm.sarif"
+  out-dir:
+    description: "Output directory for HTML & JSON reports"
+    required: false
+    default: "out/dfm-guard"
+
+outputs:
+  sarif-file:
+    description: "Generated SARIF v2.1.0 file path"
+    value: ${{ inputs.sarif-out }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install dfm-guard
+      shell: bash
+      run: |
+        python3 -m pip install --upgrade pip
+        python3 -m pip install "${{ github.action_path }}"
+
+    - name: Run dfm-guard gate
+      shell: bash
+      env:
+        PYTHONUTF8: "1"
+      run: |
+        if [ "${{ inputs.mode }}" = "diff" ]; then
+          dfm-guard diff "${{ inputs.before }}" "${{ inputs.after }}" \
+            --profile "${{ inputs.profile }}" \
+            --html "${{ inputs.out-dir }}/diff.html"
+        else
+          dfm-guard scan --geometry "${{ inputs.geometry }}" \
+            --profile "${{ inputs.profile }}" \
+            --out "${{ inputs.out-dir }}" \
+            --sarif "${{ inputs.sarif-out }}" \
+            --deterministic
+        fi
