@@ -432,20 +432,69 @@ def silk_shapes(silk: Silkscreen) -> list[Shape]:
 
 
 # ---------------------------------------------------------------------------
-# 板边
+# 板边（支持矩形与任意非矩形多边形 outline，防凹槽/圆角外侧漏报）
 # ---------------------------------------------------------------------------
-def board_edges(board: Board) -> list[tuple[Point, Point]]:
+def _board_polygon(board: Board) -> list[Point]:
+    pts = list(board.outline) if getattr(board, "outline", None) else []
+    if len(pts) >= 2 and pts[0].dist(pts[-1]) < 1e-9:
+        pts = pts[:-1]
+    if len(pts) >= 3:
+        return pts
     return [
-        (Point(0, 0), Point(board.width, 0)),
-        (Point(board.width, 0), Point(board.width, board.height)),
-        (Point(board.width, board.height), Point(0, board.height)),
-        (Point(0, board.height), Point(0, 0)),
+        Point(0.0, 0.0),
+        Point(board.width, 0.0),
+        Point(board.width, board.height),
+        Point(0.0, board.height),
     ]
 
 
+def point_in_polygon(p: Point, poly: Sequence[Point]) -> bool:
+    """标准射线法判定点是否在简单多边形内部（含边上）。"""
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    for i in range(n):
+        a = poly[i]
+        b = poly[(i + 1) % n]
+        # 点恰好在边上视为在内部（距离为 0 由距边计算捕获）
+        if point_segment_dist(p, a, b) <= EPS:
+            return True
+        if ((a.y > p.y) != (b.y > p.y)):
+            x_inter = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)
+            if p.x < x_inter:
+                inside = not inside
+    return inside
+
+
+def _shape_probe_points(shape: Shape) -> list[Point]:
+    """提取形状的代表点，用于判定形状是否落在板框多边形外部。"""
+    if isinstance(shape, Circle):
+        return [Point(shape.cx, shape.cy)]
+    if isinstance(shape, Rect):
+        return [Point(shape.cx, shape.cy)]
+    if isinstance(shape, Capsule):
+        return [shape.p1, shape.p2]
+    if isinstance(shape, Polygon):
+        return list(shape.pts)
+    return []
+
+
+def board_edges(board: Board) -> list[tuple[Point, Point]]:
+    poly = _board_polygon(board)
+    n = len(poly)
+    return [(poly[i], poly[(i + 1) % n]) for i in range(n)]
+
+
 def shape_to_board_edge(shape: Shape, board: Board) -> float:
-    """形状到板框边线的最小距离；形状压到/越过板边返回 0。"""
-    return min(shape_to_segment(shape, a, b) for a, b in board_edges(board))
+    """形状到板框边线的最小距离；压到板边或落在板框/凹槽外部一律返回 0。"""
+    poly = _board_polygon(board)
+    edges = [(poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly))]
+    # 若代表点落在多边形外部（如 L 形缺口凹槽或倒角/圆角切掉的角外侧），直接判 0 避免漏报
+    for pt in _shape_probe_points(shape):
+        if not point_in_polygon(pt, poly):
+            return 0.0
+    return min(shape_to_segment(shape, a, b) for a, b in edges)
 
 
 # ---------------------------------------------------------------------------

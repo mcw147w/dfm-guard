@@ -46,6 +46,7 @@ class StaticResult:
     height_mm: float = 0.0
     x0_mm: float = 0.0
     y0_mm: float = 0.0
+    outline_mm: list[list[float]] | None = None
     pads: list[dict] = field(default_factory=list)
     vias: list[dict] = field(default_factory=list)
     tracks: list[dict] = field(default_factory=list)
@@ -164,6 +165,15 @@ def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | N
     return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
 
+def _outline_polygon_from_path(path_data: list) -> list[tuple[float, float]] | None:
+    """若板框 path 为非矩形折线多边形，提取其顶点序列（单位 mil）。"""
+    if not isinstance(path_data, list) or len(path_data) < 6 or path_data[0] == "R":
+        return None
+    nums: list[float] = [float(tok) for tok in path_data if isinstance(tok, (int, float))]
+    pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+    return pts if len(pts) >= 3 else None
+
+
 def parse_epcb2(path: str | Path) -> StaticResult:
     """静态解析一个 .epcb2。"""
     p = Path(path)
@@ -181,16 +191,23 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         if b.get("layerId") not in oids:
             continue
-        rect = _outline_from_path(b.get("path") or [])
+        path_raw = b.get("path") or []
+        rect = _outline_from_path(path_raw)
         if rect is None:
             continue
         x, y, w, hh = rect
-        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL))
+        poly_mil = _outline_polygon_from_path(path_raw)
+        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL, poly_mil))
     if cands:
-        x0, y0, w, hh = max(cands, key=lambda c: c[2] * c[3])
+        x0, y0, w, hh, poly_mil = max(cands, key=lambda c: c[2] * c[3])
         res.board_ok = True
         res.width_mm, res.height_mm = round(w, 4), round(hh, 4)
         res.x0_mm, res.y0_mm = round(x0, 4), round(y0, 4)
+        if poly_mil:
+            res.outline_mm = [
+                [round(px * MIL - x0, 4), round(py * MIL - y0, 4)]
+                for px, py in poly_mil
+            ]
 
     def to_world(cx: float, cy: float) -> tuple[float, float]:
         return (mil(cx) + res.x0_mm, mil(cy) + res.y0_mm)
@@ -328,6 +345,7 @@ def to_geometry_dict(res: StaticResult) -> dict:
             "layer_stack": layers,
             "is_panel": bool(res.panelize and res.panelize.get("on")),
             "vcut_enabled": False,
+            **({"outline": res.outline_mm} if res.outline_mm else {}),
         },
         "pads": res.pads,
         "vias": res.vias,

@@ -140,3 +140,51 @@ class TestCandidatePairs:
         assert ("A", "B") in pairs
         assert ("A", "C") not in pairs
         assert ("B", "C") not in pairs
+
+
+class TestNonRectangularBoardOutline:
+    """非矩形/异形板框（L 形凹槽、倒角）精确距边与外部防漏报测试。"""
+
+    def test_l_shape_notch_edge_and_outside_detection(self):
+        from dfm_agent.geometry_engine import point_in_polygon, shape_to_board_edge
+        from dfm_agent.models import Board, Pad, Point
+
+        # 40x40 外接矩形，右上角切掉 20x20 缺口形成 L 形
+        l_outline = [
+            Point(0, 0), Point(40, 0), Point(40, 20),
+            Point(20, 20), Point(20, 40), Point(0, 40),
+        ]
+        board = Board(width=40.0, height=40.0, outline=l_outline)
+
+        # 1) 焊盘落在右上缺口外部 (30, 30)：矩形近似会误判为安全 10mm，精确多边形必须返回 0.0
+        assert point_in_polygon(Point(30, 30), l_outline) is False
+        pad_out = Pad("P_OUT", "GND", x=30.0, y=30.0, w=1.0, h=1.0)
+        assert shape_to_board_edge(pad_shape(pad_out), board) == pytest.approx(0.0, abs=1e-9)
+
+        # 2) 焊盘紧贴 L 形内凹边 y=20：中心 (25, 19.35)，高 1.0 -> 上边缘 y=19.85，距凹槽边仅 0.15mm
+        pad_near = Pad("P_NEAR", "VCC", x=25.0, y=19.35, w=1.0, h=1.0)
+        assert shape_to_board_edge(pad_shape(pad_near), board) == pytest.approx(0.15, abs=1e-4)
+
+        # 3) 焊盘在 L 形安全腹地 (10, 10)，距最近边 9.5mm
+        pad_safe = Pad("P_SAFE", "VCC", x=10.0, y=10.0, w=1.0, h=1.0)
+        assert shape_to_board_edge(pad_shape(pad_safe), board) == pytest.approx(9.5, abs=1e-4)
+
+    def test_chamfered_board_catches_corner_violation(self):
+        from dfm_agent.config import load_config
+        from dfm_agent.models import Board, Geometry, Pad, Point
+        from dfm_agent.scanner import scan
+
+        # 右下角切斜角 45° 倒角 (10mm)
+        chamfer = [
+            Point(0, 0), Point(30, 0), Point(40, 10),
+            Point(40, 40), Point(0, 40),
+        ]
+        geo = Geometry(
+            board=Board(width=40.0, height=40.0, outline=chamfer),
+            # 焊盘中心在 (38, 2)，位于被切掉的右下斜角外部
+            pads=[Pad("P_CORNER", "GND", x=38.0, y=2.0, w=1.0, h=1.0)],
+        )
+        res = scan(geo, cfg=load_config(), only=["board_edge_margin"])
+        assert len(res.violations) == 1
+        assert res.violations[0].objects == ["P_CORNER"]
+        assert res.violations[0].measured == pytest.approx(0.0, abs=1e-6)
