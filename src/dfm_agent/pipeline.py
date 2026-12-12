@@ -71,6 +71,31 @@ class FixRun:
         }
 
 
+def _worsened_violations(
+    before_vs: list[Violation],
+    after_vs: list[Violation],
+) -> list[str]:
+    """检测同 key 已有违例在应用修复后是否发生数值恶化（例如间距从 0.03mm 进一步缩小到 0.01mm）。"""
+    b_map = {_key(v): v for v in before_vs}
+    worsened: list[str] = []
+    for av in after_vs:
+        k = _key(av)
+        bv = b_map.get(k)
+        if bv is None or bv.measured is None or av.measured is None:
+            continue
+        if av.rule_id == "paste_aperture":
+            # 钢网开窗比以偏离 [0.90, 1.10] 的距离判定是否恶化
+            def _dev(val: float) -> float:
+                return max(0.0, 0.90 - val, val - 1.10)
+            if _dev(av.measured) > _dev(bv.measured) + 1e-6:
+                worsened.append(f"{av.rule_id}({bv.measured:.3f}->{av.measured:.3f})")
+        else:
+            # 间距/环宽/阻焊桥/线宽/板边距均为「越大越安全」，measured 变小即恶化
+            if av.measured < bv.measured - 1e-6:
+                worsened.append(f"{av.rule_id}({bv.measured:.3f}->{av.measured:.3f})")
+    return worsened
+
+
 def run_with_fixes(
     geo: Geometry,
     cfg: dict[str, Any] | None = None,
@@ -99,14 +124,22 @@ def run_with_fixes(
         cand_keys = {_key(v) for v in cand_scan.violations}
         new_keys = cand_keys - cur_keys
 
-        # 事务回滚门禁：只要引入任何新增违例或 fatal 数上升，立即回滚该条修复并转人工
-        if new_keys or cand_scan.fatal_count > cur_scan.fatal_count:
-            new_rules = ", ".join(sorted({rid for rid, _ in new_keys})) or "fatal_increase"
+        worsened = _worsened_violations(cur_scan.violations, cand_scan.violations)
+
+        # 事务回滚门禁：引入任何新增违例、导致已有违例恶化、或 fatal 数上升，立即回滚该条修复并转人工
+        if new_keys or worsened or cand_scan.fatal_count > cur_scan.fatal_count:
+            reasons: list[str] = []
+            if new_keys:
+                reasons.append("新增违例(" + ", ".join(sorted({rid for rid, _ in new_keys})) + ")")
+            if worsened:
+                reasons.append("已有违例恶化(" + ", ".join(worsened) + ")")
+            if cand_scan.fatal_count > cur_scan.fatal_count and not new_keys:
+                reasons.append("fatal数上升")
             rolled_back = replace(
                 f,
                 action=FixAction.MANUAL,
                 confidence=0.0,
-                expect=f"已拦截回滚：应用后引入新增违例（{new_rules}），请人工复核",
+                expect=f"已拦截回滚：应用后导致{'、'.join(reasons)}，请人工复核",
             )
             skipped.append(rolled_back)
             continue

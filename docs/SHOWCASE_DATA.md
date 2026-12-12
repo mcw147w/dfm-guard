@@ -1,6 +1,6 @@
 # dfm-guard 全功能实战运用与实测数据集
 
-本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 12 工具 MCP Server 的**全部核心功能实测数据**。
+本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 13 工具 MCP Server 的**全部核心功能实测数据**。
 
 ## 一、4 套嘉立创工艺预设（`--profile`）横向实测对比
 
@@ -8,10 +8,10 @@
 
 | 测试工程 | `jlc_default` (2L绿油) | `jlc_4layer` (4L高密) | `jlc_black_mask` (黑油) | `jlc_2oz` (2oz厚铜) | 工程运用价值 |
 |---|---|---|---|---|---|
-| 官方 4 层参考板 | 1 项 (fatal 1) · 151.6ms | 1 项 (fatal 1) · 152.3ms | 13 项 (fatal 13) · 151.7ms | 449 项 (fatal 446) · 158.1ms | 切换厚铜/黑油多捕获 **448 项** 隐藏工艺风险 |
-| case1_clearance | 4 项 (fatal 3) · 1.8ms | 4 项 (fatal 3) · 1.8ms | 4 项 (fatal 3) · 1.7ms | 4 项 (fatal 3) · 1.7ms | 全工艺档位零违例通过 |
-| case2_mask | 3 项 (fatal 1) · 1.5ms | 3 项 (fatal 1) · 1.5ms | 3 项 (fatal 1) · 1.5ms | 3 项 (fatal 1) · 1.4ms | 全工艺档位零违例通过 |
-| case3_baseline | 0 项 (fatal 0) · 1.5ms | 0 项 (fatal 0) · 1.5ms | 0 项 (fatal 0) · 1.5ms | 0 项 (fatal 0) · 1.5ms | 全工艺档位零违例通过 |
+| 官方 4 层参考板 | 0 项 (fatal 0) · 155.5ms | 0 项 (fatal 0) · 158.7ms | 0 项 (fatal 0) · 156.2ms | 11 项 (fatal 11) · 161.5ms | 切换厚铜/黑油多捕获 **11 项** 隐藏工艺风险 |
+| case1_clearance | 4 项 (fatal 4) · 2.0ms | 4 项 (fatal 4) · 1.9ms | 4 项 (fatal 4) · 1.8ms | 4 项 (fatal 4) · 1.9ms | 全工艺档位稳定拦截 **4 项** 埋入缺陷 |
+| case2_mask | 4 项 (fatal 2) · 1.7ms | 4 项 (fatal 2) · 1.6ms | 4 项 (fatal 2) · 1.5ms | 4 项 (fatal 2) · 1.6ms | 全工艺档位稳定拦截 **4 项** 埋入缺陷 |
+| case3_baseline | 0 项 (fatal 0) · 1.6ms | 0 项 (fatal 0) · 1.6ms | 0 项 (fatal 0) · 1.6ms | 0 项 (fatal 0) · 1.6ms | 全工艺档位零违例通过 |
 
 ## 二、根因聚类（`group`）压缩比与自动修复闭环（`run --apply`）实测
 
@@ -19,10 +19,10 @@
 
 | 测试工程 | 原始违例 | 聚类根因组 | 压缩比 | 修复前 fatal | 修复后 fatal | 新增回归 | 修复闭环耗时 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| case1_clearance | 4 | 4 | **1.0:1** | 3 | **0** | 0 | 7.2 ms |
-| case2_mask | 3 | 3 | **1.0:1** | 1 | **0** | 0 | 6.8 ms |
-| case3_baseline | 0 | 0 | **—** | 0 | **0** | 0 | 7.6 ms |
-| 官方 4 层参考板 | 1 | 1 | **1.0:1** | 1 | **1** | 1 | 370.1 ms |
+| case1_clearance | 4 | 4 | **1.0:1** | 4 | **0** | 0 | 21.3 ms |
+| case2_mask | 4 | 4 | **1.0:1** | 2 | **0** | 0 | 15.1 ms |
+| case3_baseline | 0 | 0 | **—** | 0 | **0** | 0 | 3.9 ms |
+| 官方 4 层参考板 | 0 | 0 | **—** | 0 | **0** | 0 | 159.6 ms |
 
 ## 三、改版防回归基线拦截（`baseline save / diff`）实测演练
 
@@ -52,24 +52,24 @@
 | 0.40mm 超细间距 QFN 板 | 50.0×40.0 | 13 | 1 | 0.40 mm | 11 | **0.10 mm** | **82/100** |
 | 超小传感器模块 (18×14mm) | 18.0×14.0 | 4 | 0 | — | 0 | **0.12 mm** | **85/100** |
 
-## 六、SARIF v2.1.0 与 12 工具 MCP Server 全链路实测
+## 六、SARIF v2.1.0 与 13 工具 MCP Server 全链路实测
 
-- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `2.1.0` JSON（`4,597` 字节），注册 `12` 条规则元数据，输出 `1` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。
+- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `2.1.0` JSON（`4,114` 字节），注册 `13` 条规则元数据，输出 `0` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。
 
 ### MCP Server（`dfm-guard mcp`）JSON-RPC 2.0 实测调用表
 
 | MCP 工具 / 方法 | 调用场景 | 实测耗时 (ms) | 响应体积 (B) | 状态 |
 |---|---|---:|---:|:---:|
 | `initialize` | AI 宿主握手协议协商 | **0.0** | 160 | ✅ PASS |
-| `tools/list` | 拉取 12 个确定性工具定义 | **0.0** | 8,314 | ✅ PASS |
-| `dfm_rules` | 查询 12 条嘉立创工艺规则 | **0.1** | 3,073 | ✅ PASS |
-| `dfm_scan` | 官方 4 层板全规则扫描 + 聚类 | **173.2** | 1,908 | ✅ PASS |
-| `panelize_solve` | 单板拼板求解 + TOP-3 方案 | **0.5** | 3,140 | ✅ PASS |
+| `tools/list` | 拉取 12 个确定性工具定义 | **0.0** | 8,828 | ✅ PASS |
+| `dfm_rules` | 查询 12 条嘉立创工艺规则 | **2.4** | 3,224 | ✅ PASS |
+| `dfm_scan` | 官方 4 层板全规则扫描 + 聚类 | **177.7** | 578 | ✅ PASS |
+| `panelize_solve` | 单板拼板求解 + TOP-3 方案 | **0.7** | 4,544 | ✅ PASS |
 | `panelize_yin_yang` | 双面 SMT 阴阳拼 + 省钢网计算 | **0.2** | 2,226 | ✅ PASS |
 | `panelize_multi_board` | 多板混拼 Guillotine 求解 | **0.6** | 2,198 | ✅ PASS |
-| `panelize_export_fab_package` | 一键打包 6 件套板厂工艺包 ZIP | **1.3** | 258 | ✅ PASS |
+| `panelize_export_fab_package` | 一键打包 6 件套板厂工艺包 ZIP | **1.6** | 258 | ✅ PASS |
 | `dfm_cost_quote` | 4 表面处理 × 5 批量阶梯比价 | **0.2** | 3,732 | ✅ PASS |
-| `dfm_smt_audit` | 官方 4 层板 SMT 贴片就绪审计 | **12.8** | 3,743 | ✅ PASS |
+| `dfm_smt_audit` | 官方 4 层板 SMT 贴片就绪审计 | **25.0** | 3,743 | ✅ PASS |
 
 ## 七、6 档板厚（0.4～1.6mm）与 2026 官网 V-CUT 工艺红线实测
 

@@ -23,6 +23,11 @@ from dfm_agent.scanner import available_rules, scan
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     cfg = load_config()
     print("=" * 68)
     print("  dfm-guard · 评委一键实测演练（5 幕全闭环，纯离线 <2s）")

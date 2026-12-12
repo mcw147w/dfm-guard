@@ -132,3 +132,25 @@ def test_rules_basis_matches_active_config_single_source_of_truth(profile_name):
     assert f"{cfg['min_trace_width_mm']:.2f} mm" in rules["trace_width"]["basis"]
     assert f"{cfg['vcut_min_tab_mm']:.2f} mm" in rules["vcut_margin"]["basis"]
     assert f"{cfg['vcut_clearance_mm']:.2f} mm" in rules["vcut_margin"]["basis"]
+
+
+def test_autofix_trap2_rolls_back_when_existing_violation_worsens():
+    """修复陷阱板 2（已有违例恶化拦截）：修复前 VIA_X 与 VIA_Y 已有 clearance_via_via 违例（0.030mm < 0.10mm），
+    若执行 RESIZE_VIA(pad 0.36->0.42) 会使同 key 违例恶化至 0.000mm，安全门必须拦截回滚。
+    """
+    # VIA_X: drill=0.30, pad=0.36 -> ring=0.030 < 0.050 (违规，建议扩至 pad=0.42)
+    # VIA_Y: drill=0.30, pad=0.45 位于 x=10.435 ->
+    #   修复前盘距 = 0.435 - 0.18 - 0.225 = 0.030mm < 0.10mm（已有 clearance_via_via 违例）
+    #   若扩盘至 0.42：盘距 = 0.435 - 0.21 - 0.225 = 0.000mm（物理接触，已有违例恶化！）
+    geom = Geometry(
+        board=Board(width=20.0, height=20.0, layer_stack=["L1", "L2"]),
+        vias=[
+            Via("VIA_X", "VCC", x=10.00, y=10.0, drill=0.30, pad=0.36),
+            Via("VIA_Y", "GND", x=10.435, y=10.0, drill=0.30, pad=0.45),
+        ],
+        nets={"VCC": 1, "GND": 1},
+    )
+    run = run_with_fixes(geom, load_config())
+    assert len(run.applied) == 0
+    assert any("已有违例恶化" in fx.expect for fx in run.skipped)
+    assert run.clean is False

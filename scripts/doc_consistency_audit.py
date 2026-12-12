@@ -42,7 +42,7 @@ for pat, label in [
 # 反向：不应再有旧规则数/过期测试数表述
 bad_rules = re.findall(r"(?<!原 )(?:11|12) 条工艺规则|已注册规则 (?:11|12) 条", readme)
 check("README 无旧「11/12 条」表述", len(bad_rules) == 0, f"发现 {len(bad_rules)} 处")
-bad_tests = re.findall(r"257 passed|0 skipped", readme)
+bad_tests = re.findall(r"257 passed|0 skipped|fatal 3|致命 3|致命 1 / 加价 2|环宽正好 0\.100", readme)
 check("README 无过期测试数/误导性 0 skipped", len(bad_tests) == 0, f"发现 {bad_tests}")
 
 print("\n=== B. 赛道口径一致 ===")

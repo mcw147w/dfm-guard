@@ -10,7 +10,7 @@
   4. 全模式 CAD/CAM（DXF / Gerber .GKO / Excellon .DRL / 一键下单工艺包 ZIP）图元与孔数实测
   5. 多复杂度板卡 SMT 贴片可制造性预审（smt_audit）实测
   6. SARIF v2.1.0 导出实测（GitHub Code Scanning 原生集成）
-  7. 12 工具 MCP Server JSON-RPC 2.0 端到端调用耗时与成功率实测
+  7. 13 工具 MCP Server JSON-RPC 2.0 端到端调用耗时与成功率实测
   8. 6 档板厚（0.4~1.6mm）与 2026 官网 V-CUT 红线边界实测
 """
 
@@ -78,7 +78,10 @@ def _section_1_profiles() -> list[str]:
             counts.append(len(res.violations))
             cells.append(f"{len(res.violations)} 项 (fatal {s['fatal']}) · {ms:.1f}ms")
         delta = max(counts) - min(counts)
-        val = f"切换厚铜/黑油多捕获 **{delta} 项** 隐藏工艺风险" if delta > 0 else "全工艺档位零违例通过"
+        val = (
+            f"切换厚铜/黑油多捕获 **{delta} 项** 隐藏工艺风险" if delta > 0
+            else ("全工艺档位零违例通过" if max(counts) == 0 else f"全工艺档位稳定拦截 **{max(counts)} 项** 埋入缺陷")
+        )
         lines.append(f"| {cname} | {' | '.join(cells)} | {val} |")
     lines.append("")
     return lines
@@ -236,7 +239,7 @@ def _section_6_sarif_and_mcp() -> list[str]:
     sarif_bytes = len(json.dumps(sarif_obj, ensure_ascii=False))
 
     lines = [
-        "## 六、SARIF v2.1.0 与 12 工具 MCP Server 全链路实测",
+        "## 六、SARIF v2.1.0 与 13 工具 MCP Server 全链路实测",
         "",
         f"- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `{sarif_obj['version']}` JSON（`{sarif_bytes:,}` 字节），注册 `{len(sarif_obj['runs'][0]['tool']['driver']['rules'])}` 条规则元数据，输出 `{len(sarif_obj['runs'][0]['results'])}` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。",
         "",
@@ -302,7 +305,7 @@ def main() -> int:
     header = [
         "# dfm-guard 全功能实战运用与实测数据集",
         "",
-        "本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 12 工具 MCP Server 的**全部核心功能实测数据**。",
+        "本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 13 工具 MCP Server 的**全部核心功能实测数据**。",
         "",
     ]
     parts = (

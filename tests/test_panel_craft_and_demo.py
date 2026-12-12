@@ -66,9 +66,16 @@ def test_judge_demo_script_runs_cleanly():
     proc = subprocess.run(
         [sys.executable, str(ROOT / "scripts/run_judge_demo.py")],
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        env={
+            **os.environ,
+            "PYTHONPATH": str(ROOT / "src"),
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+        },
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "5 幕演练全部通过" in proc.stdout
