@@ -13,6 +13,7 @@ import math
 
 from typing import Any
 
+from ..geometry_engine import Circle, pad_shape, shape_distance, shape_to_segment
 from ..models import (
     Geometry,
     Point,
@@ -77,7 +78,10 @@ def _track_centerline_distance(a, b) -> float:
 
 
 def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
-    """线段到焊盘的精确距离：对非正交旋转焊盘（如 45° LQFP）变换至局部坐标系做 OBB 精确求解。"""
+    """线段到焊盘的精确距离：非矩形焊盘（圆/椭圆胶囊/多边形）走精确形状解析，旋转矩形变换至局部系做 OBB 求解。"""
+    shape_kind = (getattr(pad, "shape", "rect") or "rect").lower()
+    if shape_kind != "rect":
+        return shape_to_segment(pad_shape(pad), p1, p2)
     rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
     if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
         return segment_to_aabb(p1, p2, aabb)
@@ -92,6 +96,9 @@ def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, 
 
 
 def _point_to_pad_distance(pt: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
+    shape_kind = (getattr(pad, "shape", "rect") or "rect").lower()
+    if shape_kind != "rect":
+        return shape_distance(pad_shape(pad), Circle(pt.x, pt.y, 0.0))
     rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
     if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
         return _point_to_aabb(pt, aabb)
