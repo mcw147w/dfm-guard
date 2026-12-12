@@ -675,15 +675,15 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 接近线性增长。5000 焊盘 0.39 秒，远低于「单板 ≤30 s」的验收线。候选对剪枝（网格哈希 + AABB 膨胀）在起作用。
 
-### 多厂商模型兼容性验证表（模板，待填实测）
+### 多厂商模型兼容性验证表（实测记录）
 
 同一份 dfm-guard、同一组 3 个案例，横跑多家模型宿主，只记录**真实通过**的组合。
 
 | # | 模型 / 宿主 | 版本或型号 | case1 | case2 | case3 | 通过 | 备注 |
 |---|---|---|---|---|---|---|---|
-| 1 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 2 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 4 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
+| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 
 评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 4 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
@@ -705,7 +705,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 8 | `silk_on_pad` | 丝印压焊盘 | `cost` | 丝印图元与焊盘开窗**相交** | 装配工艺：丝印压盘导致上锡不良 / 字符缺失 |
 | 9 | `trace_width` | 走线线宽 | `cost` | 线宽 < **0.10 mm** | 嘉立创板厂：最小线宽 0.10 mm（更细需加价） |
 | 10 | `panel_spacing` | 拼板间距 | `cost` | 拼板单元间距 < **1.60 mm** | 拼板工艺：铣槽拼板单元间距最小 1.60 mm |
-| 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **3.00 mm** 或 铜/器件到切割线 < **0.50 mm** | V-CUT 工艺：连接筋 ≥3.00 mm；到切割线 ≥0.50 mm |
+| 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **2.00 mm** 或 铜/器件到切割线 < **0.40 mm** | 嘉立创官方 guide_69：连接筋极限 ≥2.00 mm（推荐 3.00）；到切割线 ≥0.40 mm |
 | 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 官方 standards.ts：走线到走线 ≥0.10（多层 0.09）；本项目取 0.10 |
 
 > **第 12 条为什么是后来补的**：`fixer` 的 `WIDEN_TRACE` 会把窄线加宽到下限。若邻线很近，加宽后铜可能贴上——在此之前没有任何规则能发现，复扫会报「已解决 + 零回归」，形成**假修复**。`clearance_track` 既是检查项，也是修复安全性的验收依据。
@@ -858,26 +858,33 @@ jlc-dfm-agent/
 ├── .gitignore
 │
 ├── config/
-│   └── jlc_default.yaml               # 全部工艺阈值（外置，换板厂只改这里）
+│   ├── jlc_default.yaml               # 默认工艺阈值（单双面 1oz 绿油，外置不写死）
+│   ├── jlc_4layer.yaml                # 4 层板工艺预设（0.09mm 线宽/线距）
+│   ├── jlc_black_mask.yaml            # 黑/白油墨预设（0.13mm 阻焊桥）
+│   └── jlc_2oz.yaml                   # 2oz 厚铜工艺预设（0.20mm 阻焊桥 / 0.15mm 线宽）
 │
 ├── src/dfm_agent/
 │   ├── __init__.py                    # 版本号
-│   ├── __main__.py                    # CLI：scan/run/ci/rules/explain/coverage/group/cost/panelize/baseline/doctor/version
+│   ├── __main__.py                    # CLI：scan/run/ci/panelize/mix-panel/mcp/baseline/doctor 等
 │   ├── models.py                      # 数据模型：Geometry/Pad/Via/Track/Violation/Fix + net_relation
-│   ├── geometry_engine.py             # 精确几何：Rect/Circle/Capsule/Polygon
-│   ├── config.py                      # YAML 加载与校验（缺键/负数/拼错直接报错）
+│   ├── geometry_engine.py             # 精确几何：Rect/Circle/Capsule/Polygon + 非矩形板框多边形判定
+│   ├── config.py                      # YAML 多预设加载与硬校验（--profile / --config）
 │   ├── extractor.py                   # 两级提取：lceda-pro invoke / 离线快照 / load_board_size 快速路径
-│   ├── epcb2.py                       # **静态解析 .epcb2**（不启编辑器：板框/过孔/走线/独立焊盘）
+│   ├── epcb2.py                       # **静态解析 .epcb2**（板框/多边形outline/过孔/走线/独立焊盘）
 │   ├── scanner.py                     # 规则编排 + 稳定排序
 │   ├── fixer.py                       # 修复动作生成 + apply_fixes（改深拷贝）
+│   ├── project_writer.py              # **安全子集写回**（copy-first 写回 .epcb2 + 封装边界保护）
 │   ├── pipeline.py                    # 修复 → 复验，before/after 对比
-│   ├── reporter.py                    # JSON + 单文件 HTML 仪表盘
+│   ├── reporter.py                    # JSON + 单文件交互式 SVG 拼板工作台 + 根因聚类 HTML
 │   ├── clustering.py                  # **告警聚类**（同根因合并，改一处解一片）
 │   ├── cost.py                        # **成本估算**（板费/表面处理/返工风险）
 │   ├── terminal_ui.py                 # **终端仪表盘**（零依赖 ANSI：比例条/聚类/成本/拼板图）
 │   ├── baseline.py                    # **基线快照 + 回归告警**（save/diff，退化退出码 1）
-│   ├── panelize.py                    # **拼板求解**（行式网格精确枚举/按量最优/V-CUT）
-│   ├── panel_project.py               # **拼板工程生成**（copy-first 写 PANELIZE）
+│   ├── panelize.py                    # **拼板求解**（行式网格枚举/TOP-3 100×100特价框/板边DFM联动）
+│   ├── panel_project.py               # **单板拼板工程生成**（copy-first 写 PANELIZE）
+│   ├── multi_panel.py                 # **多板混拼 Guillotine 求解**（V-CUT 贯通判定 + 交互式 SVG）
+│   ├── multi_panel_project.py         # **多板实体合并导出**（81 库去重 + 定位孔/Mark点/邮票孔）
+│   ├── mcp_server.py                  # **零依赖 stdio MCP Server**（8 工具，NDJSON / Content-Length）
 │   ├── validate.py                    # **官方 format validate 封装**（对比原始 vs 生成）
 │   └── rules/
 │       ├── __init__.py                # 导入即注册（顺序决定报告顺序）
