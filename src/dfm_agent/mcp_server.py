@@ -18,6 +18,17 @@ from pathlib import Path
 from typing import Any, Callable, TextIO
 
 from . import __version__
+from .cad_export import (
+    export_multi_fab_package_zip,
+    export_single_fab_package_zip,
+    export_yinyang_fab_package_zip,
+    write_multi_panel_dxf,
+    write_multi_panel_gerber_gko,
+    write_panel_dxf,
+    write_panel_gerber_gko,
+    write_yinyang_dxf,
+    write_yinyang_gerber_gko,
+)
 from .clustering import cluster
 from .config import load_config
 from .extractor import from_json_file, load_board_size
@@ -45,6 +56,7 @@ from .reporter import write_panel_html
 from .scanner import available_rules, scan
 from .validate import compare as validate_compare
 from .validate import validate_file
+from .yinyang import render_yin_yang_html, solve_yin_yang
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -87,6 +99,9 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "layers": {"type": "integer", "default": 2},
                     "html_out": {"type": "string", "description": "可选：写出交互式 SVG 工作台 HTML 路径"},
+                    "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
+                    "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
                 },
             },
         },
@@ -116,8 +131,68 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "thickness_mm": {"type": "number", "default": 1.6},
                     "html_out": {"type": "string", "description": "可选：写出多板混拼 SVG HTML 路径"},
+                    "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
+                    "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
                 },
                 "required": ["boards"],
+            },
+        },
+        {
+            "name": "panelize_yin_yang",
+            "description": "双面 SMT 阴阳拼求解：严格生成 1:1 TOP/BOTTOM 镜像成对排布，量化钢网与换线节省，可选导出交互 SVG、TOP/BOTTOM 分层 DXF、Gerber .GKO 与板厂下单工艺包 ZIP。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string", "description": "extracted.json 路径（可选）"},
+                    "project_path": {"type": "string", "description": ".eprj3 工程路径（可选）"},
+                    "board_w": {"type": "number", "description": "单板宽 mm（可选）"},
+                    "board_h": {"type": "number", "description": "单板高 mm（可选）"},
+                    "panel_w": {"type": "number", "default": 200.0},
+                    "panel_h": {"type": "number", "default": 200.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "thickness_mm": {"type": "number", "default": 1.6},
+                    "layers": {"type": "integer", "default": 2},
+                    "html_out": {"type": "string", "description": "可选：写出双面阴阳拼交互 SVG HTML 路径"},
+                    "dxf_out": {"type": "string", "description": "可选：写出 TOP_BOARDS/BOTTOM_BOARDS 分层 R12 DXF 路径"},
+                    "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
+                },
+            },
+        },
+        {
+            "name": "panelize_export_fab_package",
+            "description": "一键导出板厂下单工艺包 ZIP（含 R12 DXF + RS-274X Gerber .GKO + 离线交互 HTML + 中英文嘉立创工艺说明单 FAB_README.txt + manifest.json），支持 single / yinyang / multi 三种模式。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mode": {"type": "string", "enum": ["single", "yinyang", "multi"], "default": "single"},
+                    "zip_out": {"type": "string", "description": "输出工艺包 .zip 路径"},
+                    "board_w": {"type": "number", "description": "single/yinyang 模式单板宽 mm"},
+                    "board_h": {"type": "number", "description": "single/yinyang 模式单板高 mm"},
+                    "boards": {
+                        "type": "array",
+                        "description": "multi 模式子板列表（name, w, h, qty）",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "w": {"type": "number"},
+                                "h": {"type": "number"},
+                                "qty": {"type": "integer", "default": 1},
+                            },
+                            "required": ["name", "w", "h"],
+                        },
+                    },
+                    "panel_w": {"type": "number", "default": 200.0},
+                    "panel_h": {"type": "number", "default": 200.0},
+                    "rail": {"type": "number", "default": 5.0},
+                    "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "thickness_mm": {"type": "number", "default": 1.6},
+                    "layers": {"type": "integer", "default": 2},
+                },
+                "required": ["zip_out"],
             },
         },
         {
@@ -250,11 +325,29 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
             cost=cost, dfm_check=dfm_chk, top_plans=top_plans,
         )
 
+    dxf_out = args.get("dxf_out")
+    gerber_out = args.get("gerber_out")
+    pack_zip_out = args.get("pack_zip_out")
+    if result.ok:
+        if dxf_out:
+            dxf_out = str(write_panel_dxf(result, spec, dxf_out))
+        if gerber_out:
+            gerber_out = str(write_panel_gerber_gko(result, spec, gerber_out))
+        if pack_zip_out:
+            pack_zip_out = str(export_single_fab_package_zip(
+                result, spec, bw, bh, pack_zip_out,
+                thickness_mm=float(args.get("thickness_mm", 1.6)),
+                layers=layers,
+            ))
+
     return {
         "board": {"w": bw, "h": bh},
         "dfm_check": dfm_chk.to_dict(),
         "top_plans": [p.to_dict() for p in top_plans],
         "html_report": html_out,
+        "dxf_export": dxf_out,
+        "gerber_export": gerber_out,
+        "fab_package_zip": pack_zip_out,
     }
 
 
@@ -287,8 +380,25 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
         p = Path(html_out)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(render_multi_panel_html(res), encoding="utf-8")
+    dxf_out = args.get("dxf_out")
+    gerber_out = args.get("gerber_out")
+    pack_zip_out = args.get("pack_zip_out")
+    if res.ok:
+        if dxf_out:
+            dxf_out = str(write_multi_panel_dxf(res, dxf_out))
+        if gerber_out:
+            gerber_out = str(write_multi_panel_gerber_gko(res, gerber_out))
+        if pack_zip_out:
+            pack_zip_out = str(export_multi_fab_package_zip(
+                res, pack_zip_out,
+                thickness_mm=float(args.get("thickness_mm", 1.6)),
+                layers=int(args.get("layers", 2)),
+            ))
     out = res.to_dict()
     out["html_report"] = html_out
+    out["dxf_export"] = dxf_out
+    out["gerber_export"] = gerber_out
+    out["fab_package_zip"] = pack_zip_out
     return out
 
 
@@ -368,11 +478,117 @@ def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
     return validate_file(args["file_path"]).to_dict()
 
 
+def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("geometry_path"):
+        geo = from_json_file(args["geometry_path"])
+        bw, bh = geo.board.width, geo.board.height
+    elif args.get("project_path"):
+        bw, bh, _ = load_board_size(project=args["project_path"])
+    elif args.get("board_w") and args.get("board_h"):
+        bw, bh = float(args["board_w"]), float(args["board_h"])
+    else:
+        raise ValueError("必须提供 geometry_path、project_path 或 (board_w, board_h)")
+
+    cut = CutType(args.get("cut", "vcut"))
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
+    spec = PanelSpec(
+        max_w=float(args.get("panel_w", 200.0)),
+        max_h=float(args.get("panel_h", 200.0)),
+        rail=float(args.get("rail", 5.0)),
+        spacing=spacing,
+        cut=cut,
+    )
+    t_mm = float(args.get("thickness_mm", 1.6))
+    layers = int(args.get("layers", 2))
+    yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
+
+    html_out = args.get("html_out")
+    dxf_out = args.get("dxf_out")
+    gerber_out = args.get("gerber_out")
+    pack_zip_out = args.get("pack_zip_out")
+    if yy.ok:
+        if html_out:
+            hp = Path(html_out)
+            hp.parent.mkdir(parents=True, exist_ok=True)
+            hp.write_text(render_yin_yang_html(yy), encoding="utf-8")
+            html_out = str(hp)
+        if dxf_out:
+            dxf_out = str(write_yinyang_dxf(yy, dxf_out))
+        if gerber_out:
+            gerber_out = str(write_yinyang_gerber_gko(yy, gerber_out))
+        if pack_zip_out:
+            pack_zip_out = str(export_yinyang_fab_package_zip(
+                yy, pack_zip_out, thickness_mm=t_mm, layers=layers,
+            ))
+
+    out = yy.to_dict()
+    out["html_report"] = html_out
+    out["dxf_export"] = dxf_out
+    out["gerber_export"] = gerber_out
+    out["fab_package_zip"] = pack_zip_out
+    return out
+
+
+def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
+    mode = str(args.get("mode", "single")).lower()
+    zip_out = args["zip_out"]
+    cut = CutType(args.get("cut", "vcut"))
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
+    pw = float(args.get("panel_w", 200.0))
+    ph = float(args.get("panel_h", 200.0))
+    rail = float(args.get("rail", 5.0))
+    t_mm = float(args.get("thickness_mm", 1.6))
+    layers = int(args.get("layers", 2))
+
+    if mode == "multi":
+        raw_boards = args.get("boards") or []
+        if not raw_boards:
+            raise ValueError("multi 模式必须提供 boards 列表")
+        items = [
+            BoardItem(str(b["name"]), float(b["w"]), float(b["h"]), int(b.get("qty", 1)))
+            for b in raw_boards
+        ]
+        res = solve_multi_board(
+            items, max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut, thickness_mm=t_mm,
+        )
+        if not res.ok:
+            raise ValueError(f"混拼不可行: {res.reason}")
+        zp = export_multi_fab_package_zip(res, zip_out, thickness_mm=t_mm, layers=layers)
+        return {"ok": True, "mode": "multi", "zip_path": str(zp), "panel_w": res.panel_w, "panel_h": res.panel_h}
+
+    bw = float(args.get("board_w", 0))
+    bh = float(args.get("board_h", 0))
+    if bw <= 0 or bh <= 0:
+        raise ValueError("single / yinyang 模式必须提供正数 board_w 与 board_h")
+    spec = PanelSpec(max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut)
+
+    if mode == "yinyang":
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
+        if not yy.ok:
+            raise ValueError(f"阴阳拼不可行: {yy.reason}")
+        zp = export_yinyang_fab_package_zip(yy, zip_out, thickness_mm=t_mm, layers=layers)
+        return {"ok": True, "mode": "yinyang", "zip_path": str(zp), "panel_w": yy.panel_w, "panel_h": yy.panel_h, "pairs": yy.pairs}
+
+    res_single = solve_grid(bw, bh, spec)
+    if not res_single.ok:
+        raise ValueError(f"单板拼板不可行: {res_single.reason}")
+    zp = export_single_fab_package_zip(
+        res_single, spec, bw, bh, zip_out, thickness_mm=t_mm, layers=layers,
+    )
+    return {"ok": True, "mode": "single", "zip_path": str(zp), "panel_w": res_single.panel_w, "panel_h": res_single.panel_h, "total": res_single.total}
+
+
 _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dfm_scan": _call_dfm_scan,
     "dfm_rules": _call_dfm_rules,
     "panelize_solve": _call_panelize_solve,
     "panelize_multi_board": _call_panelize_multi_board,
+    "panelize_yin_yang": _call_panelize_yin_yang,
+    "panelize_export_fab_package": _call_panelize_export_fab_package,
     "panelize_generate_project": _call_panelize_generate_project,
     "panelize_merge_projects": _call_panelize_merge_projects,
     "dfm_writeback_project": _call_dfm_writeback_project,

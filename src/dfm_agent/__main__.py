@@ -213,6 +213,12 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="生成后跳过官方 format validate 校验（默认会校验）")
     pz.add_argument("--html", metavar="HTML", default=None,
                     help="写出单文件拼板 HTML 报告（内联 SVG 工程图 + TOP-3 方案对比）")
+    pz.add_argument("--dxf", metavar="DXF", default=None,
+                    help="导出标准 AutoCAD R12 ASCII DXF 分层拼板工程图（单位 mm，兼容阴阳拼分层）")
+    pz.add_argument("--gerber", metavar="GKO", default=None,
+                    help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
+    pz.add_argument("--pack-zip", metavar="ZIP", default=None,
+                    help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 中英文嘉立创工艺说明单）")
     pz.add_argument("--json", action="store_true")
     pz.add_argument("--exe", default=None)
 
@@ -242,6 +248,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
     mp.add_argument("--dxf", metavar="DXF", default=None, help="导出标准 R12 ASCII DXF 分层拼板工程图（单位 mm）")
     mp.add_argument("--gerber", metavar="GKO", default=None, help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
+    mp.add_argument("--pack-zip", metavar="ZIP", default=None, help="一键打包板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 工艺说明单）")
     mp.add_argument("--json", action="store_true")
 
     # ---- mcp（零依赖 stdio MCP Server）----
@@ -918,16 +925,35 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     if getattr(args, "yin_yang", False):
         from .yinyang import render_yin_yang_html, solve_yin_yang
-        yy = solve_yin_yang(bw, bh, spec, thickness_mm=getattr(args, "thickness", 1.6))
+        t_mm = float(getattr(args, "thickness", 1.6) or 1.6)
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
         yy_html = None
-        if getattr(args, "html", None) and yy.ok:
-            hp = Path(args.html)
-            hp.parent.mkdir(parents=True, exist_ok=True)
-            hp.write_text(render_yin_yang_html(yy), encoding="utf-8")
-            yy_html = str(hp)
+        yy_dxf = None
+        yy_gerber = None
+        yy_zip = None
+        if yy.ok:
+            if getattr(args, "html", None):
+                hp = Path(args.html)
+                hp.parent.mkdir(parents=True, exist_ok=True)
+                hp.write_text(render_yin_yang_html(yy), encoding="utf-8")
+                yy_html = str(hp)
+            if getattr(args, "dxf", None):
+                from .cad_export import write_yinyang_dxf
+                yy_dxf = str(write_yinyang_dxf(yy, args.dxf))
+            if getattr(args, "gerber", None):
+                from .cad_export import write_yinyang_gerber_gko
+                yy_gerber = str(write_yinyang_gerber_gko(yy, args.gerber))
+            if getattr(args, "pack_zip", None):
+                from .cad_export import export_yinyang_fab_package_zip
+                yy_zip = str(export_yinyang_fab_package_zip(
+                    yy, args.pack_zip, thickness_mm=t_mm, layers=int(getattr(args, "layer", 2) or 2),
+                ))
         if args.json:
             payload = yy.to_dict()
             payload["html_report"] = yy_html
+            payload["dxf_export"] = yy_dxf
+            payload["gerber_export"] = yy_gerber
+            payload["fab_package_zip"] = yy_zip
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0 if yy.ok else 1
         if not yy.ok:
@@ -941,6 +967,12 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             print(f"  ⚠ {w}")
         if yy_html:
             print(f"  📊 阴阳拼 SVG 报告: {yy_html}")
+        if yy_dxf:
+            print(f"  📐 AutoCAD R12 DXF 工程图 (TOP/BOTTOM分层): {yy_dxf}")
+        if yy_gerber:
+            print(f"  🏭 RS-274X Gerber 边框层: {yy_gerber}")
+        if yy_zip:
+            print(f"  📦 一键板厂下单工艺包 ZIP: {yy_zip}")
         return 0
 
     price = args.price
@@ -996,6 +1028,26 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             cost=cost, dfm_check=dfm_check, top_plans=top_plans,
         )
 
+    dxf_export_path = None
+    gerber_export_path = None
+    fab_zip_path = None
+    if result.ok:
+        if getattr(args, "dxf", None):
+            from .cad_export import write_panel_dxf
+            dxf_export_path = str(write_panel_dxf(result, spec, args.dxf))
+        if getattr(args, "gerber", None):
+            from .cad_export import write_panel_gerber_gko
+            gerber_export_path = str(write_panel_gerber_gko(result, spec, args.gerber))
+        if getattr(args, "pack_zip", None):
+            from .cad_export import export_single_fab_package_zip
+            from .reporter import render_panel_html
+            h_txt = render_panel_html(bw, bh, result, spec, cost=cost, dfm_check=dfm_check, top_plans=top_plans)
+            fab_zip_path = str(export_single_fab_package_zip(
+                result, spec, bw, bh, args.pack_zip,
+                thickness_mm=thickness_mm, layers=args.layer,
+                warnings=problems, html_text=h_txt,
+            ))
+
     if args.generate and result.ok:
         from .panel_project import PanelGenError, generate_panel_project
         src = args.project
@@ -1049,6 +1101,9 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             "dfm_check": dfm_check.to_dict(),
             "top_plans": [p.to_dict() for p in top_plans],
             "html_report": str(html_report_path) if html_report_path else None,
+            "dxf_export": dxf_export_path,
+            "gerber_export": gerber_export_path,
+            "fab_package_zip": fab_zip_path,
             "generated": str(gen_path) if gen_path else None,
             "generated_validation": gen_check.to_dict() if gen_check else None,
         }
@@ -1073,6 +1128,13 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     if html_report_path:
         print(f"  📊 拼板 SVG 可视化报告已写出: {html_report_path}")
+    if dxf_export_path:
+        print(f"  📐 AutoCAD R12 DXF 工程图: {dxf_export_path}")
+    if gerber_export_path:
+        print(f"  🏭 RS-274X Gerber 边框层: {gerber_export_path}")
+    if fab_zip_path:
+        print(f"  📦 一键板厂下单工艺包 ZIP: {fab_zip_path}")
+    if any([html_report_path, dxf_export_path, gerber_export_path, fab_zip_path]):
         print()
 
     if gen_path:
@@ -1203,18 +1265,25 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
 
     dxf_path = None
     gerber_path = None
+    fab_zip_path = None
     if res.ok and getattr(args, "dxf", None):
         from .cad_export import write_multi_panel_dxf
         dxf_path = str(write_multi_panel_dxf(res, args.dxf))
     if res.ok and getattr(args, "gerber", None):
         from .cad_export import write_multi_panel_gerber_gko
         gerber_path = str(write_multi_panel_gerber_gko(res, args.gerber))
+    if res.ok and getattr(args, "pack_zip", None):
+        from .cad_export import export_multi_fab_package_zip
+        fab_zip_path = str(export_multi_fab_package_zip(
+            res, args.pack_zip, thickness_mm=args.thickness, layers=args.layer,
+        ))
 
     if args.json:
         payload = res.to_dict()
         payload["html_report"] = html_path
         payload["dxf_export"] = dxf_path
         payload["gerber_export"] = gerber_path
+        payload["fab_package_zip"] = fab_zip_path
         if gen_res is not None:
             payload["generated_project"] = gen_res.to_dict()
             payload["generated_validation"] = gen_val.to_dict() if gen_val else None
@@ -1249,6 +1318,8 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         print(f"  📐 AutoCAD R12 DXF 工程图: {dxf_path}")
     if gerber_path:
         print(f"  🏭 RS-274X Gerber 边框层: {gerber_path}")
+    if fab_zip_path:
+        print(f"  📦 一键板厂下单工艺包 ZIP: {fab_zip_path}")
     if gen_val is not None and gen_val.available and gen_val.errors > 0:
         return 1
     return 0

@@ -1,4 +1,9 @@
-"""零依赖 CAD/CAM 拼板工程图导出器（AutoCAD R12 ASCII DXF + RS-274X Gerber .GKO）。
+"""零依赖 CAD/CAM 拼板工程图导出器（AutoCAD R12 ASCII DXF + RS-274X Gerber .GKO + 板厂下单工艺包 ZIP）。
+
+支持三种拼板模式统一导出：
+  1. 单板精确拼板（PackingResult + PanelSpec）
+  2. 双面 SMT 阴阳拼（YinYangResult，含 TOP_BOARDS / BOTTOM_BOARDS 分层）
+  3. 多板混拼（MultiPanelResult，含贯通/受阻 V-CUT 刀路）
 
 输出坐标原点统一为拼板左下角 (0, 0)，单位毫米（mm），可直接导入：
   - AutoCAD / LibreCAD / KiCad / 嘉立创 EDA 专业版（DXF 分层图元）
@@ -7,9 +12,14 @@
 
 from __future__ import annotations
 
+import json
+import zipfile
 from pathlib import Path
+from typing import Any
 
-from .multi_panel import MultiPanelResult
+from .multi_panel import MultiPanelResult, render_multi_panel_html
+from .panelize import PackingResult, PanelSpec
+from .yinyang import YinYangResult, render_yin_yang_html
 
 
 def _tooling_and_fiducials(pw: float, ph: float, rail: float) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
@@ -80,22 +90,7 @@ def _dxf_text(layer: str, x: float, y: float, height: float, text: str) -> list[
     ]
 
 
-def export_multi_panel_dxf(res: MultiPanelResult) -> str:
-    """将多板混拼结果导出为标准 AutoCAD R12 ASCII DXF（单位 mm，分层清晰）。"""
-    if not res.ok or not res.placements or res.panel_w <= 0 or res.panel_h <= 0:
-        raise ValueError("混拼结果不可行，无法导出 DXF")
-
-    pw, ph = res.panel_w, res.panel_h
-    layers_spec = [
-        ("OUTLINE", 7),        # 白色：整板外框
-        ("SUB_BOARDS", 3),     # 绿色：子板轮廓
-        ("VCUT_THROUGH", 1),   # 红色：可贯通 V-CUT 刀路
-        ("VCUT_BLOCKED", 30),  # 橙色：受阻不可贯通切线
-        ("TOOLING", 4),        # 青色：Ø2.0mm 定位孔
-        ("FIDUCIAL", 2),       # 黄色：Ø1.0mm L 形 Mark 点
-        ("LABELS", 8),         # 灰色：子板编号标注
-    ]
-
+def _dxf_header_and_layers(layers_spec: list[tuple[str, int]]) -> list[str]:
     lines: list[str] = [
         "0", "SECTION",
         "2", "HEADER",
@@ -124,45 +119,7 @@ def export_multi_panel_dxf(res: MultiPanelResult) -> str:
         "0", "SECTION",
         "2", "ENTITIES",
     ])
-
-    # 1. 整板外框
-    lines.extend(_dxf_rect("OUTLINE", 0.0, 0.0, pw, ph))
-
-    # 2. 子板矩形 + 中心编号
-    for p in res.placements:
-        lines.extend(_dxf_rect("SUB_BOARDS", p.x, p.y, p.w, p.h))
-        rot_s = " R90" if p.rotated else ""
-        lbl = f"{p.name}#{p.instance}{rot_s} {p.w:.0f}x{p.h:.0f}"
-        th = max(1.2, min(2.5, min(p.w, p.h) * 0.14))
-        lines.extend(_dxf_text("LABELS", p.x + 1.5, p.y + p.h * 0.5, th, lbl))
-
-    # 3. 内部切线（区分贯通 vs 受阻）
-    for c in res.cuts:
-        lname = "VCUT_THROUGH" if c.through_panel else "VCUT_BLOCKED"
-        if c.orientation == "v":
-            lines.extend(_dxf_line(lname, c.position, 0.0, c.position, ph))
-        else:
-            lines.extend(_dxf_line(lname, 0.0, c.position, pw, c.position))
-
-    # 4. 工艺边定位孔（Ø2.0mm）与 L 形 Mark 点（Ø1.0mm）
-    holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
-    for hx, hy in holes:
-        lines.extend(_dxf_circle("TOOLING", hx, hy, 1.0))
-    for fx, fy in fids:
-        lines.extend(_dxf_circle("FIDUCIAL", fx, fy, 0.5))
-
-    lines.extend([
-        "0", "ENDSEC",
-        "0", "EOF",
-    ])
-    return "\n".join(lines) + "\n"
-
-
-def write_multi_panel_dxf(res: MultiPanelResult, path: str | Path) -> Path:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(export_multi_panel_dxf(res), encoding="utf-8", newline="\n")
-    return p
+    return lines
 
 
 def _g_coord(mm: float) -> str:
@@ -187,15 +144,10 @@ def _g_rect(x: float, y: float, w: float, h: float) -> list[str]:
     ]
 
 
-def export_multi_panel_gerber_gko(res: MultiPanelResult) -> str:
-    """将多板混拼结果导出为标准 RS-274X Gerber 边框/机械层（.GKO，单位 mm）。"""
-    if not res.ok or not res.placements or res.panel_w <= 0 or res.panel_h <= 0:
-        raise ValueError("混拼结果不可行，无法导出 Gerber .GKO")
-
-    pw, ph = res.panel_w, res.panel_h
-    lines: list[str] = [
-        "G04 dfm-guard Multi-Panel Mechanical Outline (RS-274X)*",
-        f"G04 Panel: {pw:.2f} x {ph:.2f} mm, rail={res.rail:.2f} mm, cut={res.recommended_cut.upper()}*",
+def _gerber_preamble(title: str, pw: float, ph: float, rail: float, cut: str) -> list[str]:
+    return [
+        f"G04 dfm-guard {title} (RS-274X)*",
+        f"G04 Panel: {pw:.2f} x {ph:.2f} mm, rail={rail:.2f} mm, cut={cut.upper()}*",
         "%MOMM*%",
         "%FSLAX35Y35*%",
         "%LPD*%",
@@ -207,6 +159,82 @@ def export_multi_panel_gerber_gko(res: MultiPanelResult) -> str:
         "D10*",
         "G04 Panel Outer Outline*",
     ]
+
+
+def _gerber_append_tooling(lines: list[str], pw: float, ph: float, rail: float) -> None:
+    holes, fids = _tooling_and_fiducials(pw, ph, rail)
+    if holes:
+        lines.append("D12*")
+        lines.append("G04 Tooling Holes 2.0mm*")
+        for hx, hy in holes:
+            lines.append(f"X{_g_coord(hx)}Y{_g_coord(hy)}D03*")
+    if fids:
+        lines.append("D13*")
+        lines.append("G04 L-Shape Fiducials 1.0mm*")
+        for fx, fy in fids:
+            lines.append(f"X{_g_coord(fx)}Y{_g_coord(fy)}D03*")
+
+
+# ---------------------------------------------------------------------------
+# 1. 多板混拼 DXF / Gerber
+# ---------------------------------------------------------------------------
+
+def export_multi_panel_dxf(res: MultiPanelResult) -> str:
+    """将多板混拼结果导出为标准 AutoCAD R12 ASCII DXF（单位 mm，分层清晰）。"""
+    if not res.ok or not res.placements or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("混拼结果不可行，无法导出 DXF")
+
+    pw, ph = res.panel_w, res.panel_h
+    layers_spec = [
+        ("OUTLINE", 7),        # 白色：整板外框
+        ("SUB_BOARDS", 3),     # 绿色：子板轮廓
+        ("VCUT_THROUGH", 1),   # 红色：可贯通 V-CUT 刀路
+        ("VCUT_BLOCKED", 30),  # 橙色：受阻不可贯通切线
+        ("TOOLING", 4),        # 青色：Ø2.0mm 定位孔
+        ("FIDUCIAL", 2),       # 黄色：Ø1.0mm L 形 Mark 点
+        ("LABELS", 8),         # 灰色：子板编号标注
+    ]
+    lines = _dxf_header_and_layers(layers_spec)
+    lines.extend(_dxf_rect("OUTLINE", 0.0, 0.0, pw, ph))
+
+    for p in res.placements:
+        lines.extend(_dxf_rect("SUB_BOARDS", p.x, p.y, p.w, p.h))
+        rot_s = " R90" if p.rotated else ""
+        lbl = f"{p.name}#{p.instance}{rot_s} {p.w:.0f}x{p.h:.0f}"
+        th = max(1.2, min(2.5, min(p.w, p.h) * 0.14))
+        lines.extend(_dxf_text("LABELS", p.x + 1.5, p.y + p.h * 0.5, th, lbl))
+
+    for c in res.cuts:
+        lname = "VCUT_THROUGH" if c.through_panel else "VCUT_BLOCKED"
+        if c.orientation == "v":
+            lines.extend(_dxf_line(lname, c.position, 0.0, c.position, ph))
+        else:
+            lines.extend(_dxf_line(lname, 0.0, c.position, pw, c.position))
+
+    holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
+    for hx, hy in holes:
+        lines.extend(_dxf_circle("TOOLING", hx, hy, 1.0))
+    for fx, fy in fids:
+        lines.extend(_dxf_circle("FIDUCIAL", fx, fy, 0.5))
+
+    lines.extend(["0", "ENDSEC", "0", "EOF"])
+    return "\n".join(lines) + "\n"
+
+
+def write_multi_panel_dxf(res: MultiPanelResult, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_multi_panel_dxf(res), encoding="utf-8", newline="\n")
+    return p
+
+
+def export_multi_panel_gerber_gko(res: MultiPanelResult) -> str:
+    """将多板混拼结果导出为标准 RS-274X Gerber 边框/机械层（.GKO，单位 mm）。"""
+    if not res.ok or not res.placements or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("混拼结果不可行，无法导出 Gerber .GKO")
+
+    pw, ph = res.panel_w, res.panel_h
+    lines = _gerber_preamble("Multi-Panel Mechanical Outline", pw, ph, res.rail, res.recommended_cut)
     lines.extend(_g_rect(0.0, 0.0, pw, ph))
 
     lines.append("G04 Sub-Board Outlines*")
@@ -222,18 +250,7 @@ def export_multi_panel_gerber_gko(res: MultiPanelResult) -> str:
             else:
                 lines.extend(_g_line(0.0, c.position, pw, c.position))
 
-    holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
-    if holes:
-        lines.append("D12*")
-        lines.append("G04 Tooling Holes 2.0mm*")
-        for hx, hy in holes:
-            lines.append(f"X{_g_coord(hx)}Y{_g_coord(hy)}D03*")
-    if fids:
-        lines.append("D13*")
-        lines.append("G04 L-Shape Fiducials 1.0mm*")
-        for fx, fy in fids:
-            lines.append(f"X{_g_coord(fx)}Y{_g_coord(fy)}D03*")
-
+    _gerber_append_tooling(lines, pw, ph, res.rail)
     lines.append("M02*")
     return "\n".join(lines) + "\n"
 
@@ -243,3 +260,422 @@ def write_multi_panel_gerber_gko(res: MultiPanelResult, path: str | Path) -> Pat
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(export_multi_panel_gerber_gko(res), encoding="utf-8", newline="\n")
     return p
+
+
+# ---------------------------------------------------------------------------
+# 2. 单板精确拼板 DXF / Gerber
+# ---------------------------------------------------------------------------
+
+def _single_cut_lines(slots: list[tuple[int, float, float, float, float, bool]], pw: float, ph: float) -> tuple[list[float], list[float]]:
+    xs = sorted({round(x, 3) for _, x, _, _, _, _ in slots} | {round(x + w, 3) for _, x, _, w, _, _ in slots})
+    ys = sorted({round(y, 3) for _, _, y, _, _, _ in slots} | {round(y + h, 3) for _, _, y, _, h, _ in slots})
+    return [x for x in xs if 0.05 < x < pw - 0.05], [y for y in ys if 0.05 < y < ph - 0.05]
+
+
+def _expand_single_slots(res: PackingResult, spec: PanelSpec) -> list[tuple[int, float, float, float, float, bool]]:
+    slots: list[tuple[int, float, float, float, float, bool]] = []
+    idx = 0
+    y = spec.rail
+    for row in res.rows:
+        x = spec.rail
+        for _ in range(row.count):
+            idx += 1
+            slots.append((idx, x, y, row.board_w, row.board_h, row.rotated))
+            x += row.board_w + spec.spacing
+        y += row.board_h + spec.spacing
+    return slots
+
+
+def export_panel_dxf(res: PackingResult, spec: PanelSpec) -> str:
+    """将单板拼板结果导出为标准 AutoCAD R12 ASCII DXF（单位 mm）。"""
+    if not res.ok or not res.rows or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("单板拼板结果不可行，无法导出 DXF")
+
+    pw, ph = res.panel_w, res.panel_h
+    layers_spec = [
+        ("OUTLINE", 7),
+        ("SUB_BOARDS", 3),
+        ("VCUT_LINES", 1),
+        ("TOOLING", 4),
+        ("FIDUCIAL", 2),
+        ("LABELS", 8),
+    ]
+    lines = _dxf_header_and_layers(layers_spec)
+    lines.extend(_dxf_rect("OUTLINE", 0.0, 0.0, pw, ph))
+
+    for idx, x, y, w, h, rot in _expand_single_slots(res, spec):
+        lines.extend(_dxf_rect("SUB_BOARDS", x, y, w, h))
+        rot_s = " R90" if rot else ""
+        th = max(1.2, min(2.5, min(w, h) * 0.14))
+        lines.extend(_dxf_text("LABELS", x + 1.5, y + h * 0.5, th, f"U{idx}{rot_s} {w:.0f}x{h:.0f}"))
+
+    slots = _expand_single_slots(res, spec)
+    vx, hy = _single_cut_lines(slots, pw, ph)
+    for x in vx:
+        lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
+    for y in hy:
+        lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
+
+    holes, fids = _tooling_and_fiducials(pw, ph, spec.rail)
+    for hx, hy in holes:
+        lines.extend(_dxf_circle("TOOLING", hx, hy, 1.0))
+    for fx, fy in fids:
+        lines.extend(_dxf_circle("FIDUCIAL", fx, fy, 0.5))
+
+    lines.extend(["0", "ENDSEC", "0", "EOF"])
+    return "\n".join(lines) + "\n"
+
+
+def write_panel_dxf(res: PackingResult, spec: PanelSpec, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_panel_dxf(res, spec), encoding="utf-8", newline="\n")
+    return p
+
+
+def export_panel_gerber_gko(res: PackingResult, spec: PanelSpec) -> str:
+    """将单板拼板结果导出为标准 RS-274X Gerber .GKO 机械边框层（单位 mm）。"""
+    if not res.ok or not res.rows or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("单板拼板结果不可行，无法导出 Gerber .GKO")
+
+    pw, ph = res.panel_w, res.panel_h
+    lines = _gerber_preamble("Single-Board Panel Mechanical Outline", pw, ph, spec.rail, spec.cut.value)
+    lines.extend(_g_rect(0.0, 0.0, pw, ph))
+
+    lines.append("G04 Unit Board Outlines*")
+    for _, x, y, w, h, _ in _expand_single_slots(res, spec):
+        lines.extend(_g_rect(x, y, w, h))
+
+    slots = _expand_single_slots(res, spec)
+    vx, hy = _single_cut_lines(slots, pw, ph)
+    if vx or hy:
+        lines.append("D11*")
+        lines.append("G04 V-CUT Reference Lines*")
+        for x in vx:
+            lines.extend(_g_line(x, 0.0, x, ph))
+        for y in hy:
+            lines.extend(_g_line(0.0, y, pw, y))
+
+    _gerber_append_tooling(lines, pw, ph, spec.rail)
+    lines.append("M02*")
+    return "\n".join(lines) + "\n"
+
+
+def write_panel_gerber_gko(res: PackingResult, spec: PanelSpec, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_panel_gerber_gko(res, spec), encoding="utf-8", newline="\n")
+    return p
+
+
+# ---------------------------------------------------------------------------
+# 3. 双面 SMT 阴阳拼 DXF / Gerber（含 TOP_BOARDS / BOTTOM_BOARDS 分层）
+# ---------------------------------------------------------------------------
+
+def _yinyang_cut_lines(res: YinYangResult) -> tuple[list[float], list[float]]:
+    xs = sorted({round(s.x, 3) for s in res.slots} | {round(s.x + s.w, 3) for s in res.slots})
+    ys = sorted({round(s.y, 3) for s in res.slots} | {round(s.y + s.h, 3) for s in res.slots})
+    vx = [x for x in xs if 0.05 < x < res.panel_w - 0.05]
+    hy = [y for y in ys if 0.05 < y < res.panel_h - 0.05]
+    return vx, hy
+
+
+def export_yinyang_dxf(res: YinYangResult) -> str:
+    """将双面 SMT 阴阳拼导出为 R12 ASCII DXF（TOP_BOARDS 与 BOTTOM_BOARDS 独立分层）。"""
+    if not res.ok or not res.slots or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("阴阳拼结果不可行，无法导出 DXF")
+
+    pw, ph = res.panel_w, res.panel_h
+    layers_spec = [
+        ("OUTLINE", 7),
+        ("TOP_BOARDS", 3),      # 绿色：正面 TOP
+        ("BOTTOM_BOARDS", 6),   # 洋红：反面 BOTTOM（180°镜像）
+        ("VCUT_LINES", 1),
+        ("TOOLING", 4),
+        ("FIDUCIAL", 2),
+        ("LABELS", 8),
+    ]
+    lines = _dxf_header_and_layers(layers_spec)
+    lines.extend(_dxf_rect("OUTLINE", 0.0, 0.0, pw, ph))
+
+    for s in res.slots:
+        lname = "TOP_BOARDS" if s.side == "TOP" else "BOTTOM_BOARDS"
+        lines.extend(_dxf_rect(lname, s.x, s.y, s.w, s.h))
+        th = max(1.2, min(2.5, min(s.w, s.h) * 0.14))
+        lines.extend(_dxf_text("LABELS", s.x + 1.5, s.y + s.h * 0.5, th, f"#{s.index} {s.side} {s.w:.0f}x{s.h:.0f}"))
+
+    vx, hy = _yinyang_cut_lines(res)
+    for x in vx:
+        lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
+    for y in hy:
+        lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
+
+    holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
+    for hx, hy_pos in holes:
+        lines.extend(_dxf_circle("TOOLING", hx, hy_pos, 1.0))
+    for fx, fy in fids:
+        lines.extend(_dxf_circle("FIDUCIAL", fx, fy, 0.5))
+
+    lines.extend(["0", "ENDSEC", "0", "EOF"])
+    return "\n".join(lines) + "\n"
+
+
+def write_yinyang_dxf(res: YinYangResult, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_yinyang_dxf(res), encoding="utf-8", newline="\n")
+    return p
+
+
+def export_yinyang_gerber_gko(res: YinYangResult) -> str:
+    """将双面 SMT 阴阳拼导出为标准 RS-274X Gerber .GKO 机械边框层（单位 mm）。"""
+    if not res.ok or not res.slots or res.panel_w <= 0 or res.panel_h <= 0:
+        raise ValueError("阴阳拼结果不可行，无法导出 Gerber .GKO")
+
+    pw, ph = res.panel_w, res.panel_h
+    lines = _gerber_preamble("Yin-Yang Double-Sided SMT Panel Outline", pw, ph, res.rail, res.cut)
+    lines.append(f"G04 Yin-Yang Pairs: {res.pairs} ({res.total_units} units, axis={res.symmetry_axis})*")
+    lines.extend(_g_rect(0.0, 0.0, pw, ph))
+
+    for s in res.slots:
+        lines.append(f"G04 Unit #{s.index} {s.side} ({s.w:.1f}x{s.h:.1f} mm)*")
+        lines.extend(_g_rect(s.x, s.y, s.w, s.h))
+
+    vx, hy = _yinyang_cut_lines(res)
+    if vx or hy:
+        lines.append("D11*")
+        lines.append("G04 Internal Cut Lines*")
+        for x in vx:
+            lines.extend(_g_line(x, 0.0, x, ph))
+        for y in hy:
+            lines.extend(_g_line(0.0, y, pw, y))
+
+    _gerber_append_tooling(lines, pw, ph, res.rail)
+    lines.append("M02*")
+    return "\n".join(lines) + "\n"
+
+
+def write_yinyang_gerber_gko(res: YinYangResult, path: str | Path) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(export_yinyang_gerber_gko(res), encoding="utf-8", newline="\n")
+    return p
+
+
+# ---------------------------------------------------------------------------
+# 4. 一键板厂下单工艺包 ZIP（DXF + Gerber .GKO + 交互 HTML + 中英文工艺说明单）
+# ---------------------------------------------------------------------------
+
+def render_fab_readme(
+    *,
+    mode: str,
+    panel_w: float,
+    panel_h: float,
+    rail: float,
+    cut: str,
+    thickness_mm: float,
+    layers: int,
+    unit_count: int,
+    utilization: float,
+    within_100x100: bool,
+    warnings: list[str] | None = None,
+    extra_notes: list[str] | None = None,
+) -> str:
+    """生成中英文双语嘉立创下单工艺说明单（FAB_README.txt）。"""
+    warns = warnings or []
+    extras = extra_notes or []
+    lines = [
+        "======================================================================",
+        "  dfm-guard · 嘉立创板厂下单工艺说明单 / JLCPCB Fabrication Spec Sheet",
+        "======================================================================",
+        "",
+        f"拼板模式 / Panel Mode      : {mode}",
+        f"整板外框 / Outer Size      : {panel_w:.2f} x {panel_h:.2f} mm",
+        f"板材层数 / Layer Count     : {layers}L (FR-4)",
+        f"成品板厚 / Thickness       : {thickness_mm:g} mm",
+        f"工艺边宽 / Edge Rail       : {rail:.2f} mm (含 4x Ø2.0mm NPTH 定位孔 + 3x Ø1.0mm L形防反 Mark 点)",
+        f"分板工艺 / Separation      : {cut.upper()}",
+        f"子板数量 / Total Units     : {unit_count} pcs",
+        f"材料利用率 / Utilization   : {utilization * 100:.1f}%",
+        f"100x100 特价档 / Special   : {'YES (命中 ≤100×100mm 特价框)' if within_100x100 else 'NO (>100×100mm)'}",
+        "表面处理建议 / Finish      : 无铅喷锡 (Lead-Free HASL) 或 沉金 (ENIG, 细间距 BGA/QFN 推荐)",
+        "",
+        "包含文件 / Included Files:",
+        "  - panel.dxf       : AutoCAD R12 ASCII 分层工程图（单位 mm）",
+        "  - panel.gko       : RS-274X Gerber 机械边框/V-CUT/定位孔参考层（单位 mm）",
+        "  - panel.html      : 离线交互式 SVG 工艺核对工作台（浏览器直接打开）",
+        "  - manifest.json   : 结构化工艺参数清单（供 CI / 下单脚本读取）",
+        "  - FAB_README.txt  : 本工艺说明单",
+    ]
+    if extras:
+        lines.append("")
+        lines.append("附加说明 / Additional Notes:")
+        for e in extras:
+            lines.append(f"  - {e}")
+    if warns:
+        lines.append("")
+        lines.append("工艺提醒与风险项 / Process Warnings:")
+        for w in warns:
+            lines.append(f"  [!] {w}")
+    else:
+        lines.append("")
+        lines.append("工艺校核状态 / DFM Status: PASS（未发现工艺边/板厚/V-CUT 硬冲突）")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _write_fab_zip(
+    zip_path: str | Path,
+    *,
+    dxf_text: str,
+    gerber_text: str,
+    html_text: str,
+    readme_text: str,
+    manifest: dict[str, Any],
+) -> Path:
+    zp = Path(zip_path)
+    zp.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("panel.dxf", dxf_text.encode("utf-8"))
+        zf.writestr("panel.gko", gerber_text.encode("utf-8"))
+        zf.writestr("panel.html", html_text.encode("utf-8"))
+        zf.writestr("FAB_README.txt", readme_text.encode("utf-8"))
+        zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
+    return zp
+
+
+def export_single_fab_package_zip(
+    res: PackingResult,
+    spec: PanelSpec,
+    board_w: float,
+    board_h: float,
+    zip_path: str | Path,
+    *,
+    thickness_mm: float = 1.6,
+    layers: int = 2,
+    warnings: list[str] | None = None,
+    html_text: str | None = None,
+) -> Path:
+    """打包单板拼板一键下单工艺包 ZIP。"""
+    from .reporter import render_panel_html
+
+    dxf_s = export_panel_dxf(res, spec)
+    gko_s = export_panel_gerber_gko(res, spec)
+    html_s = html_text if html_text is not None else render_panel_html(board_w, board_h, res, spec)
+    within_100 = res.panel_w <= 100.0 + 1e-6 and res.panel_h <= 100.0 + 1e-6
+    readme_s = render_fab_readme(
+        mode=f"Single-Board Panel ({board_w:.1f}x{board_h:.1f} mm)",
+        panel_w=res.panel_w,
+        panel_h=res.panel_h,
+        rail=spec.rail,
+        cut=spec.cut.value,
+        thickness_mm=thickness_mm,
+        layers=layers,
+        unit_count=res.total,
+        utilization=res.utilization,
+        within_100x100=within_100,
+        warnings=warnings,
+    )
+    manifest = {
+        "mode": "single",
+        "board": {"w": board_w, "h": board_h},
+        "panel_w": res.panel_w,
+        "panel_h": res.panel_h,
+        "rail": spec.rail,
+        "spacing": spec.spacing,
+        "cut": spec.cut.value,
+        "thickness_mm": thickness_mm,
+        "layers": layers,
+        "total_units": res.total,
+        "utilization": round(res.utilization, 4),
+        "within_100x100": within_100,
+        "warnings": list(warnings or []),
+    }
+    return _write_fab_zip(
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        html_text=html_s, readme_text=readme_s, manifest=manifest,
+    )
+
+
+def export_yinyang_fab_package_zip(
+    res: YinYangResult,
+    zip_path: str | Path,
+    *,
+    thickness_mm: float = 1.6,
+    layers: int = 2,
+) -> Path:
+    """打包双面 SMT 阴阳拼一键下单工艺包 ZIP。"""
+    dxf_s = export_yinyang_dxf(res)
+    gko_s = export_yinyang_gerber_gko(res)
+    html_s = render_yin_yang_html(res)
+    sv = res.smt_savings
+    extras = [
+        f"双面阴阳拼配对 / Yin-Yang Pairs: {res.pairs} 对 ({res.total_units} 片, TOP/BOTTOM 严格 1:1 镜像)",
+        f"对称翻转轴 / Symmetry Axis: {res.symmetry_axis}",
+        f"SMT 省钢网估算 / Tooling Saving: 省 {sv.get('stencils_saved', 1)} 张钢网 + 1 次换线 (约 ¥{sv.get('saving_cny', 0):.0f})",
+    ]
+    readme_s = render_fab_readme(
+        mode="Yin-Yang Double-Sided SMT Panel (双面阴阳拼)",
+        panel_w=res.panel_w,
+        panel_h=res.panel_h,
+        rail=res.rail,
+        cut=res.cut,
+        thickness_mm=thickness_mm,
+        layers=layers,
+        unit_count=res.total_units,
+        utilization=res.utilization,
+        within_100x100=res.within_100x100,
+        warnings=res.warnings,
+        extra_notes=extras,
+    )
+    manifest = {
+        "mode": "yinyang",
+        "thickness_mm": thickness_mm,
+        "layers": layers,
+        "result": res.to_dict(),
+    }
+    return _write_fab_zip(
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        html_text=html_s, readme_text=readme_s, manifest=manifest,
+    )
+
+
+def export_multi_fab_package_zip(
+    res: MultiPanelResult,
+    zip_path: str | Path,
+    *,
+    thickness_mm: float = 1.6,
+    layers: int = 2,
+) -> Path:
+    """打包多板混拼一键下单工艺包 ZIP。"""
+    dxf_s = export_multi_panel_dxf(res)
+    gko_s = export_multi_panel_gerber_gko(res)
+    html_s = render_multi_panel_html(res)
+    extras = [
+        f"全板贯通 V-CUT 可行性 / Through V-CUT: {'YES' if res.full_vcut_feasible else 'NO (建议邮票孔/铣槽)'}",
+        f"子板组成 / Boards: {', '.join(f'{p.name}#{p.instance}({p.w:.0f}x{p.h:.0f})' for p in res.placements)}",
+    ]
+    readme_s = render_fab_readme(
+        mode="Multi-Board Mix-Panel (多板混拼 Guillotine)",
+        panel_w=res.panel_w,
+        panel_h=res.panel_h,
+        rail=res.rail,
+        cut=res.recommended_cut,
+        thickness_mm=thickness_mm,
+        layers=layers,
+        unit_count=len(res.placements),
+        utilization=res.utilization,
+        within_100x100=res.within_100x100,
+        warnings=res.warnings,
+        extra_notes=extras,
+    )
+    manifest = {
+        "mode": "multi",
+        "thickness_mm": thickness_mm,
+        "layers": layers,
+        "result": res.to_dict(),
+    }
+    return _write_fab_zip(
+        zip_path, dxf_text=dxf_s, gerber_text=gko_s,
+        html_text=html_s, readme_text=readme_s, manifest=manifest,
+    )
