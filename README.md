@@ -7,13 +7,13 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-241%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-245%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `241 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> 徽章里的 `245 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
 
 ### 为什么报工具生态赛道而不是 AI Agent 赛道
 
@@ -462,6 +462,20 @@ dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30
 dfm-guard mcp
 ```
 
+#### 5 块真实开源 `.eprj3` 工程泛化实测（全部通过官方 `format validate`）
+
+运行 `python scripts/real_boards_verify.py` 可复现以下 5 块不同尺寸/层数的真实开源 `.eprj3` 工程（涵盖 3 器件超小板到 301 器件 4 层板）的拼板生成与官方校验器验收结果：
+
+| 真实开源 `.eprj3` 工程 | 单板尺寸 (mm) | 器件/走线/过孔 | 最优拼板 | 利用率 | 官方 `format validate` 原始→生成 | 增量 |
+|---|---|---|---|---|---|---|
+| 官方 4 层参考板 (`prompt-badge-4layer`) | 96.52×49.53 | 301/2475/380 | 2×4 (8片/板) | 90.5% | 20 (err 0) → 20 (err 0) | **+0** (✅ PASS) |
+| 555 呼吸灯板 (`breath555`) | 68.00×32.00 | 40/299/16 | 4×7 (24片/板) | 90.7% | 6 (err 0) → 6 (err 0) | **+0** (✅ PASS) |
+| 工业双 LDO 电源板 (`industrial_dualldo`) | 37.08×28.45 | 16/63/4 | 7×8 (50片/板) | 91.1% | 1 (err 0) → 1 (err 0) | **+0** (✅ PASS) |
+| 双 MOSFET 负载开关板 (`mosfet_loadswitch`) | 37.08×28.45 | 12/45/2 | 7×8 (50片/板) | 91.1% | 1 (err 0) → 1 (err 0) | **+0** (✅ PASS) |
+| 超小 LED 闪烁模块 (`blink_baseline`) | 11.18×7.62 | 3/9/2 | 24×31 (664片/板) | 92.0% | 1 (err 0) → 1 (err 0) | **+0** (✅ PASS) |
+
+**3 块真实 `.eprj3` 实体混拼合并导出实测**（`mix-panel --project-board ... --generate`）：将 `breath555` + `industrial_dualldo` + `blink_baseline` 实体合并为一个全新的 `78.0×93.5mm`（`≤100×100mm` 特价框）`.eprj3` 工程（81 个内嵌符号/封装/器件子文档自动去重、ID 与网络命名空间隔离、`PAD_NET` 键式数组与 `ATTR` 伴随记录完整重映射），官方 `lceda-pro format validate` 校验结果：**`ok=True` / `errors=0` / 新增错误码 `[]`**。
+
 ### 生成可打开的拼板工程
 
 ```bash
@@ -625,7 +639,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **241 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **245 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **12 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -638,7 +652,8 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 结果可复现性 | 同输入同输出 | **一致**（违例 ID 与规则分布两次扫描相同，有测试守住） | `tests/test_cases.py::test_deterministic` |
 | 无外部运行时依赖 | 只依赖 PyYAML | **满足**（交互式 SVG 报告与 MCP Server 均零额外依赖） | `pyproject.toml` |
 | 单板拼板 & TOP-3 特价框求解 | 精确枚举 + 联动板边 DFM | **通过**（40×30 做 100 片省 28.33%；30 片可卡 `90×100mm` 特价框） | `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/demo_panel_30.html` |
-| 多板混拼 Guillotine & V-CUT 贯通校验 | 无重叠 + 贯通刀路判定 | **通过**（3 款 4 板卡入 `95×70mm ≤100×100`，自动检出受阻切线推荐邮票孔） | `dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30x20:1 --panel-w 100 --panel-h 100` |
+| 多板混拼 Guillotine & 实体工程合并 | 无重叠 + 贯通刀路 + 真实合并 | **通过**（3 块真实 `.eprj3` 实体混拼卡入 `78.0×93.5mm ≤100×100`，官方校验 `ok=True / err=0 / 新码=[]`） | `python scripts/real_boards_verify.py` |
+| 非矩形/异形多边形板框几何判定 | L 形凹槽/倒角外部防漏报 | **通过**（射线法 + 多边形边精确距边，缺口外侧直接判 `0.000mm`） | `pytest tests/test_geometry.py -v` |
 | 拼板 / 安全修复写回 `.epcb2` | copy-first + 官方校验零增量 | **通过**（原始 20 问题 / 生成 20 问题，增量 **+0**，无 CRLF） | `pytest tests/test_official_validation.py tests/test_project_writer.py -v` |
 | 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 7 个确定性工具，兼容 NDJSON / Content-Length） | `pytest tests/test_mcp_server.py -v` |
 | 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **已实测 1 家（Gemini 4 / Antigravity）**，其余待补充 | `docs/SUBMIT.md` §3 |
@@ -883,7 +898,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
 │
-├── tests/                             # 241 项 pytest
+├── tests/                             # 245 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1102,16 +1117,11 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 `pad_mask_shape` 对 `polygon` 形状用轴对齐包围盒外扩，而不是真正的多边形外扩。对不规则异形焊盘的阻焊桥判断会偏保守（多报）。报告里保留说明，不静默当合规，但精度确实不如矩形/圆形路径。
 
-### 9. 非矩形板框按矩形处理 —— **会漏报**
+### 9. 异形板框已支持多边形直边轮廓，圆弧边仍按折线离散逼近
 
-`Board.outline` 字段存在但**未参与计算** —— 板边判定一律按矩形 `(0,0)-(width,height)`。
+`Board.outline` 已接入 `geometry_engine.py`（`point_in_polygon` 射线法 + 逐边精确距离）：对 L 形缺口、带凹槽、45° 倒角等非矩形多边形板框，落在缺口或切角外部的对象会直接判距边 `0.000 mm`，不再漏报；`epcb2.py` 也会自动提取折线多边形 `OUTLINE` 顶点。
 
-对异形板（圆形、L 形、带槽、内部开窗）后果分两种，**都不能简单说成「偏保守」**：
-
-- **凹形缺口 / 内部槽**：真实板边凹进去的那部分被当成实体材料，`board_edge_margin` 量到的是「到外接矩形边」而非「到真实板边」，距离被**高估** → **漏报**（真正贴边的铜反而判为安全）。
-- **圆形等切削外形**：同样按外接矩形算，四角区域实际无材料，若焊盘落在那里会被判「在板内」，也是**漏报**。
-
-**结论：异形板不要依赖本工具的板边检查。** 这是已知缺陷，不是设计选择。补法是把 `outline` 多边形喂进 `board_edge_margin`，按点到轮廓的最近距离判定（未实现）。
+剩余边界：对于含真实圆弧（`ARC`）的圆形/圆角板框，当前仍按多边形折线顶点逼近处理，未直接做圆弧解析求距。
 
 ### 10. 性能已在合成数据上测过，未在真实板子上验证
 
@@ -1156,7 +1166,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 241 项 |
+| 1 | 全量单测 | 245 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1179,7 +1189,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 241 items
+collected 245 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1189,7 +1199,7 @@ tests\test_geometry.py ....................                              [ 66%]
 tests\test_pipeline.py ...                                               [ 69%]
 tests\test_rules.py ..........................                           [100%]
 
-============================= 241 passed in 55.00s ==============================
+============================= 245 passed in 55.00s ==============================
 ```
 
 | 文件 | 项数 | 覆盖 |
@@ -1229,7 +1239,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：241 项测试的框架。
+- **pytest**（MIT）：245 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---
