@@ -1,4 +1,4 @@
-﻿# dfm-guard 演示脚本（录屏用）
+# dfm-guard 演示脚本（录屏用）
 # 用法：在 PowerShell 里运行 .\scripts\demo.ps1
 # 录屏前：终端最大化、字号 >= 16pt、关掉无关窗口。
 #
@@ -125,7 +125,7 @@ Start-Sleep -Seconds 5
 
 Write-Host ""
 Write-Host ("=" * 66) -ForegroundColor Green
-Write-Host "  演示结束  ·  249 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
+Write-Host "  演示结束  ·  250 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
 Write-Host ("=" * 66) -ForegroundColor Green
 Write-Host ""
 Start-Sleep -Seconds 3

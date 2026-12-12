@@ -520,6 +520,7 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
         c_off = res.rail * scale * 0.5
         hole_r = max(2.2, 1.0 * scale)
         mark_r = max(1.6, 0.5 * scale)
+        parts.append('<g class="layer-tooling">')
         for cx, cy in [
             (ox + c_off, oy + c_off),
             (ox + draw_w - c_off, oy + c_off),
@@ -539,6 +540,7 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
                 f'<circle cx="{mx:.2f}" cy="{my:.2f}" r="{mark_r:.2f}" '
                 f'fill="#d4a017" stroke="#795548" stroke-width="0.6"/>'
             )
+        parts.append("</g>")
 
     # 逐块绘制子板
     for p in res.placements:
@@ -556,15 +558,18 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
             lbl1 = f"{p.name}#{p.instance}{rot_tag}"
             lbl2 = f"{p.w:.0f}×{p.h:.0f}mm"
             parts.append(
+                f'<g class="layer-labels">'
                 f'<text x="{bx + bw_px / 2:.2f}" y="{by + bh_px / 2 - 2:.2f}" '
                 f'text-anchor="middle" fill="#1f2328" font-size="11" font-weight="700">'
                 f'{html.escape(lbl1)}</text>'
                 f'<text x="{bx + bw_px / 2:.2f}" y="{by + bh_px / 2 + 12:.2f}" '
                 f'text-anchor="middle" fill="#455a64" font-size="9.5">'
                 f'{html.escape(lbl2)}</text>'
+                f'</g>'
             )
 
     # 绘制内部切线：贯通线（红虚线）vs 受阻不可贯通线（橙点划线）
+    parts.append('<g class="layer-cuts">')
     for c in res.cuts:
         col = "#d32f2f" if c.through_panel else "#f57c00"
         dash = "6,3" if c.through_panel else "2,3"
@@ -580,6 +585,7 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
                 f'<line x1="{ox - 4:.2f}" y1="{py:.2f}" x2="{ox + draw_w + 4:.2f}" y2="{py:.2f}" '
                 f'stroke="{col}" stroke-width="1.3" stroke-dasharray="{dash}"/>'
             )
+    parts.append("</g>")
 
     # 外框尺寸标注
     dim_y = oy - 16.0
@@ -650,6 +656,12 @@ def render_multi_panel_html(
   th {{ text-align:left; padding:7px 8px; background:#f0f3f6; border-bottom:1px solid #e3e8ee; }}
   td {{ padding:7px 8px; border-bottom:1px solid #eef1f4; }}
   .foot {{ text-align:center; font-size:12px; color:#6b7785; margin-top:20px; }}
+  .toolbar {{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:10px;
+              padding:8px 12px; background:#f6f8fa; border:1px solid #e3e8ee; border-radius:8px; font-size:12.5px; }}
+  .toolbar label {{ display:inline-flex; align-items:center; gap:5px; cursor:pointer; user-select:none; }}
+  .hide-cuts .layer-cuts {{ display:none; }}
+  .hide-tooling .layer-tooling {{ display:none; }}
+  .hide-labels .layer-labels {{ display:none; }}
 </style>
 </head>
 <body>
@@ -663,7 +675,15 @@ def render_multi_panel_html(
     <div class="card"><div class="cv">{'✅ 是' if res.within_100x100 else '否'}</div><div class="cl">卡入 ≤100×100 特价框</div></div>
   </div>
   <div class="grid2">
-    <section><h2>多板混拼工程图（内联 SVG）</h2>{svg}</section>
+    <section>
+      <h2>多板混拼工程图（离线交互式 SVG 工作台）</h2>
+      <div class="toolbar">
+        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-cuts', !this.checked)"> 贯通/受阻刀路</label>
+        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-tooling', !this.checked)"> 定位孔 &amp; L形Mark点</label>
+        <label><input type="checkbox" checked onchange="toggleMixLayer('hide-labels', !this.checked)"> 子板编号与尺寸</label>
+      </div>
+      <div id="mix-svg-host">{svg}</div>
+    </section>
     <section>
       <h2>工艺约束与 V-CUT 贯通校验</h2>
       <ul>{warn_li}</ul>
@@ -676,6 +696,13 @@ def render_multi_panel_html(
   </section>
   <div class="foot">dfm-guard · 多板混拼 Guillotine 求解器 · #嘉立创EDA AI生态热身赛</div>
 </div>
+<script>
+function toggleMixLayer(cls, hide) {{
+  var host = document.getElementById('mix-svg-host');
+  if (!host) return;
+  if (hide) host.classList.add(cls); else host.classList.remove(cls);
+}}
+</script>
 </body>
 </html>
 """

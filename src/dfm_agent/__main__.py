@@ -195,6 +195,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pz.add_argument("--cut", default="vcut", choices=["vcut", "stamp", "none"],
                     help="分离方式（默认 vcut）")
     pz.add_argument("--layer", type=int, default=2, help="层数（默认 2）")
+    pz.add_argument("--thickness", type=float, default=1.6,
+                    help="板厚 mm（默认 1.6；0.6mm 上限 100×100，0.8~1.2mm 上限 200×200）")
     pz.add_argument("--qty", type=int, default=0,
                     help="订单数量；给了就会算「按量最省料」方案")
     pz.add_argument("--price", type=float, default=None,
@@ -934,6 +936,15 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         result = solve_grid(bw, bh, spec)
 
     problems = spec.validate()
+    thickness_mm = float(getattr(args, "thickness", 1.6) or 1.6)
+    if result.ok:
+        from .multi_panel import thickness_max_panel_mm
+        t_max = thickness_max_panel_mm(thickness_mm)
+        if result.panel_w > t_max + 1e-6 or result.panel_h > t_max + 1e-6:
+            problems.append(
+                f"板厚 {thickness_mm:g}mm 对应嘉立创拼板建议上限 {t_max:.0f}×{t_max:.0f}mm"
+                f"（当前 {result.panel_w:.1f}×{result.panel_h:.1f}mm，过薄易变形）"
+            )
     dfm_check = check_panel_dfm(
         bw, bh, spec, result=result, geo=geo,
         vcut_clearance=vcut_clr, route_clearance=route_clr,

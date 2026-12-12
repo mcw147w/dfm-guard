@@ -103,4 +103,16 @@ class TestMultiBoardPacking:
         assert out_html.exists()
         txt = out_html.read_text(encoding="utf-8")
         assert "<svg" in txt
+        assert "toggleMixLayer" in txt
         assert "#嘉立创EDA AI生态热身赛" in txt
+
+    def test_single_panel_thickness_warning(self, capsys):
+        rc = main([
+            "panelize",
+            "--geometry", "cases/case1_clearance/extracted.json",
+            "--thickness", "0.6",
+            "--json",
+        ])
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert any("0.6mm" in w for w in payload["warnings"])
