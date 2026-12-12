@@ -1138,11 +1138,13 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
             gen_val = validate_file(gen_res.epcb2_path)
         else:
             from .multi_panel import BoardItem
+            from .multi_panel_project import attach_multi_panel_edge_dfm
             items = [BoardItem(s.name, s.width_mm, s.height_mm, s.qty) for s in sources]
             res = solve_multi_board(
                 items, max_w=args.panel_w, max_h=args.panel_h, rail=args.rail,
                 spacing=spacing, cut=cut, thickness_mm=args.thickness, price_per_m2=price,
             )
+            attach_multi_panel_edge_dfm(res, sources)
     else:
         try:
             items = [parse_board_spec(b) for b in dim_specs]

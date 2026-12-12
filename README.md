@@ -7,15 +7,19 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-257%20passed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-258%20passed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-12-orange)](#12-条工艺规则)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
-> 徽章里的 `257 passed` 是本机实测，跑 `python -m pytest tests/ -q` 可自行复现。
+> **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **12 条嘉立创工艺预检 & 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
+>
+> - **零安装在线体验**：开启 GitHub Pages（`docs/demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 报告](docs/demo/index.html)
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**258 passed**）
 
-### 为什么报工具生态赛道而不是 AI Agent 赛道
+<details>
+<summary>点击展开：为什么报工具生态赛道而不是 AI Agent 赛道（设计取舍与确定性承诺）</summary>
 
 官方对两个赛道的界定很清楚：
 
@@ -24,13 +28,11 @@
 
 dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deterministic` 模式下，同一个输入扫两遍产出**逐字节相同**的 `violations.json`（实测两次 SHA256 一致），这样才能进 CI 当门禁、做回归比对、在评审现场被逐项核验。
 
-> 为什么要单开一个模式：默认输出里带 `elapsed_ms`（耗时统计），它每次运行都不同，会破坏 diff。`--deterministic` 会省略此类运行态字段，只保留判据与结果——**确定性只对可比较字段承诺，不对耗时承诺**。
+> `--deterministic` 会省略 `elapsed_ms` 等运行态字段，只保留判据与结果——**确定性只对可比较字段承诺，不对耗时承诺**。
 
-把修复决策交给 LLM，会让这条确定性消失——这是**设计取舍，不是能力短板**。
+本项目定位为**确定性工具 + 零依赖 MCP Server**：可被任何 Agent（Antigravity / Claude Code / Codex / DSH / Trae）通过 `SKILL.md` 或 `dfm-guard mcp` 调用，但**它自身的正确性不依赖任何模型**。
 
-所以本项目定位为**工具**：给 DFM 判据、给确定性输出、给可回归的测试。它可以被任何 Agent（Claude Code / Codex / DSH / Traer 等）当 CLI 调用，但**它自身的正确性不依赖任何模型**。
-
-> 如果你想要的是「LLM 参与修复决策」的版本，那属于 AI Agent 赛道，需要另做模型接入与多厂商运行记录——本项目当前**没有**这部分，README 里也不会假装有。
+</details>
 
 ---
 
@@ -642,7 +644,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **257 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **258 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **12 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -909,7 +911,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 检出 1 条真临界违例（阻焊桥 0.0981）
 │
-├── tests/                             # 257 项 pytest
+├── tests/                             # 258 项 pytest
 │   ├── test_geometry.py               # 20 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：12 条规则边界值
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1177,7 +1179,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 257 项 |
+| 1 | 全量单测 | 258 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1200,7 +1202,7 @@ python -m pytest tests/ -q
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
 rootdir: <仓库根>
 configfile: pyproject.toml
-collected 257 items
+collected 258 items
 
 tests\test_cases.py ...............                                      [ 17%]
 tests\test_cli.py .......                                                [ 25%]
@@ -1250,7 +1252,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：257 项测试的框架。
+- **pytest**（MIT）：258 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

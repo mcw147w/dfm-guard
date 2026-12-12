@@ -65,6 +65,39 @@ class TestMultiPanelProjectMerge:
         assert parsed.width_mm == pytest.approx(res.packing.panel_w, abs=0.05)
         assert parsed.height_mm == pytest.approx(res.packing.panel_h, abs=0.05)
 
+    def test_edge_copper_conflict_mapped_to_multi_panel_svg(self, tmp_path):
+        """子板边缘 <0.40mm 焊盘冲突必须联动标红/橙到混拼 SVG 与 edge_conflicts 中。"""
+        from dfm_agent.multi_panel import render_multi_panel_html
+
+        root = tmp_path / "EdgeBoard"
+        (root / "pcb").mkdir(parents=True)
+        eprj = root / "EdgeBoard.eprj3"
+        eprj.write_text('{"name":"EdgeBoard","format":"folder"}', encoding="utf-8")
+        # 板宽 1574.8mil (40mm), 高 1181.1mil (30mm)，左边缘放一颗距边 0.25mm 的独立焊盘
+        # centerX = 29.5276mil (0.75mm), width = 39.3701mil (1.0mm) -> 左边距 0.25mm
+        lines = [
+            '{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"u_edge"}',
+            '{"type":"LAYER","ticket":2,"id":"L1"}||{"layerId":1,"layerType":"TOP"}',
+            '{"type":"LAYER","ticket":3,"id":"L11"}||{"layerId":11,"layerType":"OUTLINE"}',
+            '{"type":"POLY","ticket":4,"id":"ol"}||{"layerId":11,"path":["R",0,0,1574.8,1181.1,0,0]}',
+            '{"type":"PAD","ticket":5,"id":"P_EDGE"}||{"layerId":1,"netName":"GND","centerX":29.5276,"centerY":590.55,"defaultPad":{"width":39.3701,"height":39.3701}}',
+            '{"type":"PANELIZE","ticket":6,"id":"PANELIZE"}||{"on":false,"row":1,"column":1}',
+        ]
+        (root / "pcb" / "PCB1.epcb2").write_text("|\n".join(lines), encoding="utf-8", newline="\n")
+
+        b1 = load_source_board(eprj, name="EdgeBoard")
+        b2 = load_source_board(_make_mini_board(tmp_path, "CleanB", 1181.1, 787.4), name="CleanB")
+        res = generate_multi_panel_project(
+            [b1, b2], tmp_path / "mix_edge",
+            max_w=100.0, max_h=100.0, rail=5.0, spacing=0.0, cut=CutType.VCUT,
+        )
+        assert len(res.packing.edge_conflicts) >= 1
+        assert res.packing.edge_conflicts[0]["object_id"] == "P_EDGE"
+        assert res.packing.recommended_cut == "stamp"
+        html_txt = render_multi_panel_html(res.packing)
+        assert 'class="layer-dfm"' in html_txt
+        assert "hide-dfm" in html_txt
+
 
 REAL_BOARDS = Path(__file__).resolve().parents[1] / ".cowork-temp" / "real_boards"
 

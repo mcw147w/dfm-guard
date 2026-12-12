@@ -117,6 +117,7 @@ class MultiPanelResult:
     unplaced: list[str] = field(default_factory=list)
     cost_comparison: dict[str, Any] = field(default_factory=dict)
     stamp_fallback: dict[str, Any] | None = None
+    edge_conflicts: list[dict[str, Any]] = field(default_factory=list)
     reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -137,6 +138,7 @@ class MultiPanelResult:
             "unplaced": list(self.unplaced),
             "cost_comparison": dict(self.cost_comparison),
             "stamp_fallback": dict(self.stamp_fallback) if self.stamp_fallback else None,
+            "edge_conflicts": list(self.edge_conflicts),
             "placements": [p.to_dict() for p in self.placements],
             "cuts": [c.to_dict() for c in self.cuts],
         }
@@ -596,6 +598,29 @@ def render_multi_panel_svg(res: MultiPanelResult, max_px: int = 560) -> str:
             f'data-size="{p.w:.1f}×{p.h:.1f} mm" '
             f'data-rot="{rot_str}"/>'
         )
+        # 板边 DFM 冲突高亮边（<0.20mm 露铜标红，<0.40mm V-CUT 切伤标橙）
+        if res.edge_conflicts:
+            edge_sev: dict[str, str] = {}
+            for ec in res.edge_conflicts:
+                if ec.get("board_name") == p.name and ec.get("instance") == p.instance:
+                    me = str(ec.get("mapped_edge") or ec.get("orig_edge") or "")
+                    if me and edge_sev.get(me) != "route_margin":
+                        edge_sev[me] = str(ec.get("conflict_type") or "vcut_margin")
+            for me, ctype in edge_sev.items():
+                ecol = "#d32f2f" if ctype == "route_margin" else "#ef6c00"
+                if me == "top":
+                    lx1, ly1, lx2, ly2 = bx, by, bx + bw_px, by
+                elif me == "bottom":
+                    lx1, ly1, lx2, ly2 = bx, by + bh_px, bx + bw_px, by + bh_px
+                elif me == "left":
+                    lx1, ly1, lx2, ly2 = bx, by, bx, by + bh_px
+                else:
+                    lx1, ly1, lx2, ly2 = bx + bw_px, by, bx + bw_px, by + bh_px
+                parts.append(
+                    f'<line class="layer-dfm" x1="{lx1:.2f}" y1="{ly1:.2f}" '
+                    f'x2="{lx2:.2f}" y2="{ly2:.2f}" stroke="{ecol}" stroke-width="3.0"/>'
+                )
+
         # 标签
         if bw_px >= 28 and bh_px >= 20:
             rot_tag = " ↻90°" if p.rotated else ""
@@ -742,6 +767,7 @@ def render_multi_panel_html(
   .cut-line:hover {{ stroke-width:3.0; }}
   .hide-cuts .layer-cuts {{ display:none; }}
   .hide-tooling .layer-tooling {{ display:none; }}
+  .hide-dfm .layer-dfm {{ display:none; }}
   .hide-labels .layer-labels {{ display:none; }}
 </style>
 </head>
@@ -762,6 +788,7 @@ def render_multi_panel_html(
         <div class="checks">
           <label><input type="checkbox" checked onchange="toggleMixLayer('hide-cuts', !this.checked)"> 贯通/受阻刀路</label>
           <label><input type="checkbox" checked onchange="toggleMixLayer('hide-tooling', !this.checked)"> 定位孔 &amp; L形Mark点</label>
+          <label><input type="checkbox" checked onchange="toggleMixLayer('hide-dfm', !this.checked)"> 子板边沿DFM冲突</label>
           <label><input type="checkbox" checked onchange="toggleMixLayer('hide-labels', !this.checked)"> 子板编号与尺寸</label>
         </div>
         <button type="button" onclick="exportMixSvg()">导出 SVG 图纸</button>

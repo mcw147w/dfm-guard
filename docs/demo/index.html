@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dfm-guard · 嘉立创拼板降本求解与产线 DFM 预检在线工作台</title>
+<style>
+  body { margin:0; padding:36px 20px; background:#f6f8fa; font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:#1f2328; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 8px; }
+  .sub { color:#57606a; font-size:14px; margin-bottom:28px; line-height:1.6; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
+  .card { background:#fff; border:1px solid #d0d7de; border-radius:12px; padding:20px; display:flex; flex-direction:column; justify-content:space-between; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:12px; background:#e3f2fd; color:#1565c0; margin-bottom:10px; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  p { font-size:13.5px; color:#57606a; line-height:1.6; margin:0 0 18px; }
+  a.btn { display:inline-block; text-align:center; background:#1976d2; color:#fff; text-decoration:none; padding:9px 14px; border-radius:8px; font-size:13.5px; font-weight:600; }
+  a.btn:hover { background:#1565c0; }
+  .foot { margin-top:32px; text-align:center; font-size:12.5px; color:#6b7785; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>dfm-guard · 嘉立创拼板降本求解与产线 DFM 预检</h1>
+  <div class="sub">
+    零安装在线交互式演示工作台（全部由真实 CLI 离线生成，零外部依赖）。<br>
+    仓库地址：<a href="https://github.com/mcw147w/dfm-guard" target="_blank">github.com/mcw147w/dfm-guard</a> · #嘉立创EDA AI生态热身赛 · 工具生态赛道
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div>
+        <span class="tag">核心能力 #1</span>
+        <h2>单板拼板交互式 SVG 工作台</h2>
+        <p>40×30mm 小板 30 片订单求解：同屏对比 TOP-3 方案（含 ≤100×100mm 特价框），支持点击卡片切换主画布、开关工程图层与复制生成命令。</p>
+      </div>
+      <a class="btn" href="panel_30.html">打开单板拼板工作台 →</a>
+    </div>
+    <div class="card">
+      <div>
+        <span class="tag">核心能力 #2</span>
+        <h2>多板混拼 Guillotine 工作台</h2>
+        <p>3 款 4 块不同尺寸小板混拼进 95×70mm（≤100×100 特价框），自动检出受阻 V-CUT 切线并生成 STAMP 1.6mm 重排对照方案。</p>
+      </div>
+      <a class="btn" href="mix_panel.html">打开多板混拼工作台 →</a>
+    </div>
+    <div class="card">
+      <div>
+        <span class="tag">核心能力 #3</span>
+        <h2>DFM 预检 + 成本与交期量化报告</h2>
+        <p>12 条嘉立创工艺边界扫描：输出致命/加价/拖延三档违例、根因聚类、工艺加价与 EQ/改版交期顺延量化估算。</p>
+      </div>
+      <a class="btn" href="case1_report.html">打开 DFM 预检报告 →</a>
+    </div>
+  </div>
+  <div class="foot">dfm-guard · 258+ 项测试全绿 · 官方 lceda-pro format validate 零增量校验 · #嘉立创EDA AI生态热身赛</div>
+</div>
+</body>
+</html>

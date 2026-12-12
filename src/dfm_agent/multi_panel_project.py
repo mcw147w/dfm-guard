@@ -22,10 +22,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .epcb2 import _outline_from_path, _outline_layer_ids, parse_epcb2
+from .epcb2 import _outline_from_path, _outline_layer_ids, parse_epcb2, to_geometry_dict
+from .extractor import from_dict
 from .multi_panel import BoardItem, MultiPanelResult, PlacedBoard, solve_multi_board
 from .panel_project import _split_record
-from .panelize import CutType
+from .panelize import CutType, PanelSpec, check_panel_dfm
 
 MIL_PER_MM = 1.0 / 0.0254
 
@@ -322,6 +323,71 @@ def load_source_board(project_path: str | Path, name: str | None = None, qty: in
     )
 
 
+def attach_multi_panel_edge_dfm(
+    packing: MultiPanelResult,
+    sources: list[SourceBoardProject],
+    vcut_clearance: float = 0.40,
+    route_clearance: float = 0.20,
+) -> list[dict[str, Any]]:
+    """扫描各真实 .eprj3 子板的边缘铜皮/焊盘距边距离，将 <0.40mm 冲突映射标红到混拼结果。"""
+    if not packing.ok or not packing.placements:
+        return []
+
+    by_name = {s.name: s for s in sources}
+    per_board_conflicts: dict[str, list[dict[str, Any]]] = {}
+    dummy_spec = PanelSpec(max_w=packing.panel_w, max_h=packing.panel_h, rail=packing.rail)
+
+    for name, src in by_name.items():
+        parsed = parse_epcb2(src.epcb2_path)
+        geo = from_dict(to_geometry_dict(parsed))
+        chk = check_panel_dfm(
+            src.width_mm, src.height_mm, dummy_spec,
+            result=None, geo=geo,
+            vcut_clearance=vcut_clearance, route_clearance=route_clearance,
+        )
+        if chk.conflicts:
+            per_board_conflicts[name] = [c.to_dict() for c in chk.conflicts]
+
+    rot_map = {"bottom": "right", "right": "top", "top": "left", "left": "bottom"}
+    mapped_all: list[dict[str, Any]] = []
+    for pl in packing.placements:
+        for c in per_board_conflicts.get(pl.name, []):
+            orig_e = str(c["edge"])
+            mapped_e = rot_map.get(orig_e, orig_e) if pl.rotated else orig_e
+            mapped_all.append({
+                "board_name": pl.name,
+                "instance": pl.instance,
+                "object_id": c["object_id"],
+                "kind": c["kind"],
+                "orig_edge": orig_e,
+                "mapped_edge": mapped_e,
+                "distance_mm": c["distance_mm"],
+                "limit_mm": c["limit_mm"],
+                "conflict_type": c["conflict_type"],
+            })
+
+    if mapped_all:
+        packing.edge_conflicts = mapped_all
+        has_route = any(e["conflict_type"] == "route_margin" for e in mapped_all)
+        worst = min(mapped_all, key=lambda e: e["distance_mm"])
+        if has_route:
+            packing.recommended_cut = "fix_board_first"
+            packing.warnings.append(
+                f"子板边沿 DFM 联动：检出 {len(mapped_all)} 处铜皮/焊盘距边 <0.20mm"
+                f"（最窄 {worst['board_name']}#{worst['instance']} {worst['object_id']} 仅 {worst['distance_mm']:.3f}mm），"
+                "有铣边露铜风险，请先内移器件/铜皮"
+            )
+        else:
+            if packing.recommended_cut == "vcut":
+                packing.recommended_cut = "stamp"
+            packing.warnings.append(
+                f"子板边沿 DFM 联动：检出 {len(mapped_all)} 处铜皮/焊盘距边 <0.40mm"
+                f"（最窄 {worst['board_name']}#{worst['instance']} {worst['object_id']} 为 {worst['distance_mm']:.3f}mm），"
+                "V-CUT 会切伤边缘，已在混拼 SVG 中标橙并推荐切换邮票孔（STAMP）"
+            )
+    return mapped_all
+
+
 def generate_multi_panel_project(
     sources: list[SourceBoardProject],
     out_dir: str | Path,
@@ -348,6 +414,7 @@ def generate_multi_panel_project(
     )
     if not packing.ok:
         raise MultiPanelGenError(f"多板混拼求解不可行: {packing.reason}")
+    attach_multi_panel_edge_dfm(packing, sources)
 
     # Copy-first：以第 1 块源工程为宿主骨架复制目录，绝不改动任何源工程
     host = sources[0]

@@ -34,10 +34,10 @@
 | 1 | GitHub **公开**仓库 | ✅ 完成 | <https://github.com/mcw147w/dfm-guard>（Public / Apache-2.0 / main） |
 | 2 | 中文 README | ✅ 完成 | `README.md`，全中文（技术标识符保留英文） |
 | 3 | README 含**目标验收表** | ✅ 完成 | `README.md` →「目标验收表」，13 行指标含实测值 |
-| 4 | 真实连续的 Commit 记录 | 🟡 进行中 | 当前 12 个（持续增加）；需保持到提交 |
+| 4 | 真实连续的 Commit 记录 | ✅ 完成 | 持续按功能切分提交（40+ commits），含完整开发演进 |
 | 5 | 至少 **3 个可运行的测试案例** | ✅ 完成 | `case1_clearance` / `case2_mask` / `case3_baseline` |
 | 6 | README 写明**安装步骤** | ✅ 完成 |「安装」章节：Python 3.10+、`pip install -e ".[dev]"`、可选客户端、PATH 兜底 3 方案 |
-| 7 | README 写明**运行命令** | ✅ 完成 |「运行命令」章节：7 个子命令 + 参数表 + 退出码 |
+| 7 | README 写明**运行命令** | ✅ 完成 |「运行命令」章节：14 个子命令 + 参数表 + 退出码 |
 | 8 | README 写明**各案例预期结果** | ✅ 完成 | 案例表 + 每案例实测输出块 + 违例明细表 |
 | 9 | 项目**演示视频**（评审期可访问） | ⬜ 待办 | 未录制。要求：3~5 分钟，不露脸，不需专业剪辑 |
 | 10 | README 完整保留话题 `#嘉立创EDA AI生态热身赛` | ✅ 完成 | 出现在开头标签区、每份报告的 HTML 页脚、README 结尾 |
@@ -63,7 +63,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.1.0
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 250 passed
+python -m pytest tests/ -q      # 258 passed
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -82,7 +82,7 @@ $env:PYTHONUTF8 = "1"
 | 2:45–3:15 | **案例 2**：3 条，演示「不是所有都能自动修」 | `dfm-guard run case2_mask --apply` |
 | 3:15–3:35 | **案例 3**：合规板 0 条，证明不误报 | `dfm-guard run case3_baseline` |
 | 3:35–4:00 | **CI 门禁**：有 fatal 返回 1 | `dfm-guard ci --geometry cases/case1_clearance/extracted.json` |
-| 4:00–4:30 | **测试**：250 passed | `python -m pytest tests/ -q` |
+| 4:00–4:30 | **测试**：258 passed | `python -m pytest tests/ -q` |
 | 4:30–5:00 | **收尾**：12 条规则、3 个案例、话题标签 | `dfm-guard rules` |
 
 ### 2.3 录制要点
@@ -221,7 +221,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 250 项，含异形多边形板框、4 套官方工艺预设、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、8 工具 MCP Server 与写回 |
+| 测试覆盖 | ✅ | 258 项，含异形多边形板框、4 套官方工艺预设、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、8 工具 MCP Server 与写回 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 列 14 条，含「fresh headless 竞态」「修复未写回工程」 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -253,7 +253,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 250 passed
+# 258 passed
 python -m pytest tests/ -q
 
 # case1 = 4 条（致命 3 / 加价 1）
@@ -326,7 +326,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 250 passed
+#    - 徽章显示 258 passed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。

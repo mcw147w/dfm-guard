@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFM 预检报告</title>
+<style>
+  :root { --bd: #e3e8ee; --muted: #6b7785; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #f6f8fa;
+         font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+         color: #1f2328; line-height: 1.6; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px; margin-bottom: 24px; }
+  .card { background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+           padding: 16px; text-align: center; }
+  .cv { font-size: 30px; font-weight: 700; line-height: 1.2; }
+  .cl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  section { background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+             padding: 18px 20px; margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 0 0 14px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--bd); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 10px; background: #f0f3f6;
+        border-bottom: 1px solid var(--bd); font-weight: 600; white-space: nowrap; }
+  td { padding: 8px 10px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px;
+          font-size: 12px; font-family: Consolas, monospace; }
+  .ok { color: #2e7d32; text-align: center; padding: 18px; }
+  .warn { color: #f57c00; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .foot { color: var(--muted); font-size: 12px; text-align: center;
+           margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--bd); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DFM 预检报告</h1>
+  <div class="meta">
+    工艺源：JLC v2026.12
+    &nbsp;·&nbsp; 规则源：https://www.jlc.com/portal/vtechnology.html
+    &nbsp;·&nbsp; 扫描耗时：1 ms
+  </div>
+
+  <div class="cards"><div class="card"><div class="cv" style="color:#333">4</div><div class="cl">违例总数</div></div><div class="card"><div class="cv" style="color:#d32f2f">3</div><div class="cl">致命</div></div><div class="card"><div class="cv" style="color:#f57c00">1</div><div class="cl">加价</div></div><div class="card"><div class="cv" style="color:#1976d2">0</div><div class="cl">拖延</div></div></div>
+
+  <div class="grid2">
+    <section>
+      <h2>几何概况</h2>
+      <table><tr><td>pads</td><td>6</td></tr><tr><td>vias</td><td>3</td></tr><tr><td>tracks</td><td>4</td></tr><tr><td>silks</td><td>2</td></tr><tr><td>nets</td><td>4</td></tr></table>
+    </section>
+    <section>
+      <h2>规则命中分布</h2>
+      <table>
+        <tr><th>规则</th><th>命中数</th></tr>
+        <tr><td><code>clearance_pad_pad</code></td><td>1</td></tr><tr><td><code>soldermask_bridge</code></td><td>1</td></tr><tr><td><code>via_annular_ring</code></td><td>1</td></tr><tr><td><code>trace_width</code></td><td>1</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <section>
+    <h2>告警根因聚类（4 条违例 → 4 个根因组）</h2>
+    <table>
+      <tr><th>最高严重级</th><th>规则</th><th>聚合数</th><th>实测值范围</th><th>空间范围 (mm)</th><th>批量处置建议</th></tr>
+      <tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>clearance_pad_pad</code></td><td><strong>×1</strong></td><td><small>0.0800 mm</small></td><td><small>(5.0,4.7)~(5.0,4.7)</small></td><td>将 PAD_R1_2 沿最短路方向外移 0.030 mm，或缩小焊盘</td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>soldermask_bridge</code></td><td><strong>×1</strong></td><td><small>0.0000 mm</small></td><td><small>(5.0,4.7)~(5.0,4.7)</small></td><td>拉开 PAD_R1_1/PAD_R1_2 间距，或减小开窗补偿（当前单边 0.050 mm）</td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>via_annular_ring</code></td><td><strong>×1</strong></td><td><small>0.0800 mm</small></td><td><small>(10.0,15.0)~(10.0,15.0)</small></td><td>将 VIA_1 外径扩至 0.500 mm，或孔径缩至 0.260 mm</td></tr><tr><td style="color:#f57c00;font-weight:600">加价（能做但涨钱）</td><td><code>trace_width</code></td><td><strong>×1</strong></td><td><small>0.0800 mm</small></td><td><small>(14.0,15.0)~(14.0,15.0)</small></td><td>将 TRK_4 加宽至 0.100 mm 以上，并复核阻抗</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>成本与交期影响估算（工艺加价 +¥50 · 返工风险 ¥1000 · 交期 +3 工作日）</h2>
+    <table>
+      <tr><th>最高严重级</th><th>规则</th><th>命中数</th><th>单单加价估算</th><th>交期影响</th><th>工艺说明</th></tr>
+      <tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>clearance_pad_pad</code></td><td>1</td><td>—</td><td>+3 工作日</td><td>精密焊盘间距档位（过近易连锡/退单）</td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>soldermask_bridge</code></td><td>1</td><td>—</td><td>+3 工作日</td><td>阻焊桥过窄（需 EQ 确认或取消阻焊桥）</td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>via_annular_ring</code></td><td>1</td><td>—</td><td>+3 工作日</td><td>工艺边界需人工确认</td></tr><tr><td style="color:#f57c00;font-weight:600">加价（能做但涨钱）</td><td><code>trace_width</code></td><td>1</td><td>+¥50</td><td>—</td><td>细线宽精密工艺档位（&lt;0.10mm 触发加价与良率风险）</td></tr>
+    </table>
+    <p style="margin:8px 0 0;font-size:12px;color:#6b7785">基于嘉立创公开工艺档位与典型 EQ/返工周期的保守量级估算，非实时 API 报价</p>
+  </section>
+
+  <section>
+    <h2>修复方案（自动 4 条 / 人工 0 条 · 自动率 100.0%）</h2>
+    <table>
+      <tr><th>严重级</th><th>规则</th><th>问题</th><th>位置</th><th>修复</th></tr>
+      <tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>clearance_pad_pad</code></td><td>焊盘 PAD_R1_1 与 PAD_R1_2 间距 0.080 mm &lt; 工艺下限 0.100 mm（网络 VCC/LED_A，层 top）</td><td><small>5.00, 4.66</small></td><td><code>move_pad</code> PAD_R1_2 <small>dx=+0.000, dy=-0.030</small></td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>soldermask_bridge</code></td><td>焊盘 PAD_R1_1/PAD_R1_2 之间阻焊桥仅 0.000 mm &lt; 下限 0.100 mm（层 top，存在连锡风险）</td><td><small>5.00, 4.66</small></td><td><code>move_pad</code> PAD_R1_2 <small>dx=+0.000, dy=-0.110</small></td></tr><tr><td style="color:#d32f2f;font-weight:600">致命（会报废/拒单）</td><td><code>via_annular_ring</code></td><td>过孔 VIA_1 环宽 0.080 mm &lt; 下限 0.100 mm（外径 0.460 / 孔径 0.300）</td><td><small>10.00, 15.00</small></td><td><code>resize_via</code> VIA_1 <small>new_pad=+0.500, old_pad=+0.460</small></td></tr><tr><td style="color:#f57c00;font-weight:600">加价（能做但涨钱）</td><td><code>trace_width</code></td><td>走线 TRK_4 线宽 0.080 mm &lt; 下限 0.100 mm（网络 LED_A，层 top）</td><td><small>14.00, 15.00</small></td><td><code>widen_trace</code> TRK_4 <small>new_width=+0.100, old_width=+0.080</small></td></tr>
+    </table>
+  </section>
+
+  <div class="foot">
+    本报告由 dfm-guard 自动生成 · 工艺阈值以板厂最新工艺文件为准<br>
+    嘉立创EDA AI生态热身赛 · #嘉立创EDA AI生态热身赛
+  </div>
+</div>
+</body>
+</html>
