@@ -1,0 +1,60 @@
+{
+  "schema_version": "2026.1",
+  "unit_system": { "length": "mm", "copper": "oz", "currency_cn": "CNY", "currency_intl": "USD" },
+  "pcb_fabrication": {
+    "special_tier_box_mm": [100.0, 100.0],
+    "oversize_surcharge": { "area_threshold_cm2": 650.0, "fee_usd": 57.46 },
+    "thickness_max_panel_mm": {
+      "0.4": 100.0,
+      "0.6": 100.0,
+      "0.8": 200.0,
+      "1.2": 200.0,
+      "1.6": 300.0
+    },
+    "process_rules": {
+      "2oz_min_trace_space_mm": [0.15, 0.20],
+      "green_soldermask_bridge_min_mm": 0.10,
+      "black_mask_profile": "jlc_black_mask"
+    },
+    "finishes_cny_surcharge": {
+      "hasl_leaded": { "surcharge_cny": 0.0, "extra_days": 0, "tier_5pcs_2l_100x100_cny": 5.0 },
+      "hasl_leadfree": { "surcharge_cny": 15.0, "extra_days": 0, "tier_5pcs_2l_100x100_cny": 15.0 },
+      "osp": { "surcharge_cny": 10.0, "extra_days": 0 },
+      "enig_1u": { "surcharge_cny": 120.0, "extra_days": 1 }
+    }
+  },
+  "panelization_constraints": {
+    "vcut": {
+      "min_thickness_mm": 0.6,
+      "min_panel_size_mm": [70.0, 70.0],
+      "min_copper_to_cut_mm": 0.40,
+      "tiny_subboard_surcharge_edge_mm": 15.0,
+      "max_cuts_per_axis": 25,
+      "thin_board_bridge_mm": { "max_thickness_mm": 0.8, "min_rail_mm": 5.0, "default_rail_mm": 3.0 }
+    },
+    "stamp_mouse_bite": {
+      "hole_diameter_mm": 0.60,
+      "hole_pitch_mm": 0.95,
+      "holes_per_cluster": 5,
+      "default_spacing_mm": 1.6
+    },
+    "smt_rail_and_fiducials": {
+      "recommended_rail_mm": 5.0,
+      "tooling_hole_diameter_mm": 2.0,
+      "fiducial_diameter_mm": 1.0,
+      "fiducial_min_edge_distance_mm": 3.85,
+      "clamp_keepout_mm": 3.0
+    }
+  },
+  "smt_pcba": {
+    "standard_setup_single_usd": 33.77,
+    "standard_setup_double_usd": 67.54,
+    "yinyang_saving_usd": 33.77,
+    "min_assembly_fee_per_board_usd": 0.48,
+    "stencil_thickness_mm": {
+      "ultra_fine_pitch_le_0_45mm": 0.10,
+      "fine_pitch_le_0_65mm": 0.12,
+      "default": 0.12
+    }
+  }
+}

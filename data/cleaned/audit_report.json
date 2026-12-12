@@ -1,0 +1,23 @@
+{
+  "total_scanned": 45,
+  "accepted_count": 35,
+  "rejected_count": 10,
+  "retention_rate": 0.7778,
+  "layer_distribution": {
+    "2": 27,
+    "4": 8
+  },
+  "boundary_tag_distribution": {
+    "double_sided_smt_yinyang_candidate": 32,
+    "tiny_subboard_vcut_surcharge": 2
+  },
+  "rejection_reason_distribution": {
+    "empty_or_invalid_board": 5,
+    "duplicate_topology": 5
+  },
+  "source_unit_distribution": {
+    "mm": 45
+  },
+  "origin_repaired_count": 0,
+  "curated_variants_kept": 21
+}

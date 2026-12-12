@@ -70,7 +70,12 @@ def to_sarif(
         if v.objects:
             props["objects"] = list(v.objects)
 
-        msg = f"[{v.rule_id}] {v.message}{coord_str} (实测 {v.measured:.4g} / 限值 {v.limit:.4g})"
+        metric_str = ""
+        if v.measured is not None or v.limit is not None:
+            measured = f"{v.measured:.4g}" if v.measured is not None else "N/A"
+            limit = f"{v.limit:.4g}" if v.limit is not None else "N/A"
+            metric_str = f" (实测 {measured} / 限值 {limit})"
+        msg = f"[{v.rule_id}] {v.message}{coord_str}{metric_str}"
         entry: dict[str, Any] = {
             "ruleId": v.rule_id,
             "level": _severity_to_sarif_level(sev),

@@ -213,6 +213,11 @@ def from_dict(data: dict[str, Any]) -> Geometry:
             net=str(z.get("net") or ""),
             layer=str(z.get("layer") or "top"),
             pts=[Point(float(pt[0]), float(pt[1])) for pt in z.get("pts", [])],
+            holes=[
+                [Point(float(pt[0]), float(pt[1])) for pt in hole]
+                for hole in (z.get("holes") or [])
+                if len(hole) >= 3
+            ],
             is_pour=bool(z.get("is_pour", True)),
         )
         for z in data.get("zones", [])

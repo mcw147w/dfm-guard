@@ -1,0 +1,42 @@
+[
+  {
+    "file": "data\\raw_extracted\\1661cbcb19e9_PCB1.json",
+    "reason": "empty_or_invalid_board"
+  },
+  {
+    "file": "data\\raw_extracted\\1e07a84b2fe0_PCB2.json",
+    "reason": "empty_or_invalid_board"
+  },
+  {
+    "file": "data\\raw_extracted\\476fbda282b0_PCB1.json",
+    "reason": "empty_or_invalid_board"
+  },
+  {
+    "file": "data\\raw_extracted\\60b702cc38e5_PCB1.json",
+    "reason": "duplicate_topology_of:5e28a2c83ef2_PCB1.json"
+  },
+  {
+    "file": "data\\raw_extracted\\71c1041b1949_CBB1.json",
+    "reason": "empty_or_invalid_board"
+  },
+  {
+    "file": "data\\raw_extracted\\8caebad691a4_PCB1.json",
+    "reason": "duplicate_topology_of:5e28a2c83ef2_PCB1.json"
+  },
+  {
+    "file": "data\\raw_extracted\\a51738f16c04_PCB1.json",
+    "reason": "duplicate_topology_of:5e28a2c83ef2_PCB1.json"
+  },
+  {
+    "file": "data\\raw_extracted\\c57efb27a9b3_PCB2.json",
+    "reason": "empty_or_invalid_board"
+  },
+  {
+    "file": "data\\raw_extracted\\efb32bf22165_PCB1.json",
+    "reason": "duplicate_topology_of:5e28a2c83ef2_PCB1.json"
+  },
+  {
+    "file": "data\\raw_extracted\\f270bae5e586_pcb1.json",
+    "reason": "duplicate_topology_of:cc679cbc855d_pcb1.json"
+  }
+]

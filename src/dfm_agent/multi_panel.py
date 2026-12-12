@@ -15,6 +15,7 @@ import html
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config import load_jlc_spec_2026
 from .panelize import CutType, JLC_SPECIAL_MAX_MM
 
 # 嘉立创多款混拼默认约束
@@ -22,15 +23,41 @@ JLC_MULTI_MAX_KINDS = 5
 JLC_MULTI_MAX_SIZE_MM = 200.0
 JLC_VCUT_MIN_MM = 70.0
 JLC_VCUT_MIN_THICKNESS_MM = 0.6
+_THICKNESS_PANEL_FALLBACK = ((0.6, 100.0), (1.2, 200.0), (1.6, 300.0))
 
 
 def thickness_max_panel_mm(thickness_mm: float) -> float:
-    """按嘉立创公开板厚规则返回拼板建议最大边长（mm）。"""
-    if thickness_mm <= 0.6 + 1e-6:
-        return 100.0
-    if thickness_mm <= 1.2 + 1e-6:
-        return 200.0
-    return 300.0
+    """按 2026 规范表的板厚档位返回拼板最大边长；文件缺失时回退内置档位。"""
+    table = load_jlc_spec_2026().get("pcb_fabrication", {}).get("thickness_max_panel_mm")
+    tiers: list[tuple[float, float]] = []
+    if isinstance(table, dict):
+        for raw_thickness, raw_limit in table.items():
+            try:
+                tiers.append((float(raw_thickness), float(raw_limit)))
+            except (TypeError, ValueError):
+                continue
+    if not tiers:
+        tiers = list(_THICKNESS_PANEL_FALLBACK)
+    tiers.sort()
+    for tier_thickness, limit in tiers:
+        if thickness_mm <= tier_thickness + 1e-6:
+            return limit
+    return tiers[-1][1]
+
+
+def thickness_panel_limit_warnings(
+    panel_w: float,
+    panel_h: float,
+    thickness_mm: float,
+) -> list[str]:
+    """按板厚上限校验拼板外框，合规时返回空列表。"""
+    t_max = thickness_max_panel_mm(thickness_mm)
+    if panel_w > t_max + 1e-6 or panel_h > t_max + 1e-6:
+        return [
+            f"板厚 {thickness_mm:g}mm 对应嘉立创拼板建议上限 {t_max:.0f}×{t_max:.0f}mm"
+            f"（当前 {panel_w:.1f}×{panel_h:.1f}mm，过薄易变形）"
+        ]
+    return []
 
 
 @dataclass

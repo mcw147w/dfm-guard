@@ -11,3 +11,9 @@ out/
 Thumbs.db
 .cowork-temp/
 *_tmp.*
+tmp_*
+
+# 可再生的数据中间产物，仅提交规范表与清洗/回归报告
+data/raw_extracted/
+data/regression/
+data/cleaned/samples/

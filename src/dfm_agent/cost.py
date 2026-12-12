@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .config import load_jlc_spec_2026
+
 # 单价表（元/平方米），来源见模块 docstring，抓取日期 2026-12-10
 PRICE_PER_M2 = {
     "single_2layer": 410.0,   # 单/双面板，A1 板材 1.6mm 8 张布
@@ -266,12 +268,55 @@ def estimate_violation_impact(violations: list[Any], qty: int = 5) -> ViolationI
 # 第 6 轮升级：嘉立创 6 大表面处理 / 铜厚 / 阻焊色 / 阶梯批量全景比价矩阵
 # ---------------------------------------------------------------------------
 
-_FINISH_TABLE: list[tuple[str, str, float, int, str]] = [
+_FINISH_META: list[tuple[str, str, float, int, str]] = [
     ("hasl_leaded", "有铅喷锡 (HASL)", 0.0, 0, "成本最低，不满足 RoHS 无铅要求"),
     ("hasl_leadfree", "无铅喷锡 (Lead-Free HASL)", 15.0, 0, "性价比高，满足 RoHS，推荐常规板"),
     ("enig_1u", "沉金 1U\" (ENIG)", 120.0, 1, "焊盘平整度极佳，BGA/QFN 细间距首选"),
     ("osp", "OSP 抗氧化", 10.0, 0, "平整度好且低成本，但保存期短（建议 3 个月内贴片）"),
 ]
+
+# 规范表不可用时仍能完成量级估算，不阻断报价链路
+_FAB_SPEC_FALLBACK: dict[str, Any] = {
+    "special_tier_box_mm": [100.0, 100.0],
+    "oversize_surcharge": {"area_threshold_cm2": 650.0, "fee_usd": 57.46},
+    "finishes_cny_surcharge": {
+        "hasl_leaded": {"surcharge_cny": 0.0, "extra_days": 0, "tier_5pcs_2l_100x100_cny": 5.0},
+        "hasl_leadfree": {"surcharge_cny": 15.0, "extra_days": 0, "tier_5pcs_2l_100x100_cny": 15.0},
+        "osp": {"surcharge_cny": 10.0, "extra_days": 0},
+        "enig_1u": {"surcharge_cny": 120.0, "extra_days": 1},
+    },
+}
+
+
+def _merge_dict(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_fab_spec() -> dict[str, Any]:
+    """加载 pcb_fabrication 规范段，文件不可用时回退内置默认值。"""
+    loaded = load_jlc_spec_2026().get("pcb_fabrication")
+    return _merge_dict(_FAB_SPEC_FALLBACK, loaded if isinstance(loaded, dict) else {})
+
+
+def _finish_table(fab_spec: dict[str, Any]) -> list[tuple[str, str, float, int, str]]:
+    loaded = fab_spec.get("finishes_cny_surcharge") or {}
+    rows: list[tuple[str, str, float, int, str]] = []
+    for fid, name, fee, extra_days, note in _FINISH_META:
+        data = loaded.get(fid) or {}
+        rows.append((
+            fid,
+            name,
+            float(data.get("surcharge_cny", fee)),
+            int(data.get("extra_days", extra_days)),
+            note,
+        ))
+    return rows
 
 _SOLDERMASK_TABLE: dict[str, tuple[str, float, int, str]] = {
     "green": ("绿油", 0.0, 0, "默认最快交期，绿油桥能力最强（≥0.10mm）"),
@@ -297,8 +342,12 @@ def compare_fab_matrix(
     if width_mm <= 0 or height_mm <= 0:
         raise ValueError("板框尺寸必须为正数")
 
-    in_100 = (width_mm <= 100.0 + 1e-6 and height_mm <= 100.0 + 1e-6)
+    fab_spec = load_fab_spec()
+    special_box = fab_spec.get("special_tier_box_mm") or [100.0, 100.0]
+    special_w, special_h = float(special_box[0]), float(special_box[1])
+    in_100 = (width_mm <= special_w + 1e-6 and height_mm <= special_h + 1e-6)
     area_m2 = (width_mm * height_mm) / 1_000_000.0
+    area_cm2 = width_mm * height_mm / 100.0
     base_rate = 410.0 if layers <= 2 else (460.0 if layers <= 4 else 680.0)
     eng_fee = 0.0 if (in_100 and layers <= 4) else (50.0 if layers <= 2 else 150.0)
     copper_fee = 0.0 if copper_oz <= 1.0 else (180.0 if layers <= 2 else 320.0)
@@ -317,16 +366,31 @@ def compare_fab_matrix(
     if mask_key in ("black", "matte_black", "white"):
         process_warnings.append(f"{mask_name}工艺阻焊桥成型能力弱于绿油，细间距 IC 建议启用 jlc_black_mask 预设扫描")
     if not in_100:
-        process_warnings.append(f"当前尺寸 {width_mm:.1f}×{height_mm:.1f}mm 超出 100×100mm 特价框，可评估缩板或拼板降本")
+        process_warnings.append(
+            f"当前尺寸 {width_mm:.1f}×{height_mm:.1f}mm 超出 "
+            f"{special_w:.0f}×{special_h:.0f}mm 特价框，可评估缩板或拼板降本"
+        )
 
+    oversize = fab_spec.get("oversize_surcharge") or {}
+    oversize_threshold = float(oversize.get("area_threshold_cm2", 650.0))
+    oversize_fee = 0.0
+    if area_cm2 > oversize_threshold + 1e-9:
+        oversize_fee = float(oversize.get("fee_usd", 57.46))
+        process_warnings.append(
+            f"整板面积 {area_cm2:.1f} cm² > {oversize_threshold:.0f} cm²，触发超大板附加费 ${oversize_fee:.2f}"
+        )
+
+    finish_spec = fab_spec.get("finishes_cny_surcharge") or {}
     finishes: list[dict[str, Any]] = []
-    for fid, fname, f_fee, f_delay, f_note in _FINISH_TABLE:
+    for fid, fname, f_fee, f_delay, f_note in _finish_table(fab_spec):
         tiers: list[dict[str, Any]] = []
+        tier_price = (finish_spec.get(fid) or {}).get("tier_5pcs_2l_100x100_cny")
         for q in quantities:
             if in_100 and q == 5 and copper_oz <= 1.0 and mask_key == "green" and fid in ("hasl_leaded", "hasl_leadfree"):
-                total = 5.0 if layers <= 2 else 20.0
-                if fid == "hasl_leadfree" and layers <= 2:
-                    total = 15.0
+                if layers <= 2 and tier_price is not None:
+                    total = float(tier_price)
+                else:
+                    total = 5.0 if layers <= 2 else 20.0
             else:
                 # 批量阶梯折扣（模拟嘉立创小批量面积阶梯）
                 discount = 1.0 if q <= 10 else (0.90 if q <= 30 else (0.82 if q <= 50 else 0.74))
@@ -347,7 +411,7 @@ def compare_fab_matrix(
         })
 
     return {
-        "board": {"width_mm": round(width_mm, 2), "height_mm": round(height_mm, 2), "area_cm2": round(width_mm * height_mm / 100.0, 2)},
+        "board": {"width_mm": round(width_mm, 2), "height_mm": round(height_mm, 2), "area_cm2": round(area_cm2, 2)},
         "spec": {
             "layers": layers,
             "thickness_mm": thickness_mm,
@@ -356,6 +420,9 @@ def compare_fab_matrix(
             "soldermask_name": mask_name,
             "soldermask_note": mask_note,
             "within_100x100": in_100,
+            "special_tier_box_mm": [special_w, special_h],
+            "oversize_threshold_cm2": oversize_threshold,
+            "oversize_surcharge_usd": oversize_fee,
         },
         "finishes": finishes,
         "warnings": process_warnings,

@@ -1,0 +1,2552 @@
+{
+  "generated_at": "2026-12-12T15:10:32.204572+00:00",
+  "git_head": "0feec85",
+  "tool": {
+    "command": "dfm-guard",
+    "apply_max_primitives": 800
+  },
+  "inputs": {
+    "adversarial": 5,
+    "cleaned": 35,
+    "raw_extracted": 45,
+    "eprj3_projects": 39,
+    "eprj3_resolved_to_sibling_epcb2": 39
+  },
+  "aggregate": {
+    "scan_runs": 40,
+    "scan_errors": 0,
+    "scan_gate_red": 27,
+    "scan_red_real": 27,
+    "violations_total": 740,
+    "violations_by_rule": {
+      "silk_on_pad": 504,
+      "clearance_track": 113,
+      "clearance_pad_pad": 100,
+      "drill_to_copper": 20,
+      "trace_width": 3
+    },
+    "violations_by_severity": {
+      "fatal": 236,
+      "cost": 504
+    },
+    "near_limit_candidates": 2,
+    "panelize_runs": 40,
+    "panelize_errors": 0,
+    "vcut_unsafe": 3,
+    "panel_conflicts": 3,
+    "panel_boundary_hits": 4,
+    "panel_boundary_checks": 4,
+    "apply_runs": 39,
+    "apply_skipped_large": 1,
+    "applied_fixes": 170,
+    "rollback_fixes": 93,
+    "rollback_reasons": {
+      "已拦截回滚：应用后导致目标违例未消除，请人工复核": 68,
+      "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核": 17,
+      "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核": 7,
+      "已拦截回滚：应用后导致已有违例恶化(clearance_track(-0.115->-0.120), clearance_track(-0.040->-0.045))，请人工复核": 1
+    }
+  },
+  "adversarial": [
+    {
+      "id": "adv_01_edge_copper_039mm",
+      "expected_tag": "edge_copper_lt_0_40mm_force_stamp",
+      "boundary_tags": [
+        "edge_copper_lt_0_40mm_force_stamp"
+      ],
+      "expected_tag_hit": true,
+      "scan_violations": 0,
+      "panel_recommended_cut": "stamp",
+      "panel_conflicts": 1,
+      "panel_vcut_safe": false,
+      "panel_thickness_mm": 1.6,
+      "panel_notes": [
+        "检出 1 处对象距板边在 [0.20, 0.40)mm 区间（最窄 P_EDGE 为 0.390mm @ left）：V-CUT 会切伤边缘铜皮，建议切换为邮票孔（STAMP，间距 1.6mm）"
+      ],
+      "panel_warnings": [],
+      "panel_cost_extra": 24.8,
+      "panel_gaps": [],
+      "apply_rollbacks": 0,
+      "apply_applied": 0
+    },
+    {
+      "id": "adv_02_box_100_1mm_over_special",
+      "expected_tag": "boundary_100x100_special_box",
+      "boundary_tags": [
+        "boundary_100x100_special_box"
+      ],
+      "expected_tag_hit": true,
+      "scan_violations": 0,
+      "panel_recommended_cut": "vcut",
+      "panel_conflicts": 0,
+      "panel_vcut_safe": true,
+      "panel_thickness_mm": 1.6,
+      "panel_notes": [
+        "单板 100.10×95.00mm 略超 100×100mm 特价档（最长边超出 0.10mm），无法享受特价；若可小幅缩板或在 100×100mm 内拼板，可评估特价框",
+        "板边几何满足 V-CUT 余量要求（最小板边距 9.500mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+      ],
+      "panel_warnings": [],
+      "panel_cost_extra": 13.34,
+      "panel_gaps": [],
+      "apply_rollbacks": 0,
+      "apply_applied": 0
+    },
+    {
+      "id": "adv_03_thin_04mm_no_vcut",
+      "expected_tag": "thin_board_no_vcut",
+      "boundary_tags": [
+        "thin_board_no_vcut"
+      ],
+      "expected_tag_hit": true,
+      "scan_violations": 0,
+      "panel_recommended_cut": "stamp",
+      "panel_conflicts": 0,
+      "panel_vcut_safe": false,
+      "panel_thickness_mm": 0.4,
+      "panel_notes": [
+        "板厚 0.40mm < 嘉立创 V-CUT 最小板厚 0.60mm，V-CUT 拆板易崩边/切伤，vcut_safe=False，推荐邮票孔（STAMP）或铣边"
+      ],
+      "panel_warnings": [
+        "板厚 0.4mm 对应嘉立创拼板建议上限 100×100mm（当前 250.0×248.0mm，过薄易变形）"
+      ],
+      "panel_cost_extra": 25.05,
+      "panel_gaps": [],
+      "apply_rollbacks": 0,
+      "apply_applied": 0
+    },
+    {
+      "id": "adv_04_tiny_14mm_vcut_surcharge",
+      "expected_tag": "tiny_subboard_vcut_surcharge",
+      "boundary_tags": [
+        "tiny_subboard_vcut_surcharge"
+      ],
+      "expected_tag_hit": true,
+      "scan_violations": 0,
+      "panel_recommended_cut": "vcut",
+      "panel_conflicts": 0,
+      "panel_vcut_safe": true,
+      "panel_thickness_mm": 1.6,
+      "panel_notes": [
+        "单板短边 14.00mm ≤ 15mm：小板 V-CUT 拆板易崩边，嘉立创对此类小板/拼板通常加收 V-CUT 费用，建议评估邮票孔或拼后铣边",
+        "板边几何满足 V-CUT 余量要求（最小板边距 6.600mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+      ],
+      "panel_warnings": [],
+      "panel_cost_extra": 25.17,
+      "panel_gaps": [],
+      "apply_rollbacks": 0,
+      "apply_applied": 0
+    },
+    {
+      "id": "adv_05_qfn_040mm_fine_pitch_yinyang",
+      "expected_tag": "double_sided_smt_yinyang_candidate",
+      "boundary_tags": [
+        "double_sided_smt_yinyang_candidate"
+      ],
+      "expected_tag_hit": true,
+      "scan_violations": 0,
+      "panel_recommended_cut": "vcut",
+      "panel_conflicts": 0,
+      "panel_vcut_safe": true,
+      "panel_thickness_mm": 1.6,
+      "panel_notes": [
+        "检测到单板 TOP/BOTTOM 双面均有焊盘，可评估阴阳拼板（panelize --yin-yang）：成对镜像省 1 张 SMT 钢网与 1 次换线",
+        "板边几何满足 V-CUT 余量要求（最小板边距 16.400mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+      ],
+      "panel_warnings": [],
+      "panel_cost_extra": 26.3,
+      "panel_gaps": [],
+      "apply_rollbacks": 0,
+      "apply_applied": 0
+    }
+  ],
+  "real_board_scan": [
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 18,
+      "severity": {
+        "fatal": 12,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 5,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "00a3814897fda0c6_29ea8dfdc247_holdout_2l_mcu",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "00a3814897fda0c6_366acfc6fccb_m08_mcu_ghost_and_l9",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "00a3814897fda0c6_8f4246b78cd5_m14_vis_top_polarity_90",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "019407bc57b0c9e0_193a9b5f9f98_PCB3",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 60,
+      "severity": {
+        "cost": 60
+      },
+      "rules": {
+        "silk_on_pad": 60
+      },
+      "smt_score": 53,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 26 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 51 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "024ddabd5447f116_6167ac15d5b7_holdout_power_buck",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 9,
+      "severity": {
+        "fatal": 4,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "clearance_track": 2,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 66,
+      "severity": {
+        "fatal": 19,
+        "cost": 47
+      },
+      "rules": {
+        "clearance_track": 18,
+        "drill_to_copper": 1,
+        "silk_on_pad": 47
+      },
+      "smt_score": 53,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 42 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 51 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网",
+        "检测到 TOP/BOTTOM 双面 SMT 贴片，阴阳拼（panelize --yin-yang）可省 1 次开机+钢网费 $33.77/批"
+      ]
+    },
+    {
+      "id": "0635afa16a56bb11_2966331007c8_m18_vis_onion_partial_b",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 8,
+      "severity": {
+        "fatal": 3,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "clearance_track": 1,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 16,
+      "severity": {
+        "fatal": 10,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 6,
+        "drill_to_copper": 1,
+        "silk_on_pad": 6
+      },
+      "smt_score": 89,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 25 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 16,
+      "severity": {
+        "fatal": 10,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 6,
+        "drill_to_copper": 1,
+        "silk_on_pad": 6
+      },
+      "smt_score": 89,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 25 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "0e8279999cf5f374_e48862de4059_m17_vis_side_by_side_paste_triage",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 16,
+      "severity": {
+        "fatal": 6,
+        "cost": 10
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 10
+      },
+      "smt_score": 85,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 40 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "12fa59aa5bbef903_1b1f9b376d3b_m03_mcu_rule_zero_mask",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "283b7ca9615ec393_cdd07d4f13aa_PCB1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 13,
+      "severity": {
+        "cost": 13
+      },
+      "rules": {
+        "silk_on_pad": 13
+      },
+      "smt_score": 80,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 4 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 6 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "3f934dff5bea4b24_9bb4f8c17c06_pcb1",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 0,
+      "violations": 71,
+      "severity": {
+        "cost": 71
+      },
+      "rules": {
+        "silk_on_pad": 71
+      },
+      "smt_score": 55,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 15 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 61 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 21,
+      "severity": {
+        "fatal": 15,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 8,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 48,
+      "severity": {
+        "fatal": 1,
+        "cost": 47
+      },
+      "rules": {
+        "drill_to_copper": 1,
+        "silk_on_pad": 47
+      },
+      "smt_score": 53,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 42 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 51 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网",
+        "检测到 TOP/BOTTOM 双面 SMT 贴片，阴阳拼（panelize --yin-yang）可省 1 次开机+钢网费 $33.77/批"
+      ]
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 24,
+      "severity": {
+        "fatal": 18,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 8,
+        "clearance_track": 7,
+        "trace_width": 3,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 18,
+      "severity": {
+        "fatal": 12,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 6,
+        "drill_to_copper": 3,
+        "silk_on_pad": 6
+      },
+      "smt_score": 89,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 25 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 16,
+      "severity": {
+        "fatal": 10,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 4,
+        "drill_to_copper": 3,
+        "silk_on_pad": 6
+      },
+      "smt_score": 89,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 25 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "70355d57f5f317c0_b54675a11c98_m10_mcu_gnd_islands_and_gto",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "718d916a5c2b93bc_af5eb5562c06_m09_buck_copper_and_decoupling",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 12,
+      "severity": {
+        "fatal": 7,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "clearance_track": 3,
+        "drill_to_copper": 2,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "8550eb73cb30aa8f_1abb17aeb350_m16_vis_0402_silk_ambiguity",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 15,
+      "severity": {
+        "fatal": 6,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 3,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "930a37dd02f70fb8_ea69a083d3f1_m04_buck_thin_neck_ir",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 8,
+      "severity": {
+        "fatal": 3,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "clearance_track": 1,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "9585e9cbcc0b093d_9dae40f63d49_PCB1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 1,
+      "severity": {
+        "cost": 1
+      },
+      "rules": {
+        "silk_on_pad": 1
+      },
+      "smt_score": 72,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 3 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "单板尺寸 11.2×7.6mm 过小，SMT 机器无法单板夹持，必须拼板至 ≥70×70mm 并加工艺边",
+        "小批量超小板单板贴片费低于 $0.48/片时会补收差额，建议拼板规避"
+      ]
+    },
+    {
+      "id": "980fc4ceae4f3c37_0029047acb03_m01_mcu_via_bite",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 17,
+      "severity": {
+        "fatal": 8,
+        "cost": 9
+      },
+      "rules": {
+        "clearance_pad_pad": 5,
+        "clearance_track": 2,
+        "drill_to_copper": 1,
+        "silk_on_pad": 9
+      },
+      "smt_score": 87,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 32 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "aa30b97b9b4210cb_5e28a2c83ef2_PCB1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 14,
+      "severity": {
+        "cost": 14
+      },
+      "rules": {
+        "silk_on_pad": 14
+      },
+      "smt_score": 80,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 4 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 6 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "b78682030e779eec_80db6f591b58_m18_vis_onion_partial_a",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 7,
+      "severity": {
+        "fatal": 2,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "bb58d1ce8a1dff56_e30d313407d2_PCB2",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 60,
+      "severity": {
+        "cost": 60
+      },
+      "rules": {
+        "silk_on_pad": 60
+      },
+      "smt_score": 53,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 48 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 51 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "cf2b2e192fa85b70_8f57e49349e0_PCB1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 0,
+      "severity": {},
+      "rules": {},
+      "smt_score": 67,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 8 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "单板尺寸 17.0×14.0mm 过小，SMT 机器无法单板夹持，必须拼板至 ≥70×70mm 并加工艺边",
+        "小批量超小板单板贴片费低于 $0.48/片时会补收差额，建议拼板规避"
+      ]
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 18,
+      "severity": {
+        "fatal": 12,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 5,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "d77209669babc603_358b2b4f1ae1_m05_buck_copper_sweep",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 1,
+      "violations": 8,
+      "severity": {
+        "fatal": 3,
+        "cost": 5
+      },
+      "rules": {
+        "clearance_pad_pad": 2,
+        "clearance_track": 1,
+        "silk_on_pad": 5
+      },
+      "smt_score": 92,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 12 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "layers": 2,
+      "profile": null,
+      "exit_code": 0,
+      "violations": 22,
+      "severity": {
+        "cost": 22
+      },
+      "rules": {
+        "silk_on_pad": 22
+      },
+      "smt_score": 76,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "板边 3.0mm 内有 8 个焊盘（已配置 5.0mm 工艺边保护，分板时注意 V-CUT 应力）",
+        "存在 7 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 21,
+      "severity": {
+        "fatal": 15,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 8,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 21,
+      "severity": {
+        "fatal": 15,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 8,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "layers": 4,
+      "profile": "jlc_4layer",
+      "exit_code": 1,
+      "violations": 21,
+      "severity": {
+        "fatal": 15,
+        "cost": 6
+      },
+      "rules": {
+        "clearance_pad_pad": 8,
+        "clearance_track": 7,
+        "silk_on_pad": 6
+      },
+      "smt_score": 88,
+      "smt_stencil_mm": 0.12,
+      "smt_warnings": [
+        "存在 31 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
+      ]
+    }
+  ],
+  "apply_rollbacks": [
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_29ea8dfdc247_holdout_2l_mcu",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_29ea8dfdc247_holdout_2l_mcu",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_366acfc6fccb_m08_mcu_ghost_and_l9",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_366acfc6fccb_m08_mcu_ghost_and_l9",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_8f4246b78cd5_m14_vis_top_polarity_90",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "00a3814897fda0c6_8f4246b78cd5_m14_vis_top_polarity_90",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "019407bc57b0c9e0_193a9b5f9f98_PCB3",
+      "action": "manual",
+      "target": "316a444ead6f93b2e163",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 2.808
+      }
+    },
+    {
+      "id": "019407bc57b0c9e0_193a9b5f9f98_PCB3",
+      "action": "manual",
+      "target": "3992091e355904c3e19",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.7867
+      }
+    },
+    {
+      "id": "019407bc57b0c9e0_193a9b5f9f98_PCB3",
+      "action": "manual",
+      "target": "9bdf16f7a4837f37e16",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.4465
+      }
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "action": "manual",
+      "target": "e100",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -1.0723
+      }
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "action": "manual",
+      "target": "e1085",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.3555
+      }
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "action": "manual",
+      "target": "e92",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.1084
+      }
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "action": "manual",
+      "target": "e97",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.9009
+      }
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "action": "manual",
+      "target": "e99",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -1.1139
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "action": "manual",
+      "target": "trk_0002",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "action": "manual",
+      "target": "trk_0002",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "0e8279999cf5f374_e48862de4059_m17_vis_side_by_side_paste_triage",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "0e8279999cf5f374_e48862de4059_m17_vis_side_by_side_paste_triage",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "12fa59aa5bbef903_1b1f9b376d3b_m03_mcu_rule_zero_mask",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "12fa59aa5bbef903_1b1f9b376d3b_m03_mcu_rule_zero_mask",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "283b7ca9615ec393_cdd07d4f13aa_PCB1",
+      "action": "manual",
+      "target": "c42686f7d377f1cce16",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.2131
+      }
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "action": "manual",
+      "target": "e100",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -1.0723
+      }
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "action": "manual",
+      "target": "e1085",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.3555
+      }
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "action": "manual",
+      "target": "e92",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.1084
+      }
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "action": "manual",
+      "target": "e97",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.9009
+      }
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "action": "manual",
+      "target": "e99",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -1.1139
+      }
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致已有违例恶化(clearance_track(-0.115->-0.120), clearance_track(-0.040->-0.045))，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.08
+      }
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "action": "manual",
+      "target": "trk_0002",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.9
+      }
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "action": "manual",
+      "target": "trk_0002",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.2
+      }
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "70355d57f5f317c0_b54675a11c98_m10_mcu_gnd_islands_and_gto",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "70355d57f5f317c0_b54675a11c98_m10_mcu_gnd_islands_and_gto",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "718d916a5c2b93bc_af5eb5562c06_m09_buck_copper_and_decoupling",
+      "action": "manual",
+      "target": "trk_0004",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "718d916a5c2b93bc_af5eb5562c06_m09_buck_copper_and_decoupling",
+      "action": "manual",
+      "target": "trk_0004",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "8550eb73cb30aa8f_1abb17aeb350_m16_vis_0402_silk_ambiguity",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "8550eb73cb30aa8f_1abb17aeb350_m16_vis_0402_silk_ambiguity",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "980fc4ceae4f3c37_0029047acb03_m01_mcu_via_bite",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.45
+      }
+    },
+    {
+      "id": "980fc4ceae4f3c37_0029047acb03_m01_mcu_via_bite",
+      "action": "manual",
+      "target": "trk_0001",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.1,
+        "old_width": 0.35
+      }
+    },
+    {
+      "id": "aa30b97b9b4210cb_5e28a2c83ef2_PCB1",
+      "action": "manual",
+      "target": "af904f310668056ee18",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.197
+      }
+    },
+    {
+      "id": "aa30b97b9b4210cb_5e28a2c83ef2_PCB1",
+      "action": "manual",
+      "target": "c42686f7d377f1cce16",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.2131
+      }
+    },
+    {
+      "id": "bb58d1ce8a1dff56_e30d313407d2_PCB2",
+      "action": "manual",
+      "target": "23266bb76c821d93e163",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 2.808
+      }
+    },
+    {
+      "id": "bb58d1ce8a1dff56_e30d313407d2_PCB2",
+      "action": "manual",
+      "target": "2de826833c4bcbd6e16",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.4465
+      }
+    },
+    {
+      "id": "bb58d1ce8a1dff56_e30d313407d2_PCB2",
+      "action": "manual",
+      "target": "89f87221a95f8b74e19",
+      "expect": "已拦截回滚：应用后导致新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.7867
+      }
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "action": "manual",
+      "target": "660fd2df0b295dc3e18",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": -0.5309,
+        "dy": 0.0
+      }
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "action": "manual",
+      "target": "a0523addf02aada8e18",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.0,
+        "dy": -0.5719
+      }
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "action": "manual",
+      "target": "c829cbb2d83b5cb6e16",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": -0.5926,
+        "dy": 0.0
+      }
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "action": "manual",
+      "target": "ccd4e1982e1f0d4de3",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": 0.5494,
+        "dy": 0.0
+      }
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "action": "manual",
+      "target": "d6d9704434f40534e16",
+      "expect": "已拦截回滚：应用后导致目标违例未消除、新增违例(silk_on_pad)，请人工复核",
+      "params": {
+        "dx": -0.5775,
+        "dy": 0.0
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "action": "manual",
+      "target": "trk_0000",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "action": "manual",
+      "target": "trk_0006",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.5
+      }
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "action": "manual",
+      "target": "trk_0003",
+      "expect": "已拦截回滚：应用后导致目标违例未消除，请人工复核",
+      "params": {
+        "new_width": 0.09,
+        "old_width": 0.15
+      }
+    }
+  ],
+  "extraction": {
+    "epcb2_total": 45,
+    "epcb2_ok": 45,
+    "epcb2_failed": 0,
+    "eprj3_total": 39,
+    "eprj3_with_sibling_epcb2": 39,
+    "eprj3_unresolved": [],
+    "board_ok_false": 5,
+    "zero_primitive_boards": 5,
+    "layer_stack_34_boards": 0,
+    "layer_stack_34_examples": []
+  },
+  "cleaning": {
+    "total_scanned": 45,
+    "accepted_count": 35,
+    "rejected_count": 10,
+    "retention_rate": 0.7778,
+    "layer_distribution": {
+      "2": 27,
+      "4": 8
+    },
+    "boundary_tag_distribution": {
+      "double_sided_smt_yinyang_candidate": 32,
+      "tiny_subboard_vcut_surcharge": 2
+    },
+    "rejection_reason_distribution": {
+      "empty_or_invalid_board": 5,
+      "duplicate_topology": 5
+    },
+    "source_unit_distribution": {
+      "mm": 45
+    },
+    "origin_repaired_count": 0,
+    "curated_variants_kept": 21
+  },
+  "tool_fixes_applied": [
+    {
+      "id": "sarif_none_metric_crash",
+      "file": "src/dfm_agent/sarif.py",
+      "trigger": "silk_on_pad 等规则的 measured/limit 为 None，SARIF 格式化抛 TypeError，2 块真实板扫描失败",
+      "fix": "仅当 measured 或 limit 非空时才拼接“(实测/限值)”片段",
+      "regression_guard": "tests/test_data_pipeline_jlc_2026.py::test_sarif_handles_violation_without_numeric_metrics"
+    },
+    {
+      "id": "epcb2_layer_stack_34",
+      "file": "src/dfm_agent/epcb2.py",
+      "trigger": "层数统计把 Inner1..Inner20 的 use=false 记录也计入 SIGNAL/PLANE，15 块双面板被解析成 34 层",
+      "fix": "统计前过滤 use is False 的内层；只对启用的 SIGNAL/PLANE 计数；cleaned 层分布恢复为 2 层 27 块 / 4 层 8 块",
+      "impact": "extraction 中 layer_stack_len=34 的板从 15 块降为 0 块；直接扫原始 .epcb2 也得到正确叠层",
+      "regression_guard": "tests/test_epcb2_layers_and_origin.py::test_disabled_inner_layers_do_not_inflate_layer_stack / test_enabled_inner_layers_still_count_4"
+    },
+    {
+      "id": "epcb2_polyline_outline_origin",
+      "file": "src/dfm_agent/epcb2.py",
+      "trigger": "折线板框的 y0 取在上边缘，焊盘 Y 变负；直接扫 PCB2/PCB3 产生 350 条 board_edge_margin 假致命",
+      "fix": "删除只在矩形板框生效的 is_r 启发式；解析后按铜几何 bbox 与板框尺寸做 _axis_origin_shift 平移（含镜像/回移），并记录 _origin_shift_mm",
+      "impact": "直接扫原始 .epcb2 的 board_edge_margin 假致命归零，不再依赖 cleaner 兜底",
+      "regression_guard": "tests/test_epcb2_layers_and_origin.py::test_polyline_outline_origin_is_normalized_by_copper_bbox"
+    },
+    {
+      "id": "panelize_boundary_constraints",
+      "file": "src/dfm_agent/panelize.py",
+      "trigger": "adv_02~adv_05 的四个边界（100×100 特价档、板厚 <0.6 V-CUT、≤15mm V-CUT 加价、双面 SMT 阴阳拼）在 dfm_check 中无输出",
+      "fix": "vcut_safe 接入 thickness_mm；补 0.60mm 板厚、15mm 小板加收、100×100mm 特价档、TOP/BOTTOM 双面焊盘 --yin-yang 四条 notes",
+      "impact": "adv_02~adv_05 panel_notes 全部命中；adv_03 vcut_safe=False 且推荐 STAMP",
+      "regression_guard": "tests/test_panel_adv_constraints.py"
+    },
+    {
+      "id": "panel_thickness_limit_from_spec",
+      "file": "src/dfm_agent/multi_panel.py + src/dfm_agent/__main__.py",
+      "trigger": "1.6mm 板按 2026 规范可到 300×300mm，但默认 250×250 被误当成硬上限且未读规范表",
+      "fix": "thickness_max_panel_mm 读取 jlc_spec_2026.json 的 thickness_max_panel_mm；PanelSpec/CLI 默认保持 250×250 保守，显式 300×300 不再报超限",
+      "impact": "1.6mm + 300×300 显式拼板无超限预警；0.6/0.8~1.2mm 档位行为不变",
+      "regression_guard": "tests/test_panel_adv_constraints.py::test_1_6mm_explicit_300x300_panel_has_no_oversize_warning"
+    },
+    {
+      "id": "cost_and_smt_spec_wiring",
+      "file": "src/dfm_agent/cost.py + src/dfm_agent/smt_audit.py",
+      "trigger": "oversize_surcharge、finishes_cny_surcharge、SMT 33.77/0.48 只落盘未接入业务代码",
+      "fix": "cost.py 加载 2026 规范表并回退内置默认；compare_fab_matrix 输出 >650cm² 的 57.46 USD 预警，特价档/表面处理从表读取；smt_audit 输出阴阳拼省 33.77 与超小板 0.48/片提示",
+      "impact": "规范字段全部有代码消费点，报价与 SMT 审核输出可复核",
+      "regression_guard": "tests/test_jlc_spec_wiring.py::test_fab_matrix_uses_2026_spec_for_special_tier_finishes_and_oversize / test_smt_audit_quantifies_yinyang_and_tiny_board_min_fee"
+    },
+    {
+      "id": "poured_fill_pixels_and_holes",
+      "file": "src/dfm_agent/epcb2.py",
+      "trigger": "POURED.pourFill.path 用 EasyEDA 画布像素（10mil）存储，被当成 mil 解析；且多批次 path 的孔洞被当成实心铺铜，造成铺铜甩到板外与 754 条铺铜-焊盘假致命",
+      "fix": "按 1px=0.254mm 换算；每个 fill 的第一个子路径为外轮廓、其余为孔洞；POURED 存在但 pourFill 为空时不再回退用 POUR 轮廓冒充铜",
+      "impact": "PCB1 直扫 896 -> 123 条，board_edge_margin 与铺铜-焊盘假致命归零；全量 cleaned 扫描 board_edge_margin=0",
+      "regression_guard": "tests/test_epcb2_layers_and_origin.py::test_poured_fill_path_uses_canvas_pixels_not_mils / test_empty_poured_does_not_emit_stale_pour_outline"
+    },
+    {
+      "id": "topology_fingerprint_underpowered",
+      "file": "scripts/jlc_data_pipeline.py",
+      "trigger": "旧指纹只看板框/焊盘数量，m02_4l_missing_gbs、m14_vis_top_polarity_90 等缺陷变体被当成重复样本误杀",
+      "fix": "指纹纳入 tracks/silks/zones 数量、排序后的完整几何、焊盘旋转/锡膏/阻焊扩展、走线总长与铺铜面积；variants/ 下的策划缺陷样本跳过拓扑去重",
+      "impact": "cleaned 保留 35 块（含 m02/m06/m08/m13/m14/m15/m16/holdout_2l），仅拒绝 5 块空板和 5 块真实重复",
+      "regression_guard": "tests/test_data_pipeline_jlc_2026.py::test_topology_fingerprint_distinguishes_silks_and_poured_zones / test_pad_solder_expansion_distinguishes_defect_variants / test_curated_variant_is_kept_even_if_topology_matches_baseline"
+    },
+    {
+      "id": "2oz_threshold_alignment",
+      "file": "config/jlc_2oz.yaml",
+      "trigger": "2oz 预设为 0.16/0.16，与 jlc_spec_2026.json 的 [0.15, 0.20] 不一致",
+      "fix": "线宽改为 0.15、线距/线到焊盘改为 0.20，并在文件头标注规范来源",
+      "impact": "2oz 判定与规范一致，不再把 0.15mm 合规线宽误判为致命",
+      "regression_guard": "tests/test_data_pipeline_jlc_2026.py::test_2oz_profile_matches_2026_spec_thresholds"
+    },
+    {
+      "id": "scan_rule_key",
+      "file": "scripts/run_regression_pipeline.py",
+      "trigger": "scan JSON 违规键为 rule 而非 rule_id，聚合出现 {\"null\": 455}",
+      "fix": "归一化为 rule_id 后聚合"
+    }
+  ],
+  "spec_conflicts": [],
+  "spec_conflicts_resolved": [
+    {
+      "id": "panel_max_1_6mm",
+      "spec": "jlc_spec_2026.json: thickness_max_panel_mm['1.6'] = 300",
+      "repo": "multi_panel.py: thickness_max_panel_mm 读规范表；PanelSpec/CLI 默认 250×250 保守，显式 300×300 合规",
+      "status": "fixed_this_round"
+    },
+    {
+      "id": "cost_and_finish_not_wired",
+      "spec": "oversize_surcharge 57.46 USD, finishes_cny_surcharge, smt_pcba setup 33.77, min_assembly_fee 0.48",
+      "repo": "cost.py + smt_audit.py 已读取规范表并有回归测试",
+      "status": "fixed_this_round"
+    },
+    {
+      "id": "2oz_trace_space",
+      "spec": "process_rules.2oz_min_trace_space_mm = [0.15, 0.20]",
+      "repo": "config/jlc_2oz.yaml: min_trace_width_mm=0.15, min_track_to_track_mm=0.20, min_track_to_pad_mm=0.20",
+      "status": "fixed_this_round"
+    },
+    {
+      "id": "epcb2_layer_stack",
+      "repo": "src/dfm_agent/epcb2.py 过滤 use=false 后统计",
+      "status": "fixed_this_round"
+    },
+    {
+      "id": "epcb2_outline_origin",
+      "repo": "src/dfm_agent/epcb2.py 解析后按铜 bbox 归位，直接扫原始文件即生效",
+      "status": "fixed_this_round"
+    },
+    {
+      "id": "F_Cu_schema_gap",
+      "repo": "src/dfm_agent/epcb2.py / scripts/jlc_data_pipeline.py 统一 F.Cu/B.Cu 与 top/bottom",
+      "status": "fixed"
+    },
+    {
+      "id": "script_claim_test",
+      "repo": "tests/test_adversarial_jlc_spec.py + tests/test_data_pipeline_jlc_2026.py 已落地",
+      "status": "fixed"
+    }
+  ],
+  "yin_yang": [
+    {
+      "id": "adv_05_qfn_040mm_fine_pitch_yinyang",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        235.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "000e984061e8a45f_1183b5bb795b_m06_4l_gnd_split_usb",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "00a3814897fda0c6_29ea8dfdc247_holdout_2l_mcu",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "00a3814897fda0c6_366acfc6fccb_m08_mcu_ghost_and_l9",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "00a3814897fda0c6_8f4246b78cd5_m14_vis_top_polarity_90",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "024ddabd5447f116_6167ac15d5b7_holdout_power_buck",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "035c3c048cdf8c88_b550aaa8056d_PCB1_1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 22,
+      "total_units": 44,
+      "panel": [
+        238.6,
+        246.22
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "0635afa16a56bb11_2966331007c8_m18_vis_onion_partial_b",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "09e7a521ed4c0b7d_7488a9af37a2_holdout_compact_fpc",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 27,
+      "total_units": 54,
+      "panel": [
+        244.0,
+        238.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "09e7a521ed4c0b7d_e1eb02741052_m13_vis_bot_polarity_180",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 27,
+      "total_units": 54,
+      "panel": [
+        244.0,
+        238.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "0e8279999cf5f374_e48862de4059_m17_vis_side_by_side_paste_triage",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "12fa59aa5bbef903_1b1f9b376d3b_m03_mcu_rule_zero_mask",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "283b7ca9615ec393_cdd07d4f13aa_PCB1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 31,
+      "total_units": 62,
+      "panel": [
+        248.76,
+        245.077
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "3f934dff5bea4b24_9bb4f8c17c06_pcb1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 4,
+      "total_units": 8,
+      "panel": [
+        208.12,
+        203.04
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "45f2cec86235c079_3c794f88b71d_m19_vis_onion_gnd_b",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "467e8826a9343a10_1845ced4d61b_PCB1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 22,
+      "total_units": 44,
+      "panel": [
+        238.6,
+        246.22
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "48b69eb950417fcf_2acd943c8a18_m11_4l_mfg_and_cpl_drift",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "5854763d8389858a_523e98e15032_m07_fpc_stiffener_violation",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 27,
+      "total_units": 54,
+      "panel": [
+        244.0,
+        238.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "6f803b12acfa3fa3_d447a497270c_m12_fpc_multi_defect_triage",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 27,
+      "total_units": 54,
+      "panel": [
+        244.0,
+        238.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "70355d57f5f317c0_b54675a11c98_m10_mcu_gnd_islands_and_gto",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "718d916a5c2b93bc_af5eb5562c06_m09_buck_copper_and_decoupling",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "8550eb73cb30aa8f_1abb17aeb350_m16_vis_0402_silk_ambiguity",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "930a37dd02f70fb8_ea69a083d3f1_m04_buck_thin_neck_ir",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "9585e9cbcc0b093d_9dae40f63d49_PCB1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 332,
+      "total_units": 664,
+      "panel": [
+        246.22,
+        249.776
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "980fc4ceae4f3c37_0029047acb03_m01_mcu_via_bite",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 19,
+      "total_units": 38,
+      "panel": [
+        234.0,
+        242.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "aa30b97b9b4210cb_5e28a2c83ef2_PCB1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 31,
+      "total_units": 62,
+      "panel": [
+        248.76,
+        245.077
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "b78682030e779eec_80db6f591b58_m18_vis_onion_partial_a",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "d1f0dc8f7ba435c1_eb53b45131a3_m19_vis_onion_gnd_a",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "d77209669babc603_358b2b4f1ae1_m05_buck_copper_sweep",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 16,
+      "total_units": 32,
+      "panel": [
+        248.0,
+        244.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "e0ae5ba927fe284c_cc679cbc855d_pcb1",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 12,
+      "total_units": 24,
+      "panel": [
+        234.028,
+        245.992
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "e3c1d9c85294f654_5e4d6ae5b154_holdout_4l_usb_hs",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "e3c1d9c85294f654_daac6eb6e6fe_m15_vis_bot_polarity_90_4l",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    },
+    {
+      "id": "e3c1d9c85294f654_eeee287b9a63_m02_4l_missing_gbs",
+      "exit_code": 0,
+      "ok": true,
+      "pairs": 20,
+      "total_units": 40,
+      "panel": [
+        250.0,
+        250.0
+      ],
+      "within_100x100": false,
+      "stencils_saved": 1,
+      "saving_cny": 200.0,
+      "warnings": []
+    }
+  ],
+  "panelize_constraint_alignment": [
+    {
+      "id": "special_tier_100x100",
+      "spec": "pcb_fabrication.special_tier_box_mm = [100.0, 100.0]",
+      "status": "fixed_this_round",
+      "evidence": {
+        "case": "adv_02_box_100_1mm_over_special",
+        "vcut_safe": true,
+        "recommended_cut": "vcut",
+        "thickness_mm": 1.6,
+        "notes": [
+          "单板 100.10×95.00mm 略超 100×100mm 特价档（最长边超出 0.10mm），无法享受特价；若可小幅缩板或在 100×100mm 内拼板，可评估特价框",
+          "板边几何满足 V-CUT 余量要求（最小板边距 9.500mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+        ]
+      }
+    },
+    {
+      "id": "vcut_min_thickness",
+      "spec": "panelization_constraints.vcut.min_thickness_mm = 0.6",
+      "status": "fixed_this_round",
+      "evidence": {
+        "case": "adv_03_thin_04mm_no_vcut",
+        "vcut_safe": false,
+        "recommended_cut": "stamp",
+        "thickness_mm": 0.4,
+        "notes": [
+          "板厚 0.40mm < 嘉立创 V-CUT 最小板厚 0.60mm，V-CUT 拆板易崩边/切伤，vcut_safe=False，推荐邮票孔（STAMP）或铣边"
+        ]
+      }
+    },
+    {
+      "id": "tiny_subboard_vcut_surcharge",
+      "spec": "panelization_constraints.vcut.tiny_subboard_surcharge_edge_mm = 15.0",
+      "status": "fixed_this_round",
+      "evidence": {
+        "case": "adv_04_tiny_14mm_vcut_surcharge",
+        "vcut_safe": true,
+        "recommended_cut": "vcut",
+        "thickness_mm": 1.6,
+        "notes": [
+          "单板短边 14.00mm ≤ 15mm：小板 V-CUT 拆板易崩边，嘉立创对此类小板/拼板通常加收 V-CUT 费用，建议评估邮票孔或拼后铣边",
+          "板边几何满足 V-CUT 余量要求（最小板边距 6.600mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+        ]
+      }
+    },
+    {
+      "id": "yinyang_auto_detect",
+      "spec": "smt_pcba.yinyang_saving_usd = 33.77；双面 SMT 可阴阳拼",
+      "status": "fixed_this_round",
+      "evidence": {
+        "case": "adv_05_qfn_040mm_fine_pitch_yinyang",
+        "vcut_safe": true,
+        "recommended_cut": "vcut",
+        "thickness_mm": 1.6,
+        "notes": [
+          "检测到单板 TOP/BOTTOM 双面均有焊盘，可评估阴阳拼板（panelize --yin-yang）：成对镜像省 1 张 SMT 钢网与 1 次换线",
+          "板边几何满足 V-CUT 余量要求（最小板边距 16.400mm >= 0.40mm），可安全使用 V-CUT 0 间距省料拼板"
+        ]
+      }
+    }
+  ],
+  "panelize_constraint_gaps": [],
+  "notes": [
+    "scan 的 --fail-on 默认 fatal，exit_code=1 表示有致命违例，不等于工具崩溃。",
+    "对抗样本主要瞄准拼板/计价边界，adv_01 扫描 0 违例是正确行为（0.39mm > 0.20mm 板边规则），其价值由 panelize 的 vcut_margin 冲突体现。",
+    "apply/dry-run 仅覆盖图元数 <= 800 的板；1 块大板跳过以避免 O(n²) 连通性检查拖死回归。",
+    "全量 35 块真实板（cleaned）扫描 740 条违例；board_edge_margin 0 条，parser 已按铜 bbox 直接归位，不再依赖 cleaner 兜底。",
+    "拼板边界约束命中 4/4：adv_02 特价档、adv_03 薄板 STAMP、adv_04 15mm 加收、adv_05 阴阳拼提示均已写入 dfm_check.notes。",
+    "spec_conflicts 已清零：1.6mm 板厚上限读取规范表 300×300；57.46 超大板费与 33.77/0.48 SMT 费用已接入 cost/smt_audit。",
+    "真实板扫描的误报需人工标注 ground truth；本报告给出 near-limit 候选供下一轮规则迭代。"
+  ]
+}

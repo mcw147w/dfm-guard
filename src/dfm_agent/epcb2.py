@@ -24,6 +24,8 @@ from pathlib import Path
 
 MIL = 0.0254
 MM_PER_MIL = MIL
+# POURED.pourFill.path 存的是 EasyEDA 画布像素：1 px = 10 mil = 0.254 mm。
+EASYEDA_PIXEL_MM = 0.254
 
 
 @dataclass
@@ -49,6 +51,8 @@ class StaticResult:
     declared_pad_count: int = 0
     #: 通过内嵌 FOOTPRINT 封装库离线展开得到的器件焊盘数
     instantiated_pad_count: int = 0
+    #: 按铜几何 bbox 与板框归位时的平移量 [dx, dy]（mm）
+    origin_shift_mm: list[float] | None = None
     #: 自述限制
     limitations: list[str] = field(default_factory=list)
 
@@ -145,13 +149,19 @@ def _copper_layer_ids(recs) -> tuple[int, int]:
 
 
 def _copper_layer_names(recs, top_id: int, bottom_id: int) -> dict[int, str]:
-    """构建全铜层映射（顶层/底层/内电层），防止 4/6 层板内层走线误落到底层。"""
+    """构建全铜层映射（顶层/底层/内电层），防止 4/6 层板内层走线误落到底层。
+
+    EasyEDA Pro 的 LAYER 表会完整列出 Inner1..InnerN 并带 ``use`` 标志；
+    仅 ``use != false`` 的内层才是真实叠层，否则双面板会被误判成 34 层。
+    """
     names: dict[int, str] = {top_id: "top", bottom_id: "bottom"}
     for h, b in recs:
         if h.get("type") != "LAYER" or not isinstance(b, dict):
             continue
         lid = _record_layer_id(h, b)
         if not isinstance(lid, int) or lid in names:
+            continue
+        if b.get("use") is False:
             continue
         lt = str(b.get("layerType") or "").upper()
         if lt in ("SIGNAL", "PLANE", "INNER"):
@@ -171,7 +181,7 @@ def _silk_layer_names(recs) -> dict[int, str]:
         lt = str(b.get("layerType") or "").upper()
         if lt in ("TOP_SILK", "TOPSILK", "SILK_TOP", "TOP_SILKSCREEN"):
             names[lid] = "top_silk"
-        elif lt in ("BOTTOM_SILK", "BOTTOMSILK", "SILK_BOTTOM", "BOTTOM_SILKSCREEN"):
+        elif lt in ("BOT_SILK", "BOTTOM_SILK", "BOTTOMSILK", "SILK_BOTTOM", "BOTTOM_SILKSCREEN"):
             names[lid] = "bottom_silk"
     if not names:
         # EasyEDA Pro 标准默认丝印层 ID：3=顶层丝印，4=底层丝印
@@ -191,6 +201,14 @@ def _extract_pad_hole_mm(pb: dict) -> tuple[float | None, float | None]:
     if hd is not None and hl is not None and hl < hd:
         hd, hl = hl, hd
     return (hd, hl)
+
+
+def _pad_expansion_mm(pb: dict, key: str) -> float | None:
+    """焊盘阻焊/钢网开窗外扩（mil -> mm）；m03/m14 仅此项不同。"""
+    raw = pb.get(key)
+    if isinstance(raw, (int, float)):
+        return round(float(raw) * MM_PER_MIL, 4)
+    return None
 
 
 def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | None:
@@ -419,6 +437,99 @@ def _pad_shape_from_epcb2(pad_type_raw: object, w: float, h: float) -> str:
     return "rect"
 
 
+def _copper_bbox_mm(res: StaticResult) -> tuple[float, float, float, float] | None:
+    """解析完成后的相对坐标铜几何包围盒（mm），含焊盘/过孔外扩。"""
+    xs: list[float] = []
+    ys: list[float] = []
+    for p in res.pads:
+        try:
+            x, y = float(p["x"]), float(p["y"])
+            w, h = float(p.get("w", 0.0)), float(p.get("h", 0.0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        xs.extend((x - w / 2.0, x + w / 2.0))
+        ys.extend((y - h / 2.0, y + h / 2.0))
+    for v in res.vias:
+        try:
+            x, y = float(v["x"]), float(v["y"])
+            pad = float(v.get("pad", 0.0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        xs.extend((x - pad / 2.0, x + pad / 2.0))
+        ys.extend((y - pad / 2.0, y + pad / 2.0))
+    for t in [*res.tracks, *res.zones]:
+        for pt in t.get("pts") or []:
+            try:
+                xs.append(float(pt[0]))
+                ys.append(float(pt[1]))
+            except (TypeError, IndexError, ValueError):
+                continue
+    if not xs or not ys:
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _axis_origin_shift(lo: float, hi: float, size: float) -> float:
+    """把整体落在板框外的坐标轴平移回 [0, size]；几何比板大时不动，避免掩盖真违例。"""
+    eps = 1e-6
+    if size <= 0 or hi - lo > size + eps:
+        return 0.0
+    if lo >= -eps and hi <= size + eps:
+        return 0.0
+    if hi <= eps and lo >= -size - eps:
+        return size
+    if lo < -eps and hi <= size + eps:
+        return -lo
+    if hi > size + eps and lo >= -eps:
+        return size - hi
+    return size / 2.0 - (lo + hi) / 2.0
+
+
+def _normalize_origin(res: StaticResult) -> None:
+    """按铜几何 bbox 与板框范围归位原点，矩形与折线板框统一处理。
+
+    EasyEDA Pro 部分导出把板框 ``R``/折线起点放在板顶（Y 向下）或让铜几何
+    整体落在负坐标；此前仅矩形板框会做采样翻转，折线板框与“封装焊盘全在
+    内嵌库”的板子会漏判。这里在全部几何展开后统一平移，平移量可审计。
+    """
+    if not res.board_ok or res.width_mm <= 0 or res.height_mm <= 0:
+        return
+    bbox = _copper_bbox_mm(res)
+    if bbox is None:
+        return
+    lo_x, lo_y, hi_x, hi_y = bbox
+    dx = _axis_origin_shift(lo_x, hi_x, res.width_mm)
+    dy = _axis_origin_shift(lo_y, hi_y, res.height_mm)
+    if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+        return
+
+    def _move_pt(pt):
+        return [round(float(pt[0]) + dx, 4), round(float(pt[1]) + dy, 4)]
+
+    for p in res.pads:
+        p["x"] = round(float(p.get("x", 0.0)) + dx, 4)
+        p["y"] = round(float(p.get("y", 0.0)) + dy, 4)
+        if p.get("points"):
+            p["points"] = [_move_pt(pt) for pt in p["points"]]
+    for v in res.vias:
+        v["x"] = round(float(v.get("x", 0.0)) + dx, 4)
+        v["y"] = round(float(v.get("y", 0.0)) + dy, 4)
+    for t in res.tracks:
+        t["pts"] = [_move_pt(pt) for pt in t.get("pts") or []]
+    for z in res.zones:
+        z["pts"] = [_move_pt(pt) for pt in z.get("pts") or []]
+        if z.get("holes"):
+            z["holes"] = [
+                [_move_pt(pt) for pt in hole] for hole in z["holes"]
+            ]
+    for s in res.silks:
+        s["x"] = round(float(s.get("x", 0.0)) + dx, 4)
+        s["y"] = round(float(s.get("y", 0.0)) + dy, 4)
+        if s.get("pts"):
+            s["pts"] = [_move_pt(pt) for pt in s["pts"]]
+    res.origin_shift_mm = [round(dx, 4), round(dy, 4)]
+
+
 def parse_epcb2(path: str | Path) -> StaticResult:
     """静态解析一个 .epcb2（自动离线展开内嵌封装库器件焊盘）。"""
     p = Path(path)
@@ -449,29 +560,11 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         x, y, w, hh = rect
         poly_mil = _outline_polygon_from_path(path_raw)
-        is_r = isinstance(path_raw, list) and len(path_raw) >= 5 and path_raw[0] == "R"
-        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL, poly_mil, is_r))
+        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL, poly_mil))
     if cands:
-        x0, y0, w, hh, poly_mil, is_r = max(cands, key=lambda c: c[2] * c[3])
-        # EasyEDA Pro 真实 .epcb2 的 ["R", x, y, w, h] 在 Y 向上坐标系下常以左上角为 (x, y)，
-        # 即实体 Y 落在 [y - h, y] 而非 [y, y + h]；用主 PCB 走线/过孔/焊盘自动判定方向。
-        if is_r and hh > 0:
-            sample_ys: list[float] = []
-            for h_r, b_r in recs:
-                t_r = h_r.get("type")
-                if not isinstance(b_r, dict):
-                    continue
-                if t_r == "LINE" and b_r.get("startY") is not None:
-                    sample_ys.append(mil(b_r["startY"]))
-                elif t_r in ("VIA", "PAD") and b_r.get("centerY") is not None:
-                    sample_ys.append(mil(b_r["centerY"]))
-                if len(sample_ys) >= 200:
-                    break
-            if sample_ys:
-                in_up = sum(1 for sy in sample_ys if y0 - 1.0 <= sy <= y0 + hh + 1.0)
-                in_down = sum(1 for sy in sample_ys if y0 - hh - 1.0 <= sy <= y0 + 1.0)
-                if in_down > in_up:
-                    y0 = y0 - hh
+        x0, y0, w, hh, poly_mil = max(cands, key=lambda c: c[2] * c[3])
+        # 板框原点方向不在此处猜测：待焊盘/过孔/走线/铺铜全部展开后，
+        # 由 _normalize_origin 统一按铜几何 bbox 归位（矩形与折线板框同一口径）。
         res.board_ok = True
         res.width_mm, res.height_mm = round(w, 4), round(hh, 4)
         res.x0_mm, res.y0_mm = round(x0, 4), round(y0, 4)
@@ -508,6 +601,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "layer": "top" if lid == top_id else "bottom",
             "is_smd": not is_tht,
             "paste": not is_tht,
+            "solder_expansion_mm": _pad_expansion_mm(b, "topSolderExpansion"),
+            "paste_expansion_mm": _pad_expansion_mm(b, "topPasteExpansion"),
         })
 
     # ---- 过孔 ----
@@ -693,6 +788,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                     "hole_length": _extract_pad_hole_mm(pb)[1],
                     "plated": is_plated,
                     "component": des or cid,
+                    "solder_expansion_mm": _pad_expansion_mm(pb, "topSolderExpansion"),
+                    "paste_expansion_mm": _pad_expansion_mm(pb, "topPasteExpansion"),
                 })
                 fp_valid_pads += 1
                 instantiated += 1
@@ -713,14 +810,83 @@ def parse_epcb2(path: str | Path) -> StaticResult:
     res.declared_pad_count = declared
     res.instantiated_pad_count = instantiated
 
-    # ---- 铺铜 / 填充区域（POUR / FILL / COPPERAREA） ----
+    # ---- 铺铜 / 填充区域（POUR / POURED / FILL / COPPERAREA） ----
+    # POUR 是铺铜轮廓，POURED 才是扣除安全间距后的真实填充（m02/m06 只差这一层）。
+    pours = {
+        str(h.get("id")): b
+        for h, b in recs
+        if h.get("type") == "POUR" and isinstance(b, dict)
+    }
+    poured_fills: dict[str, list[tuple[list[tuple[float, float]], list[list[tuple[float, float]]]]]] = {}
+    poured_seen: set[str] = set()
+    for h, b in recs:
+        if h.get("type") != "POURED" or not isinstance(b, dict):
+            continue
+        raw_id = h.get("id")
+        ref = None
+        if isinstance(raw_id, str) and raw_id.startswith("["):
+            try:
+                parts = json.loads(raw_id)
+                if isinstance(parts, list) and len(parts) >= 2:
+                    ref = str(parts[1])
+            except json.JSONDecodeError:
+                pass
+        if not ref or ref not in pours:
+            continue
+        poured_seen.add(ref)
+        polys: list[tuple[list[tuple[float, float]], list[list[tuple[float, float]]]]] = []
+        for fill in b.get("pourFill") or []:
+            if not isinstance(fill, dict):
+                continue
+            path = fill.get("path")
+            batches = path if isinstance(path, list) and path and isinstance(path[0], list) else [path]
+            outer = None
+            holes: list[list[tuple[float, float]]] = []
+            for idx, batch in enumerate(batches):
+                poly = _outline_polygon_from_path(batch or [])
+                if not poly or len(poly) < 3:
+                    continue
+                if idx == 0:
+                    outer = poly
+                else:
+                    holes.append(poly)
+            if outer:
+                polys.append((outer, holes))
+        if polys:
+            poured_fills[ref] = polys
+
     for h, b in recs:
         if h.get("type") not in ("POUR", "FILL", "COPPERAREA") or not isinstance(b, dict):
             continue
         lid = b.get("layerId")
         if lid not in copper_names:
             continue
+        pid = str(h.get("id"))
+        if h.get("type") == "POUR" and pid in poured_seen:
+            for idx, (poly, holes) in enumerate(poured_fills.get(pid, [])):
+                res.zones.append({
+                    "id": f"{pid}_fill{idx}",
+                    "net": str(b.get("netName") or b.get("net") or ""),
+                    "layer": copper_names[lid],
+                    "pts": [
+                        [round(px * EASYEDA_PIXEL_MM - res.x0_mm, 4),
+                         round(py * EASYEDA_PIXEL_MM - res.y0_mm, 4)]
+                        for px, py in poly
+                    ],
+                    "holes": [
+                        [
+                            [round(px * EASYEDA_PIXEL_MM - res.x0_mm, 4),
+                             round(py * EASYEDA_PIXEL_MM - res.y0_mm, 4)]
+                            for px, py in hole
+                        ]
+                        for hole in holes
+                    ],
+                })
+            # POURED 存在但 pourFill 为空 = 尚未重铺/无实际铜，不能拿 POUR 轮廓冒充铺铜。
+            continue
         path_raw = b.get("path") or b.get("outline") or []
+        if isinstance(path_raw, list) and path_raw and isinstance(path_raw[0], list):
+            path_raw = path_raw[0]  # POUR 的 path 是多批次嵌套
         poly_mil = _outline_polygon_from_path(path_raw)
         if not poly_mil:
             rect = _outline_from_path(path_raw)
@@ -740,10 +906,10 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "pts": pts_mm,
         })
 
-    # ---- 丝印（STRING / TEXT / 丝印层 POLY） ----
+    # ---- 丝印（STRING / TEXT / ATTR 位号 / 丝印层 POLY） ----
     for h, b in recs:
         rt = h.get("type")
-        if rt not in ("STRING", "TEXT", "POLY") or not isinstance(b, dict):
+        if rt not in ("STRING", "TEXT", "ATTR", "POLY") or not isinstance(b, dict):
             continue
         lid = b.get("layerId")
         if lid not in silk_names:
@@ -758,6 +924,30 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             h_mm = round(mil(abs(rh)), 4)
             cx_mm = round(mil(rx + rw / 2.0) - res.x0_mm, 4)
             cy_mm = round(mil(ry + rh / 2.0) - res.y0_mm, 4)
+        elif rt == "ATTR":
+            value_text = str(b.get("value") or "")
+            key_text = str(b.get("key") or "")
+            if b.get("valueVisible") is not False and value_text:
+                text_val = value_text
+            elif b.get("keyVisible") is True and key_text:
+                text_val = key_text
+            else:
+                continue
+            raw_x = b.get("x")
+            raw_y = b.get("y")
+            if raw_x is None or raw_y is None:
+                continue
+            font_mil = float(b.get("fontSize") or 40.0)
+            h_mm = round(max(0.30, mil(font_mil)), 4)
+            w_mm = round(max(0.30, h_mm * 0.65 * max(1, len(text_val))), 4)
+            angle = float(b.get("angle") or 0.0) % 180.0
+            if 45.0 <= angle < 135.0:
+                w_mm, h_mm = h_mm, w_mm
+            origin = str(b.get("origin") or "").upper()
+            ax = w_mm / 2.0 if "LEFT" in origin else (-w_mm / 2.0 if "RIGHT" in origin else 0.0)
+            ay = h_mm / 2.0 if "BOTTOM" in origin else (-h_mm / 2.0 if "TOP" in origin else 0.0)
+            cx_mm = round(mil(raw_x) - res.x0_mm + ax, 4)
+            cy_mm = round(mil(raw_y) - res.y0_mm + ay, 4)
         else:
             raw_x = b.get("x") if b.get("x") is not None else b.get("centerX")
             raw_y = b.get("y") if b.get("y") is not None else b.get("centerY")
@@ -776,7 +966,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "w": w_mm,
             "h": h_mm,
             "layer": slayer,
-            "is_text": rt in ("STRING", "TEXT"),
+            "is_text": rt in ("STRING", "TEXT", "ATTR"),
         })
 
     # ---- 拼板 ----
@@ -784,6 +974,9 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         if h.get("type") == "PANELIZE" and isinstance(b, dict):
             res.panelize = b
             break
+
+    # ---- 原点归位（矩形/折线板框统一按铜几何 bbox 校正） ----
+    _normalize_origin(res)
 
     # ---- 限制自述 ----
     if res.unresolved_pad_count > 0:
@@ -867,7 +1060,7 @@ def to_geometry_dict(res: StaticResult) -> dict:
         if res.instantiated_pad_count > 0
         else "静态解析（未加载封装库，器件焊盘未包含）"
     )
-    return {
+    out = {
         "_comment": comment,
         "board": board_dict,
         "pads": res.pads,
@@ -877,3 +1070,7 @@ def to_geometry_dict(res: StaticResult) -> dict:
         "silks": res.silks,
         "nets": res.nets,
     }
+    if res.origin_shift_mm:
+        out["_origin_shift_mm"] = res.origin_shift_mm
+        out["_origin_normalized"] = True
+    return out

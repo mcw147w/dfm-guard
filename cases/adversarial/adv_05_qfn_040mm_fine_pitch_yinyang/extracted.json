@@ -1,0 +1,111 @@
+{
+  "board": {
+    "width": 45.0,
+    "height": 35.0,
+    "layers": 4,
+    "layer_stack": [
+      "L1",
+      "L2",
+      "L3",
+      "L4"
+    ],
+    "thickness_mm": 1.6
+  },
+  "pads": [
+    {
+      "id": "Q0",
+      "net": "D0",
+      "x": 20.0,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q1",
+      "net": "D1",
+      "x": 20.4,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q2",
+      "net": "D2",
+      "x": 20.8,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q3",
+      "net": "D3",
+      "x": 21.2,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q4",
+      "net": "D4",
+      "x": 21.6,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q5",
+      "net": "D5",
+      "x": 22.0,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q6",
+      "net": "D6",
+      "x": 22.4,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "Q7",
+      "net": "D7",
+      "x": 22.8,
+      "y": 18.0,
+      "w": 0.22,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    },
+    {
+      "id": "B1",
+      "net": "GND",
+      "x": 22.0,
+      "y": 18.0,
+      "w": 1.2,
+      "h": 1.2,
+      "shape": "rect",
+      "layer": "bottom"
+    }
+  ],
+  "vias": [],
+  "tracks": [],
+  "zones": [],
+  "silks": [],
+  "expected_tag": "double_sided_smt_yinyang_candidate"
+}

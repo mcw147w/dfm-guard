@@ -12,7 +12,30 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config import load_jlc_spec_2026
 from .models import Geometry
+
+_SMT_SPEC_FALLBACK = {
+    "yinyang_saving_usd": 33.77,
+    "min_assembly_fee_per_board_usd": 0.48,
+}
+
+
+def _smt_spec() -> dict[str, Any]:
+    loaded = load_jlc_spec_2026().get("smt_pcba")
+    spec = dict(_SMT_SPEC_FALLBACK)
+    if isinstance(loaded, dict):
+        spec.update(loaded)
+    return spec
+
+
+def _pad_side(layer: str) -> str | None:
+    compact = "".join(ch for ch in str(layer or "").lower() if ch.isalnum())
+    if compact in ("top", "toplayer", "fcu", "l1"):
+        return "top"
+    if compact in ("bottom", "bottomlayer", "bcu", "l2"):
+        return "bottom"
+    return None
 
 
 @dataclass
@@ -129,6 +152,9 @@ def audit_smt_readiness(
         stencil_reason = "未发现 ≤0.5mm 超细间距器件，默认采用嘉立创标准 0.12 mm 激光钢网"
 
     warnings: list[str] = []
+    smt_spec = _smt_spec()
+    has_top_smt = any(p.is_smd and _pad_side(p.layer) == "top" for p in pads)
+    has_bottom_smt = any(p.is_smd and _pad_side(p.layer) == "bottom" for p in pads)
     score = 100
     if edge_risks:
         score -= min(30, 10 + len(edge_risks))
@@ -145,9 +171,19 @@ def audit_smt_readiness(
         warnings.append(
             f"存在 {fine_pairs} 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
         )
+    yinyang_saving = float(smt_spec.get("yinyang_saving_usd", 33.77))
+    if has_top_smt and has_bottom_smt:
+        warnings.append(
+            f"检测到 TOP/BOTTOM 双面 SMT 贴片，阴阳拼（panelize --yin-yang）可省 1 次开机+钢网费 "
+            f"${yinyang_saving:.2f}/批"
+        )
+    min_assembly_fee = float(smt_spec.get("min_assembly_fee_per_board_usd", 0.48))
     if bw < 20.0 or bh < 20.0:
         score -= 15
         warnings.append(f"单板尺寸 {bw:.1f}×{bh:.1f}mm 过小，SMT 机器无法单板夹持，必须拼板至 ≥70×70mm 并加工艺边")
+        warnings.append(
+            f"小批量超小板单板贴片费低于 ${min_assembly_fee:.2f}/片时会补收差额，建议拼板规避"
+        )
 
     score = max(35, min(100, score))
     checklist = [
@@ -156,6 +192,14 @@ def audit_smt_readiness(
         f"分板工艺核对：{cut.upper()}（高敏 MLCC 电容距 V-CUT 线建议 ≥2.0 mm，防止分板应力裂纹）",
         "坐标文件与 BOM：导出前核对 0° 封装方向与立创商城 LCSC 编号（Cxxxxxxx）一一对应",
     ]
+    if has_top_smt and has_bottom_smt:
+        checklist.append(
+            f"双面 SMT：评估 1:1 阴阳拼，单批可省开机+钢网费 ${yinyang_saving:.2f}（panelize --yin-yang）"
+        )
+    if bw < 20.0 or bh < 20.0:
+        checklist.append(
+            f"超小板：拼板至标准整板，规避 ${min_assembly_fee:.2f}/片 的单板最低贴片费补收"
+        )
 
     return SmtAuditResult(
         board_w=bw,

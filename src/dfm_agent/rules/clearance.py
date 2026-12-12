@@ -24,6 +24,29 @@ from ..models import Geometry, Point, Severity, Violation, is_copper_layer, is_t
 from .base import Rule, register
 
 
+def _point_in_polygon(pt: Point, poly: list[Point]) -> bool:
+    """射线法判断点是否在多边形内部（铺铜孔洞判定用）。"""
+    if len(poly) < 3:
+        return False
+    inside = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        pi, pj = poly[i], poly[j]
+        if (pi.y > pt.y) != (pj.y > pt.y):
+            x = (pj.x - pi.x) * (pt.y - pi.y) / (pj.y - pi.y) + pi.x
+            if pt.x < x:
+                inside = not inside
+        j = i
+    return inside
+
+
+def _in_zone_hole(zone: Any, pt: Point) -> bool:
+    return any(
+        _point_in_polygon(pt, hole)
+        for hole in (getattr(zone, "holes", None) or [])
+    )
+
+
 def _build_grid(
     boxes: list[tuple[float, float, float, float]],
     cell: float,
@@ -147,6 +170,8 @@ class ClearancePadPad(Rule):
                 for pad in geo.pads:
                     if (pad.layer != zone.layer and not _is_through(pad)) or net_relation(pad.net, zone.net) != "diff":
                         continue
+                    if _in_zone_hole(zone, Point(pad.x, pad.y)):
+                        continue
                     ps = pad_shape(pad)
                     if not _aabb_within(zbox, shape_aabb(ps), limit + 1e-6):
                         continue
@@ -168,6 +193,8 @@ class ClearancePadPad(Rule):
                 # 2) 铺铜 <-> 异网过孔外径
                 for via in geo.vias:
                     if net_relation(via.net, zone.net) != "diff":
+                        continue
+                    if _in_zone_hole(zone, Point(via.x, via.y)):
                         continue
                     vs = via_pad_shape(via)
                     if not _aabb_within(zbox, shape_aabb(vs), limit + 1e-6):
@@ -192,6 +219,8 @@ class ClearancePadPad(Rule):
                     if not is_copper_layer(tr.layer):
                         continue
                     if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
+                        continue
+                    if tr.pts and all(_in_zone_hole(zone, pt) for pt in (tr.pts[0], tr.pts[-1])):
                         continue
                     caps = track_shapes(tr)
                     if not caps:

@@ -1,0 +1,29 @@
+{
+  "board": {
+    "width": 38.0,
+    "height": 24.0,
+    "layers": 2,
+    "layer_stack": [
+      "L1",
+      "L2"
+    ],
+    "thickness_mm": 0.4
+  },
+  "pads": [
+    {
+      "id": "P1",
+      "net": "SIG",
+      "x": 10.0,
+      "y": 10.0,
+      "w": 0.8,
+      "h": 0.8,
+      "shape": "rect",
+      "layer": "top"
+    }
+  ],
+  "vias": [],
+  "tracks": [],
+  "zones": [],
+  "silks": [],
+  "expected_tag": "thin_board_no_vcut"
+}

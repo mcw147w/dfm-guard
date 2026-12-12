@@ -554,6 +554,7 @@ class PanelDfmCheck:
     vcut_safe: bool = True
     stamp_safe: bool = True
     recommended_cut: str = "vcut"   # "vcut" | "stamp" | "fix_board_first"
+    thickness_mm: float | None = None
     conflicts: list[EdgeConflict] = field(default_factory=list)
     size_issues: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -564,6 +565,10 @@ class PanelDfmCheck:
             "min_edge_margin_mm": (
                 round(self.min_edge_margin_mm, 4)
                 if self.min_edge_margin_mm is not None else None
+            ),
+            "thickness_mm": (
+                round(self.thickness_mm, 4)
+                if self.thickness_mm is not None else None
             ),
             "vcut_safe": self.vcut_safe,
             "stamp_safe": self.stamp_safe,
@@ -583,6 +588,7 @@ def check_panel_dfm(
     geo: Any | None = None,
     vcut_clearance: float = 0.40,
     route_clearance: float = 0.20,
+    thickness_mm: float | None = None,
 ) -> PanelDfmCheck:
     """联动检查单板边缘几何与拼板切法（V-CUT vs 邮票孔）是否冲突。
 
@@ -590,6 +596,7 @@ def check_panel_dfm(
       - 锣边/邮票孔铣槽处铜皮/焊盘距板边 >= 0.20 mm
       - V-CUT 处走线和焊盘距板边 >= 0.40 mm
       - V-CUT 拼板总外形尺寸需在 [70, 475] mm 范围内（单块不割除外）
+      - V-CUT 最小板厚 0.60 mm，低于该值只能邮票孔/铣边
     """
     conflicts: list[EdgeConflict] = []
     min_margin: float | None = None
@@ -685,11 +692,37 @@ def check_panel_dfm(
             if spec.cut == CutType.VCUT:
                 size_issues.append(msg)
 
+    if geo is not None:
+        pad_layers = {str(getattr(p, "layer", "")) for p in getattr(geo, "pads", [])}
+        if {"top", "bottom"} <= pad_layers:
+            notes.append(
+                "检测到单板 TOP/BOTTOM 双面均有焊盘，可评估阴阳拼板"
+                "（panelize --yin-yang）：成对镜像省 1 张 SMT 钢网与 1 次换线"
+            )
+
+    short_side = min(float(board_w), float(board_h)) if board_w > 0 and board_h > 0 else 0.0
+    if spec.cut == CutType.VCUT and 0 < short_side <= 15.0 + 1e-9:
+        notes.append(
+            f"单板短边 {short_side:.2f}mm ≤ 15mm：小板 V-CUT 拆板易崩边，"
+            "嘉立创对此类小板/拼板通常加收 V-CUT 费用，建议评估邮票孔或拼后铣边"
+        )
+
+    longest_side = max(float(board_w), float(board_h)) if board_w > 0 and board_h > 0 else 0.0
+    if JLC_SPECIAL_MAX_MM + 1e-9 < longest_side <= JLC_SPECIAL_MAX_MM + 10.0 + 1e-9:
+        notes.append(
+            f"单板 {board_w:.2f}×{board_h:.2f}mm 略超 100×100mm 特价档"
+            f"（最长边超出 {longest_side - JLC_SPECIAL_MAX_MM:.2f}mm），无法享受特价；"
+            "若可小幅缩板或在 100×100mm 内拼板，可评估特价框"
+        )
+
+    thin_vcut = thickness_mm is not None and 0 < float(thickness_mm) < 0.60 - 1e-12
     route_hits = [c for c in conflicts if c.conflict_type == "route_margin"]
     vcut_hits = [c for c in conflicts if c.conflict_type == "vcut_margin"]
 
     stamp_safe = len(route_hits) == 0
-    vcut_safe = stamp_safe and (len(vcut_hits) == 0) and vcut_size_ok
+    vcut_safe = (
+        stamp_safe and (len(vcut_hits) == 0) and vcut_size_ok and not thin_vcut
+    )
 
     if not stamp_safe:
         recommended_cut = "fix_board_first"
@@ -701,6 +734,11 @@ def check_panel_dfm(
         )
     elif not vcut_safe:
         recommended_cut = "stamp"
+        if thin_vcut:
+            notes.append(
+                f"板厚 {float(thickness_mm):.2f}mm < 嘉立创 V-CUT 最小板厚 0.60mm，"
+                "V-CUT 拆板易崩边/切伤，vcut_safe=False，推荐邮票孔（STAMP）或铣边"
+            )
         if vcut_hits:
             worst = vcut_hits[0]
             notes.append(
@@ -730,6 +768,7 @@ def check_panel_dfm(
         vcut_safe=vcut_safe,
         stamp_safe=stamp_safe,
         recommended_cut=recommended_cut,
+        thickness_mm=(float(thickness_mm) if thickness_mm is not None else None),
         conflicts=conflicts,
         size_issues=size_issues,
         notes=notes,
@@ -850,7 +889,7 @@ def _eval_plan_safety(
         issues.append("单板边缘存在 <0.20mm 铜皮/焊盘，有铣边露铜风险")
     if plan_spec.cut == CutType.VCUT:
         if has_vcut_edge_conflict:
-            issues.append("单板边缘存在 <0.40mm 铜皮/焊盘，V-CUT 易切伤边缘")
+            issues.append("单板边缘 <0.40mm 铜皮/焊盘或板厚 <0.60mm，V-CUT 风险高")
         if packing.total > 1:
             if (packing.panel_w < plan_spec.vcut_min_panel - 1e-9
                     or packing.panel_h < plan_spec.vcut_min_panel - 1e-9):
@@ -996,6 +1035,7 @@ def recommend_panel_plans(
     route_clearance: float = 0.20,
     top_k: int = 3,
     layers: int = 2,
+    thickness_mm: float | None = None,
 ) -> list[PanelPlanOption]:
     """综合 100×100mm 特价尺寸框、目标需求量与板边 DFM 约束，生成 TOP-K 候选拼板方案。
 
@@ -1018,13 +1058,14 @@ def recommend_panel_plans(
     pre_dfm = check_panel_dfm(
         board_w, board_h, spec, result=None, geo=geo,
         vcut_clearance=vcut_clearance, route_clearance=route_clearance,
+        thickness_mm=thickness_mm,
     )
     has_route_conflict = any(
         c.conflict_type == "route_margin" for c in pre_dfm.conflicts
     )
     has_vcut_edge_conflict = any(
         c.conflict_type == "vcut_margin" for c in pre_dfm.conflicts
-    )
+    ) or (thickness_mm is not None and 0 < float(thickness_mm) < 0.60 - 1e-12)
 
     def _clone_spec(**overrides) -> PanelSpec:
         d = dict(spec.__dict__)

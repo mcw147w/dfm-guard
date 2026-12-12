@@ -1,0 +1,1383 @@
+{
+  "epcb2_total": 45,
+  "epcb2_ok": 45,
+  "epcb2_failed": 0,
+  "epcb2_with_zero_primitives": 5,
+  "eprj3_total": 39,
+  "eprj3_with_sibling_epcb2": 39,
+  "eprj3_unresolved": [],
+  "eprj3_note": "EasyEDA Pro .eprj3 为 folder 格式工程容器：boards 字段为空，content 仅工程描述 HTML，板数据全部位于同目录 pcb/*.epcb2，已随 .epcb2 全量提取，无需客户端。",
+  "boards": [
+    {
+      "source": "third_party\\7vLLL\\real-case\\v1\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\476fbda282b0_PCB1.json",
+      "board_ok": false,
+      "pads": 0,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 0,
+      "size_mm": [
+        0.0,
+        0.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\7vLLL\\real-case\\v1\\pcb\\PCB2.epcb2",
+      "output": "data\\raw_extracted\\c57efb27a9b3_PCB2.json",
+      "board_ok": false,
+      "pads": 0,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 0,
+      "size_mm": [
+        0.0,
+        0.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\7vLLL\\real-case\\v2\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\1661cbcb19e9_PCB1.json",
+      "board_ok": false,
+      "pads": 0,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 0,
+      "size_mm": [
+        0.0,
+        0.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\7vLLL\\real-case\\v2\\pcb\\PCB2.epcb2",
+      "output": "data\\raw_extracted\\1e07a84b2fe0_PCB2.json",
+      "board_ok": false,
+      "pads": 0,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 0,
+      "size_mm": [
+        0.0,
+        0.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\_fixtures\\breath555-clean\\pcb\\pcb1.epcb2",
+      "output": "data\\raw_extracted\\f270bae5e586_pcb1.json",
+      "board_ok": true,
+      "pads": 121,
+      "vias": 16,
+      "tracks": 299,
+      "zones": 9,
+      "silks": 42,
+      "size_mm": [
+        67.9958,
+        32.004
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case0-tapeout-rescue-autoheal\\buggy_board\\pcb\\pcb1.epcb2",
+      "output": "data\\raw_extracted\\cc679cbc855d_pcb1.json",
+      "board_ok": true,
+      "pads": 121,
+      "vias": 16,
+      "tracks": 299,
+      "zones": 9,
+      "silks": 42,
+      "size_mm": [
+        67.9958,
+        32.004
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case1-blink-baseline\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\9dae40f63d49_PCB1.json",
+      "board_ok": true,
+      "pads": 6,
+      "vias": 2,
+      "tracks": 9,
+      "zones": 0,
+      "silks": 3,
+      "size_mm": [
+        11.176,
+        7.62
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\1845ced4d61b_PCB1.json",
+      "board_ok": true,
+      "pads": 175,
+      "vias": 113,
+      "tracks": 485,
+      "zones": 25,
+      "silks": 92,
+      "size_mm": [
+        53.34,
+        22.86
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB1_1.epcb2",
+      "output": "data\\raw_extracted\\b550aaa8056d_PCB1_1.json",
+      "board_ok": true,
+      "pads": 175,
+      "vias": 113,
+      "tracks": 485,
+      "zones": 25,
+      "silks": 92,
+      "size_mm": [
+        53.34,
+        22.86
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB2.epcb2",
+      "output": "data\\raw_extracted\\e30d313407d2_PCB2.json",
+      "board_ok": true,
+      "pads": 175,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 35,
+      "size_mm": [
+        53.34,
+        22.86
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB3.epcb2",
+      "output": "data\\raw_extracted\\193a9b5f9f98_PCB3.json",
+      "board_ok": true,
+      "pads": 175,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 35,
+      "size_mm": [
+        56.515,
+        27.051
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case2-official-eprj3-rollback\\board\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\8caebad691a4_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case3-kicad-migrated-audit\\board\\pcb\\CBB1.epcb2",
+      "output": "data\\raw_extracted\\71c1041b1949_CBB1.json",
+      "board_ok": false,
+      "pads": 0,
+      "vias": 0,
+      "tracks": 0,
+      "zones": 0,
+      "silks": 0,
+      "size_mm": [
+        0.0,
+        0.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case3-kicad-migrated-audit\\board\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\8f57e49349e0_PCB1.json",
+      "board_ok": true,
+      "pads": 12,
+      "vias": 0,
+      "tracks": 18,
+      "zones": 1,
+      "silks": 6,
+      "size_mm": [
+        17.018,
+        13.97
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\aidileide\\case4-4layer-294part-audit\\board\\pcb\\pcb1.epcb2",
+      "output": "data\\raw_extracted\\9bb4f8c17c06_pcb1.json",
+      "board_ok": true,
+      "pads": 719,
+      "vias": 380,
+      "tracks": 2475,
+      "zones": 21,
+      "silks": 101,
+      "size_mm": [
+        96.52,
+        49.53
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\dup-refdes\\project\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\5e28a2c83ef2_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\eprj3-example\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\a51738f16c04_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\floating-net\\project\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\60b702cc38e5_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\good-board\\project\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\efb32bf22165_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\silk-over-pad\\project\\pcb\\PCB1.epcb2",
+      "output": "data\\raw_extracted\\cdd07d4f13aa_PCB1.json",
+      "board_ok": true,
+      "pads": 25,
+      "vias": 0,
+      "tracks": 2,
+      "zones": 3,
+      "silks": 12,
+      "size_mm": [
+        37.465,
+        23.876
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_2l_mcu\\holdout_2l_mcu\\pcb\\holdout_2l_mcu.epcb2",
+      "output": "data\\raw_extracted\\29ea8dfdc247_holdout_2l_mcu.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_4l_usb_hs\\holdout_4l_usb_hs\\pcb\\holdout_4l_usb_hs.epcb2",
+      "output": "data\\raw_extracted\\5e4d6ae5b154_holdout_4l_usb_hs.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_compact_fpc\\holdout_compact_fpc\\pcb\\holdout_compact_fpc.epcb2",
+      "output": "data\\raw_extracted\\7488a9af37a2_holdout_compact_fpc.json",
+      "board_ok": true,
+      "pads": 42,
+      "vias": 3,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 6,
+      "size_mm": [
+        38.0,
+        26.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_power_buck\\holdout_power_buck\\pcb\\holdout_power_buck.epcb2",
+      "output": "data\\raw_extracted\\6167ac15d5b7_holdout_power_buck.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 15,
+      "tracks": 23,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m01_mcu_via_bite\\m01_mcu_via_bite\\pcb\\m01_mcu_via_bite.epcb2",
+      "output": "data\\raw_extracted\\0029047acb03_m01_mcu_via_bite.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 6,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m02_4l_missing_gbs\\m02_4l_missing_gbs\\pcb\\m02_4l_missing_gbs.epcb2",
+      "output": "data\\raw_extracted\\eeee287b9a63_m02_4l_missing_gbs.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m03_mcu_rule_zero_mask\\m03_mcu_rule_zero_mask\\pcb\\m03_mcu_rule_zero_mask.epcb2",
+      "output": "data\\raw_extracted\\1b1f9b376d3b_m03_mcu_rule_zero_mask.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m04_buck_thin_neck_ir\\m04_buck_thin_neck_ir\\pcb\\m04_buck_thin_neck_ir.epcb2",
+      "output": "data\\raw_extracted\\ea69a083d3f1_m04_buck_thin_neck_ir.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 11,
+      "tracks": 19,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m05_buck_copper_sweep\\m05_buck_copper_sweep\\pcb\\m05_buck_copper_sweep.epcb2",
+      "output": "data\\raw_extracted\\358b2b4f1ae1_m05_buck_copper_sweep.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 13,
+      "tracks": 23,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m06_4l_gnd_split_usb\\m06_4l_gnd_split_usb\\pcb\\m06_4l_gnd_split_usb.epcb2",
+      "output": "data\\raw_extracted\\1183b5bb795b_m06_4l_gnd_split_usb.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m07_fpc_stiffener_violation\\m07_fpc_stiffener_violation\\pcb\\m07_fpc_stiffener_violation.epcb2",
+      "output": "data\\raw_extracted\\523e98e15032_m07_fpc_stiffener_violation.json",
+      "board_ok": true,
+      "pads": 42,
+      "vias": 5,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 6,
+      "size_mm": [
+        38.0,
+        26.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m08_mcu_ghost_and_l9\\m08_mcu_ghost_and_l9\\pcb\\m08_mcu_ghost_and_l9.epcb2",
+      "output": "data\\raw_extracted\\366acfc6fccb_m08_mcu_ghost_and_l9.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m09_buck_copper_and_decoupling\\m09_buck_copper_and_decoupling\\pcb\\m09_buck_copper_and_decoupling.epcb2",
+      "output": "data\\raw_extracted\\af5eb5562c06_m09_buck_copper_and_decoupling.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 13,
+      "tracks": 23,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m10_mcu_gnd_islands_and_gto\\m10_mcu_gnd_islands_and_gto\\pcb\\m10_mcu_gnd_islands_and_gto.epcb2",
+      "output": "data\\raw_extracted\\b54675a11c98_m10_mcu_gnd_islands_and_gto.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 3,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m11_4l_mfg_and_cpl_drift\\m11_4l_mfg_and_cpl_drift\\pcb\\m11_4l_mfg_and_cpl_drift.epcb2",
+      "output": "data\\raw_extracted\\2acd943c8a18_m11_4l_mfg_and_cpl_drift.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m12_fpc_multi_defect_triage\\m12_fpc_multi_defect_triage\\pcb\\m12_fpc_multi_defect_triage.epcb2",
+      "output": "data\\raw_extracted\\d447a497270c_m12_fpc_multi_defect_triage.json",
+      "board_ok": true,
+      "pads": 42,
+      "vias": 5,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 6,
+      "size_mm": [
+        38.0,
+        26.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m13_vis_bot_polarity_180\\m13_vis_bot_polarity_180\\pcb\\m13_vis_bot_polarity_180.epcb2",
+      "output": "data\\raw_extracted\\e1eb02741052_m13_vis_bot_polarity_180.json",
+      "board_ok": true,
+      "pads": 42,
+      "vias": 3,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 6,
+      "size_mm": [
+        38.0,
+        26.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m14_vis_top_polarity_90\\m14_vis_top_polarity_90\\pcb\\m14_vis_top_polarity_90.epcb2",
+      "output": "data\\raw_extracted\\8f4246b78cd5_m14_vis_top_polarity_90.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m15_vis_bot_polarity_90_4l\\m15_vis_bot_polarity_90_4l\\pcb\\m15_vis_bot_polarity_90_4l.epcb2",
+      "output": "data\\raw_extracted\\daac6eb6e6fe_m15_vis_bot_polarity_90_4l.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m16_vis_0402_silk_ambiguity\\m16_vis_0402_silk_ambiguity\\pcb\\m16_vis_0402_silk_ambiguity.epcb2",
+      "output": "data\\raw_extracted\\1abb17aeb350_m16_vis_0402_silk_ambiguity.json",
+      "board_ok": true,
+      "pads": 58,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 9,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m17_vis_side_by_side_paste_triage\\m17_vis_side_by_side_paste_triage\\pcb\\m17_vis_side_by_side_paste_triage.epcb2",
+      "output": "data\\raw_extracted\\e48862de4059_m17_vis_side_by_side_paste_triage.json",
+      "board_ok": true,
+      "pads": 71,
+      "vias": 4,
+      "tracks": 5,
+      "zones": 1,
+      "silks": 10,
+      "size_mm": [
+        42.0,
+        32.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_a\\m18_vis_onion_partial_a\\pcb\\m18_vis_onion_partial_a.epcb2",
+      "output": "data\\raw_extracted\\80db6f591b58_m18_vis_onion_partial_a.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 7,
+      "tracks": 15,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_b\\m18_vis_onion_partial_b\\pcb\\m18_vis_onion_partial_b.epcb2",
+      "output": "data\\raw_extracted\\2966331007c8_m18_vis_onion_partial_b.json",
+      "board_ok": true,
+      "pads": 29,
+      "vias": 11,
+      "tracks": 19,
+      "zones": 1,
+      "silks": 5,
+      "size_mm": [
+        50.0,
+        34.0
+      ],
+      "layer_stack_len": 2,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_a\\m19_vis_onion_gnd_a\\pcb\\m19_vis_onion_gnd_a.epcb2",
+      "output": "data\\raw_extracted\\eb53b45131a3_m19_vis_onion_gnd_a.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_b\\m19_vis_onion_gnd_b\\pcb\\m19_vis_onion_gnd_b.epcb2",
+      "output": "data\\raw_extracted\\3c794f88b71d_m19_vis_onion_gnd_b.json",
+      "board_ok": true,
+      "pads": 48,
+      "vias": 4,
+      "tracks": 7,
+      "zones": 2,
+      "silks": 6,
+      "size_mm": [
+        48.0,
+        30.0
+      ],
+      "layer_stack_len": 4,
+      "errors": []
+    }
+  ],
+  "failures": [],
+  "eprj3_projects": [
+    {
+      "source": "third_party\\7vLLL\\real-case\\v1\\DiffDemo.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\7vLLL\\real-case\\v1\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\476fbda282b0_PCB1.json"
+        },
+        {
+          "source": "third_party\\7vLLL\\real-case\\v1\\pcb\\PCB2.epcb2",
+          "extracted": "data\\raw_extracted\\c57efb27a9b3_PCB2.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\7vLLL\\real-case\\v2\\DiffDemo.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\7vLLL\\real-case\\v2\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\1661cbcb19e9_PCB1.json"
+        },
+        {
+          "source": "third_party\\7vLLL\\real-case\\v2\\pcb\\PCB2.epcb2",
+          "extracted": "data\\raw_extracted\\1e07a84b2fe0_PCB2.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\_fixtures\\breath555-clean\\breath555.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\_fixtures\\breath555-clean\\pcb\\pcb1.epcb2",
+          "extracted": "data\\raw_extracted\\f270bae5e586_pcb1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case0-tapeout-rescue-autoheal\\buggy_board\\breath555.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case0-tapeout-rescue-autoheal\\buggy_board\\pcb\\pcb1.epcb2",
+          "extracted": "data\\raw_extracted\\cc679cbc855d_pcb1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case1-blink-baseline\\blink.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case1-blink-baseline\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\9dae40f63d49_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\RA6E2.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\1845ced4d61b_PCB1.json"
+        },
+        {
+          "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB1_1.epcb2",
+          "extracted": "data\\raw_extracted\\b550aaa8056d_PCB1_1.json"
+        },
+        {
+          "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB2.epcb2",
+          "extracted": "data\\raw_extracted\\e30d313407d2_PCB2.json"
+        },
+        {
+          "source": "third_party\\aidileide\\case1-ra6e2-mcu-devboard\\board\\pcb\\PCB3.epcb2",
+          "extracted": "data\\raw_extracted\\193a9b5f9f98_PCB3.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 130,
+      "content_is_description_html": true,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case2-official-eprj3-rollback\\board\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case2-official-eprj3-rollback\\board\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\8caebad691a4_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case3-kicad-migrated-audit\\board\\easyeda-eprj3-project.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case3-kicad-migrated-audit\\board\\pcb\\CBB1.epcb2",
+          "extracted": "data\\raw_extracted\\71c1041b1949_CBB1.json"
+        },
+        {
+          "source": "third_party\\aidileide\\case3-kicad-migrated-audit\\board\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\8f57e49349e0_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\aidileide\\case4-4layer-294part-audit\\board\\prompt-badge-4layer.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\aidileide\\case4-4layer-294part-audit\\board\\pcb\\pcb1.epcb2",
+          "extracted": "data\\raw_extracted\\9bb4f8c17c06_pcb1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 85,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\dup-refdes\\project\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\eprj3-doctor\\dup-refdes\\project\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\5e28a2c83ef2_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\eprj3-example\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\eprj3-doctor\\eprj3-example\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\a51738f16c04_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\floating-net\\project\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\eprj3-doctor\\floating-net\\project\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\60b702cc38e5_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\good-board\\project\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\eprj3-doctor\\good-board\\project\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\efb32bf22165_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\eprj3-doctor\\silk-over-pad\\project\\eprj3-example.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\eprj3-doctor\\silk-over-pad\\project\\pcb\\PCB1.epcb2",
+          "extracted": "data\\raw_extracted\\cdd07d4f13aa_PCB1.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 0,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_2l_mcu\\holdout_2l_mcu\\holdout_2l_mcu.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\holdout_2l_mcu\\holdout_2l_mcu\\pcb\\holdout_2l_mcu.epcb2",
+          "extracted": "data\\raw_extracted\\29ea8dfdc247_holdout_2l_mcu.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_4l_usb_hs\\holdout_4l_usb_hs\\holdout_4l_usb_hs.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\holdout_4l_usb_hs\\holdout_4l_usb_hs\\pcb\\holdout_4l_usb_hs.epcb2",
+          "extracted": "data\\raw_extracted\\5e4d6ae5b154_holdout_4l_usb_hs.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_compact_fpc\\holdout_compact_fpc\\holdout_compact_fpc.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\holdout_compact_fpc\\holdout_compact_fpc\\pcb\\holdout_compact_fpc.epcb2",
+          "extracted": "data\\raw_extracted\\7488a9af37a2_holdout_compact_fpc.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\holdout_power_buck\\holdout_power_buck\\holdout_power_buck.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\holdout_power_buck\\holdout_power_buck\\pcb\\holdout_power_buck.epcb2",
+          "extracted": "data\\raw_extracted\\6167ac15d5b7_holdout_power_buck.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m01_mcu_via_bite\\m01_mcu_via_bite\\m01_mcu_via_bite.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m01_mcu_via_bite\\m01_mcu_via_bite\\pcb\\m01_mcu_via_bite.epcb2",
+          "extracted": "data\\raw_extracted\\0029047acb03_m01_mcu_via_bite.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m02_4l_missing_gbs\\m02_4l_missing_gbs\\m02_4l_missing_gbs.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m02_4l_missing_gbs\\m02_4l_missing_gbs\\pcb\\m02_4l_missing_gbs.epcb2",
+          "extracted": "data\\raw_extracted\\eeee287b9a63_m02_4l_missing_gbs.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m03_mcu_rule_zero_mask\\m03_mcu_rule_zero_mask\\m03_mcu_rule_zero_mask.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m03_mcu_rule_zero_mask\\m03_mcu_rule_zero_mask\\pcb\\m03_mcu_rule_zero_mask.epcb2",
+          "extracted": "data\\raw_extracted\\1b1f9b376d3b_m03_mcu_rule_zero_mask.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m04_buck_thin_neck_ir\\m04_buck_thin_neck_ir\\m04_buck_thin_neck_ir.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m04_buck_thin_neck_ir\\m04_buck_thin_neck_ir\\pcb\\m04_buck_thin_neck_ir.epcb2",
+          "extracted": "data\\raw_extracted\\ea69a083d3f1_m04_buck_thin_neck_ir.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m05_buck_copper_sweep\\m05_buck_copper_sweep\\m05_buck_copper_sweep.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m05_buck_copper_sweep\\m05_buck_copper_sweep\\pcb\\m05_buck_copper_sweep.epcb2",
+          "extracted": "data\\raw_extracted\\358b2b4f1ae1_m05_buck_copper_sweep.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m06_4l_gnd_split_usb\\m06_4l_gnd_split_usb\\m06_4l_gnd_split_usb.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m06_4l_gnd_split_usb\\m06_4l_gnd_split_usb\\pcb\\m06_4l_gnd_split_usb.epcb2",
+          "extracted": "data\\raw_extracted\\1183b5bb795b_m06_4l_gnd_split_usb.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m07_fpc_stiffener_violation\\m07_fpc_stiffener_violation\\m07_fpc_stiffener_violation.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m07_fpc_stiffener_violation\\m07_fpc_stiffener_violation\\pcb\\m07_fpc_stiffener_violation.epcb2",
+          "extracted": "data\\raw_extracted\\523e98e15032_m07_fpc_stiffener_violation.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m08_mcu_ghost_and_l9\\m08_mcu_ghost_and_l9\\m08_mcu_ghost_and_l9.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m08_mcu_ghost_and_l9\\m08_mcu_ghost_and_l9\\pcb\\m08_mcu_ghost_and_l9.epcb2",
+          "extracted": "data\\raw_extracted\\366acfc6fccb_m08_mcu_ghost_and_l9.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m09_buck_copper_and_decoupling\\m09_buck_copper_and_decoupling\\m09_buck_copper_and_decoupling.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m09_buck_copper_and_decoupling\\m09_buck_copper_and_decoupling\\pcb\\m09_buck_copper_and_decoupling.epcb2",
+          "extracted": "data\\raw_extracted\\af5eb5562c06_m09_buck_copper_and_decoupling.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m10_mcu_gnd_islands_and_gto\\m10_mcu_gnd_islands_and_gto\\m10_mcu_gnd_islands_and_gto.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m10_mcu_gnd_islands_and_gto\\m10_mcu_gnd_islands_and_gto\\pcb\\m10_mcu_gnd_islands_and_gto.epcb2",
+          "extracted": "data\\raw_extracted\\b54675a11c98_m10_mcu_gnd_islands_and_gto.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m11_4l_mfg_and_cpl_drift\\m11_4l_mfg_and_cpl_drift\\m11_4l_mfg_and_cpl_drift.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m11_4l_mfg_and_cpl_drift\\m11_4l_mfg_and_cpl_drift\\pcb\\m11_4l_mfg_and_cpl_drift.epcb2",
+          "extracted": "data\\raw_extracted\\2acd943c8a18_m11_4l_mfg_and_cpl_drift.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m12_fpc_multi_defect_triage\\m12_fpc_multi_defect_triage\\m12_fpc_multi_defect_triage.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m12_fpc_multi_defect_triage\\m12_fpc_multi_defect_triage\\pcb\\m12_fpc_multi_defect_triage.epcb2",
+          "extracted": "data\\raw_extracted\\d447a497270c_m12_fpc_multi_defect_triage.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m13_vis_bot_polarity_180\\m13_vis_bot_polarity_180\\m13_vis_bot_polarity_180.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m13_vis_bot_polarity_180\\m13_vis_bot_polarity_180\\pcb\\m13_vis_bot_polarity_180.epcb2",
+          "extracted": "data\\raw_extracted\\e1eb02741052_m13_vis_bot_polarity_180.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m14_vis_top_polarity_90\\m14_vis_top_polarity_90\\m14_vis_top_polarity_90.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m14_vis_top_polarity_90\\m14_vis_top_polarity_90\\pcb\\m14_vis_top_polarity_90.epcb2",
+          "extracted": "data\\raw_extracted\\8f4246b78cd5_m14_vis_top_polarity_90.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m15_vis_bot_polarity_90_4l\\m15_vis_bot_polarity_90_4l\\m15_vis_bot_polarity_90_4l.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m15_vis_bot_polarity_90_4l\\m15_vis_bot_polarity_90_4l\\pcb\\m15_vis_bot_polarity_90_4l.epcb2",
+          "extracted": "data\\raw_extracted\\daac6eb6e6fe_m15_vis_bot_polarity_90_4l.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m16_vis_0402_silk_ambiguity\\m16_vis_0402_silk_ambiguity\\m16_vis_0402_silk_ambiguity.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m16_vis_0402_silk_ambiguity\\m16_vis_0402_silk_ambiguity\\pcb\\m16_vis_0402_silk_ambiguity.epcb2",
+          "extracted": "data\\raw_extracted\\1abb17aeb350_m16_vis_0402_silk_ambiguity.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m17_vis_side_by_side_paste_triage\\m17_vis_side_by_side_paste_triage\\m17_vis_side_by_side_paste_triage.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m17_vis_side_by_side_paste_triage\\m17_vis_side_by_side_paste_triage\\pcb\\m17_vis_side_by_side_paste_triage.epcb2",
+          "extracted": "data\\raw_extracted\\e48862de4059_m17_vis_side_by_side_paste_triage.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_a\\m18_vis_onion_partial_a\\m18_vis_onion_partial_a.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_a\\m18_vis_onion_partial_a\\pcb\\m18_vis_onion_partial_a.epcb2",
+          "extracted": "data\\raw_extracted\\80db6f591b58_m18_vis_onion_partial_a.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_b\\m18_vis_onion_partial_b\\m18_vis_onion_partial_b.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m18_vis_onion_partial_b\\m18_vis_onion_partial_b\\pcb\\m18_vis_onion_partial_b.epcb2",
+          "extracted": "data\\raw_extracted\\2966331007c8_m18_vis_onion_partial_b.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_a\\m19_vis_onion_gnd_a\\m19_vis_onion_gnd_a.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_a\\m19_vis_onion_gnd_a\\pcb\\m19_vis_onion_gnd_a.epcb2",
+          "extracted": "data\\raw_extracted\\eb53b45131a3_m19_vis_onion_gnd_a.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    },
+    {
+      "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_b\\m19_vis_onion_gnd_b\\m19_vis_onion_gnd_b.eprj3",
+      "embedded_board_payload": false,
+      "sibling_epcb2": [
+        {
+          "source": "third_party\\whycantiusemyname\\variants\\m19_vis_onion_gnd_b\\m19_vis_onion_gnd_b\\pcb\\m19_vis_onion_gnd_b.epcb2",
+          "extracted": "data\\raw_extracted\\3c794f88b71d_m19_vis_onion_gnd_b.json"
+        }
+      ],
+      "format": "folder",
+      "pcb_count": 1,
+      "boards_field_len": 0,
+      "content_len": 0,
+      "content_is_description_html": false,
+      "resolved": true
+    }
+  ]
+}

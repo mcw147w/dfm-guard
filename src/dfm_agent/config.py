@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,16 @@ from .models import Severity
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 DEFAULT_CONFIG = CONFIG_DIR / "jlc_default.yaml"
+JLC_SPEC_2026_PATH = Path(__file__).resolve().parents[2] / "data" / "jlc_spec_2026.json"
+
+
+def load_jlc_spec_2026() -> dict[str, Any]:
+    """读取 2026 嘉立创规范表；缺失或损坏时返回空映射，由调用方回退内置默认值。"""
+    try:
+        raw = json.loads(JLC_SPEC_2026_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
 
 
 def available_profiles() -> dict[str, Path]:

@@ -112,11 +112,12 @@ class Silkscreen:
 
 @dataclass
 class Zone:
-    """铺铜 / 铜皮填充区域（POUR / FILL / COPPERAREA）。pts 为外轮廓多边形顶点（单位 mm）。"""
+    """铺铜 / 铜皮填充区域（POUR / FILL / COPPERAREA）。pts 为外轮廓，holes 为孔洞多边形（单位 mm）。"""
     id: str
     net: str
     layer: str
     pts: list[Point]
+    holes: list[list[Point]] = field(default_factory=list)
     is_pour: bool = True
 
 

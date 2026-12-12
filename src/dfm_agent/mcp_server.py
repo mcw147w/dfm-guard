@@ -118,6 +118,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "layers": {"type": "integer", "default": 2},
+                    "thickness_mm": {"type": "number", "default": 1.6,
+                                     "description": "板厚 mm；<0.60mm 时判 V-CUT 不安全并推荐邮票孔"},
                     "html_out": {"type": "string", "description": "可选：写出交互式 SVG 工作台 HTML 路径"},
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
@@ -361,12 +363,16 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     )
     qty = int(args.get("qty", 30))
     layers = int(args.get("layers", 2))
+    thickness_mm = float(args.get("thickness_mm", 1.6))
     price = 410.0 if layers <= 2 else 460.0
 
     result = solve_grid(bw, bh, spec)
-    dfm_chk = check_panel_dfm(bw, bh, spec, result=result, geo=geo)
+    dfm_chk = check_panel_dfm(
+        bw, bh, spec, result=result, geo=geo, thickness_mm=thickness_mm,
+    )
     top_plans = recommend_panel_plans(
         bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
+        layers=layers, thickness_mm=thickness_mm,
     )
     cost = panel_cost(result, bw, bh, max(1, qty), spec, price) if result.ok else None
 
