@@ -103,9 +103,12 @@ def _outline_layer_ids(recs) -> set[int]:
     ids = set()
     for h, b in recs:
         if h.get("type") == "LAYER" and isinstance(b, dict):
-            if b.get("layerType") == "OUTLINE" and isinstance(b.get("layerId"), int):
-                ids.add(b["layerId"])
-    return ids
+            if b.get("layerType") == "OUTLINE":
+                lid = b.get("layerId")
+                if isinstance(lid, int):
+                    ids.add(lid)
+    # 嘉立创EDA专业版部分真实 .epcb2 的 LAYER 记录省略 layerId 字段，板框层标准 ID 固定为 11
+    return ids or {11}
 
 
 def _copper_layer_ids(recs) -> tuple[int, int]:
@@ -174,10 +177,30 @@ def _outline_polygon_from_path(path_data: list) -> list[tuple[float, float]] | N
     return pts if len(pts) >= 3 else None
 
 
+def _main_pcb_records(recs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
+    """仅保留主 PCB 文档区段记录，排除内嵌 FOOTPRINT/SYMBOL 封装库的局部 (0,0) 坐标图元。"""
+    out: list[tuple[dict, dict]] = []
+    in_pcb = True
+    seen_pcb_doc = False
+    for h, b in recs:
+        if h.get("type") == "DOCHEAD" and isinstance(b, dict):
+            dt = str(b.get("docType") or "").upper()
+            if dt in ("PCB", "PANEL", ""):
+                in_pcb = True
+                seen_pcb_doc = True
+            else:
+                in_pcb = False
+            continue
+        if in_pcb:
+            out.append((h, b))
+    return out if seen_pcb_doc else recs
+
+
 def parse_epcb2(path: str | Path) -> StaticResult:
     """静态解析一个 .epcb2。"""
     p = Path(path)
-    recs = _parse_lines(p.read_text(encoding="utf-8", errors="replace"))
+    all_recs = _parse_lines(p.read_text(encoding="utf-8", errors="replace"))
+    recs = _main_pcb_records(all_recs)
 
     oids = _outline_layer_ids(recs)
     top_id, bottom_id = _copper_layer_ids(recs)
@@ -197,9 +220,29 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         x, y, w, hh = rect
         poly_mil = _outline_polygon_from_path(path_raw)
-        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL, poly_mil))
+        is_r = isinstance(path_raw, list) and len(path_raw) >= 5 and path_raw[0] == "R"
+        cands.append((x * MIL, y * MIL, w * MIL, hh * MIL, poly_mil, is_r))
     if cands:
-        x0, y0, w, hh, poly_mil = max(cands, key=lambda c: c[2] * c[3])
+        x0, y0, w, hh, poly_mil, is_r = max(cands, key=lambda c: c[2] * c[3])
+        # EasyEDA Pro 真实 .epcb2 的 ["R", x, y, w, h] 在 Y 向上坐标系下常以左上角为 (x, y)，
+        # 即实体 Y 落在 [y - h, y] 而非 [y, y + h]；用主 PCB 走线/过孔/焊盘自动判定方向。
+        if is_r and hh > 0:
+            sample_ys: list[float] = []
+            for h_r, b_r in recs:
+                t_r = h_r.get("type")
+                if not isinstance(b_r, dict):
+                    continue
+                if t_r == "LINE" and b_r.get("startY") is not None:
+                    sample_ys.append(mil(b_r["startY"]))
+                elif t_r in ("VIA", "PAD") and b_r.get("centerY") is not None:
+                    sample_ys.append(mil(b_r["centerY"]))
+                if len(sample_ys) >= 200:
+                    break
+            if sample_ys:
+                in_up = sum(1 for sy in sample_ys if y0 - 1.0 <= sy <= y0 + hh + 1.0)
+                in_down = sum(1 for sy in sample_ys if y0 - hh - 1.0 <= sy <= y0 + 1.0)
+                if in_down > in_up:
+                    y0 = y0 - hh
         res.board_ok = True
         res.width_mm, res.height_mm = round(w, 4), round(hh, 4)
         res.x0_mm, res.y0_mm = round(x0, 4), round(y0, 4)
@@ -210,7 +253,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             ]
 
     def to_world(cx: float, cy: float) -> tuple[float, float]:
-        return (mil(cx) + res.x0_mm, mil(cy) + res.y0_mm)
+        return (mil(cx) - res.x0_mm, mil(cy) - res.y0_mm)
 
     # ---- 独立焊盘 ----
     for h, b in recs:
@@ -228,8 +271,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         res.pads.append({
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
-            "x": round(mil(cx) + res.x0_mm, 4),
-            "y": round(mil(cy) + res.y0_mm, 4),
+            "x": round(mil(cx) - res.x0_mm, 4),
+            "y": round(mil(cy) - res.y0_mm, 4),
             "w": round(mil(w), 4),
             "h": round(mil(hh), 4),
             "shape": "rect",
@@ -253,8 +296,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         res.vias.append({
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
-            "x": round(mil(cx) + res.x0_mm, 4),
-            "y": round(mil(cy) + res.y0_mm, 4),
+            "x": round(mil(cx) - res.x0_mm, 4),
+            "y": round(mil(cy) - res.y0_mm, 4),
             "drill": round(mil(drill), 4),
             "pad": round(mil(dia), 4),
         })
@@ -275,8 +318,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
             "width": round(mil(w), 4),
-            "pts": [[round(mil(x1) + res.x0_mm, 4), round(mil(y1) + res.y0_mm, 4)],
-                    [round(mil(x2) + res.x0_mm, 4), round(mil(y2) + res.y0_mm, 4)]],
+            "pts": [[round(mil(x1) - res.x0_mm, 4), round(mil(y1) - res.y0_mm, 4)],
+                    [round(mil(x2) - res.x0_mm, 4), round(mil(y2) - res.y0_mm, 4)]],
             "layer": "top" if lid == top_id else "bottom",
         })
 
@@ -297,8 +340,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                 dev = ""
         res.components.append({
             "id": str(h.get("id")),
-            "x": round(mil(b.get("x") or 0) + res.x0_mm, 4),
-            "y": round(mil(b.get("y") or 0) + res.y0_mm, 4),
+            "x": round(mil(b.get("x") or 0) - res.x0_mm, 4),
+            "y": round(mil(b.get("y") or 0) - res.y0_mm, 4),
             "angle": float(b.get("angle") or 0),
             "device": dev,
             "pads": len(psi),
