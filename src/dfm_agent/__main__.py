@@ -203,6 +203,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="板材单价 元/㎡（默认按层数取官网价）")
     pz.add_argument("--auto-safe", action="store_true",
                     help="当检测到 V-CUT 冲突或按量更优时，自动采用 TOP-1 安全推荐方案")
+    pz.add_argument("--yin-yang", action="store_true",
+                    help="启用双面 SMT 阴阳拼模式（TOP/BOTTOM 1:1 镜像成对，省 1 张钢网与 1 次换线）")
     pz.add_argument("--generate", metavar="DIR", default=None,
                     help="生成拼板工程到 DIR（会复制原工程，不改原作）")
     pz.add_argument("--overwrite", action="store_true",
@@ -238,6 +240,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="将 --project-board 指定的真实 .eprj3 实体合并输出到新工程目录 DIR")
     mp.add_argument("--overwrite", action="store_true", help="允许覆盖已存在的 --generate 目录")
     mp.add_argument("--html", metavar="HTML", default=None, help="写出单文件多板混拼 SVG HTML 报告")
+    mp.add_argument("--dxf", metavar="DXF", default=None, help="导出标准 R12 ASCII DXF 分层拼板工程图（单位 mm）")
+    mp.add_argument("--gerber", metavar="GKO", default=None, help="导出标准 RS-274X Gerber .GKO 机械边框层（单位 mm）")
     mp.add_argument("--json", action="store_true")
 
     # ---- mcp（零依赖 stdio MCP Server）----
@@ -912,6 +916,33 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         rail=args.rail, spacing=spacing, cut=cut,
     )
 
+    if getattr(args, "yin_yang", False):
+        from .yinyang import render_yin_yang_html, solve_yin_yang
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=getattr(args, "thickness", 1.6))
+        yy_html = None
+        if getattr(args, "html", None) and yy.ok:
+            hp = Path(args.html)
+            hp.parent.mkdir(parents=True, exist_ok=True)
+            hp.write_text(render_yin_yang_html(yy), encoding="utf-8")
+            yy_html = str(hp)
+        if args.json:
+            payload = yy.to_dict()
+            payload["html_report"] = yy_html
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0 if yy.ok else 1
+        if not yy.ok:
+            print(f"[阴阳拼失败] {yy.reason}", file=sys.stderr)
+            return 1
+        sv = yy.smt_savings
+        print(f"双面 SMT 阴阳拼结果: {yy.panel_w:.1f} × {yy.panel_h:.1f} mm ({yy.pairs} 对 / {yy.total_units} 片)")
+        print(f"  整板利用率: {yy.utilization * 100:.1f}%  |  对称翻转轴: {yy.symmetry_axis}")
+        print(f"  💰 SMT 降本: 省 {sv['stencils_saved']} 张钢网 + 1 次换线 = 约 ¥{sv['saving_cny']:.0f}（换线工时 -{sv['changeover_reduction_pct']:.0f}%）")
+        for w in yy.warnings:
+            print(f"  ⚠ {w}")
+        if yy_html:
+            print(f"  📊 阴阳拼 SVG 报告: {yy_html}")
+        return 0
+
     price = args.price
     if price is None:
         price = 410.0 if args.layer <= 2 else 460.0
@@ -1170,9 +1201,20 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         p.write_text(render_multi_panel_html(res), encoding="utf-8")
         html_path = str(p)
 
+    dxf_path = None
+    gerber_path = None
+    if res.ok and getattr(args, "dxf", None):
+        from .cad_export import write_multi_panel_dxf
+        dxf_path = str(write_multi_panel_dxf(res, args.dxf))
+    if res.ok and getattr(args, "gerber", None):
+        from .cad_export import write_multi_panel_gerber_gko
+        gerber_path = str(write_multi_panel_gerber_gko(res, args.gerber))
+
     if args.json:
         payload = res.to_dict()
         payload["html_report"] = html_path
+        payload["dxf_export"] = dxf_path
+        payload["gerber_export"] = gerber_path
         if gen_res is not None:
             payload["generated_project"] = gen_res.to_dict()
             payload["generated_validation"] = gen_val.to_dict() if gen_val else None
@@ -1203,6 +1245,10 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
             print(f"  {mark} 官方格式校验: ok={gen_val.ok} errors={gen_val.errors} warnings={gen_val.warnings}")
     if html_path:
         print(f"  📊 多板混拼 SVG 报告: {html_path}")
+    if dxf_path:
+        print(f"  📐 AutoCAD R12 DXF 工程图: {dxf_path}")
+    if gerber_path:
+        print(f"  🏭 RS-274X Gerber 边框层: {gerber_path}")
     if gen_val is not None and gen_val.available and gen_val.errors > 0:
         return 1
     return 0

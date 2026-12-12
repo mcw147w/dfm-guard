@@ -1,11 +1,12 @@
 """间距类规则：焊盘间距 / 过孔到焊盘 / 孔到铜。
 
 几何判定使用精确形状距离（旋转矩形 / 圆 / obround / 多边形 / 走线胶囊），
-AABB 只用于候选对剪枝。
+AABB 与空间网格只用于候选对无损剪枝。
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from ..geometry_engine import (
@@ -19,6 +20,46 @@ from ..geometry_engine import (
 )
 from ..models import Geometry, Point, Severity, Violation, net_relation
 from .base import Rule, register
+
+
+def _build_grid(
+    boxes: list[tuple[float, float, float, float]],
+    cell: float,
+) -> dict[tuple[int, int], list[int]]:
+    grid: dict[tuple[int, int], list[int]] = {}
+    for idx, (x0, y0, x1, y1) in enumerate(boxes):
+        for cx in range(math.floor(x0 / cell), math.floor(x1 / cell) + 1):
+            for cy in range(math.floor(y0 / cell), math.floor(y1 / cell) + 1):
+                grid.setdefault((cx, cy), []).append(idx)
+    return grid
+
+
+def _query_grid(
+    grid: dict[tuple[int, int], list[int]],
+    box: tuple[float, float, float, float],
+    margin: float,
+    cell: float,
+) -> list[int]:
+    x0, y0, x1, y1 = box
+    seen: set[int] = set()
+    for cx in range(math.floor((x0 - margin) / cell), math.floor((x1 + margin) / cell) + 1):
+        for cy in range(math.floor((y0 - margin) / cell), math.floor((y1 + margin) / cell) + 1):
+            for idx in grid.get((cx, cy), ()):
+                seen.add(idx)
+    return sorted(seen)
+
+
+def _aabb_within(
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
+    margin: float,
+) -> bool:
+    return not (
+        a[2] + margin < b[0]
+        or b[2] + margin < a[0]
+        or a[3] + margin < b[1]
+        or b[3] + margin < a[1]
+    )
 
 
 @register
@@ -87,13 +128,25 @@ class ViaToPad(Rule):
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_via_to_pad_mm"])
         out: list[Violation] = []
-        pad_shapes = {p.id: pad_shape(p) for p in geo.pads}
+        if not geo.vias or not geo.pads:
+            return out
+
+        pad_shapes = [pad_shape(p) for p in geo.pads]
+        pad_boxes = [shape_aabb(s) for s in pad_shapes]
+        cell = max(2.0, limit * 4.0)
+        pad_grid = _build_grid(pad_boxes, cell)
+        margin = limit + 1e-6
+
         for via in geo.vias:
             vshape = via_pad_shape(via)
-            for pad in geo.pads:
+            vbox = shape_aabb(vshape)
+            for pi in _query_grid(pad_grid, vbox, margin, cell):
+                pad = geo.pads[pi]
                 if net_relation(pad.net, via.net) != "diff":
                     continue
-                d = shape_distance(vshape, pad_shapes[pad.id])
+                if not _aabb_within(vbox, pad_boxes[pi], margin):
+                    continue
+                d = shape_distance(vshape, pad_shapes[pi])
                 if d >= limit - 1e-12:
                     continue
                 out.append(
@@ -122,48 +175,85 @@ class DrillToCopper(Rule):
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_drill_to_copper_mm"])
         out: list[Violation] = []
-        pad_shapes = {p.id: pad_shape(p) for p in geo.pads}
-        track_caps = {t.id: track_shapes(t) for t in geo.tracks}
+        if not geo.vias:
+            return out
+
+        cell = max(2.0, limit * 4.0)
+        margin = limit + 1e-6
+
+        pad_shapes = [pad_shape(p) for p in geo.pads]
+        pad_boxes = [shape_aabb(s) for s in pad_shapes]
+        pad_grid = _build_grid(pad_boxes, cell) if pad_boxes else {}
+
+        track_caps: list[list] = []
+        track_boxes: list[tuple[float, float, float, float]] = []
+        valid_track_indices: list[int] = []
+        for ti, tr in enumerate(geo.tracks):
+            caps = track_shapes(tr)
+            if not caps:
+                continue
+            bbs = [shape_aabb(c) for c in caps]
+            union_bb = (
+                min(b[0] for b in bbs),
+                min(b[1] for b in bbs),
+                max(b[2] for b in bbs),
+                max(b[3] for b in bbs),
+            )
+            track_caps.append(caps)
+            track_boxes.append(union_bb)
+            valid_track_indices.append(ti)
+        track_grid = _build_grid(track_boxes, cell) if track_boxes else {}
 
         for via in geo.vias:
             drill = via_drill_shape(via)
+            dbox = shape_aabb(drill)
 
-            for pad in geo.pads:
-                if net_relation(pad.net, via.net) != "diff":
-                    continue
-                d = shape_distance(drill, pad_shapes[pad.id])
-                if d >= limit - 1e-12:
-                    continue
-                out.append(
-                    self.violate(
-                        f"过孔 {via.id} 钻孔壁到焊盘 {pad.id} 铜距 {d:.3f} mm"
-                        f" < 下限 {limit:.3f} mm",
-                        [via.id, pad.id],
-                        cfg,
-                        location=Point(via.x, via.y),
-                        measured=d,
-                        limit=limit,
-                        fix_hint=f"减小 {via.id} 孔径或移开过孔",
+            if pad_grid:
+                for pi in _query_grid(pad_grid, dbox, margin, cell):
+                    pad = geo.pads[pi]
+                    if net_relation(pad.net, via.net) != "diff":
+                        continue
+                    if not _aabb_within(dbox, pad_boxes[pi], margin):
+                        continue
+                    d = shape_distance(drill, pad_shapes[pi])
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"过孔 {via.id} 钻孔壁到焊盘 {pad.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {limit:.3f} mm",
+                            [via.id, pad.id],
+                            cfg,
+                            location=Point(via.x, via.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"减小 {via.id} 孔径或移开过孔",
+                        )
                     )
-                )
 
-            for track in geo.tracks:
-                if net_relation(track.net, via.net) != "diff":
-                    continue
-                d = min((shape_distance(drill, cap) for cap in track_caps[track.id]),
-                        default=float("inf"))
-                if d >= limit - 1e-12:
-                    continue
-                out.append(
-                    self.violate(
-                        f"过孔 {via.id} 钻孔壁到走线 {track.id} 铜距 {d:.3f} mm"
-                        f" < 下限 {limit:.3f} mm",
-                        [via.id, track.id],
-                        cfg,
-                        location=Point(via.x, via.y),
-                        measured=d,
-                        limit=limit,
-                        fix_hint=f"减小 {via.id} 孔径或移开过孔/走线",
+            if track_grid:
+                for gi in _query_grid(track_grid, dbox, margin, cell):
+                    track = geo.tracks[valid_track_indices[gi]]
+                    if net_relation(track.net, via.net) != "diff":
+                        continue
+                    if not _aabb_within(dbox, track_boxes[gi], margin):
+                        continue
+                    d = min(
+                        (shape_distance(drill, cap) for cap in track_caps[gi]),
+                        default=float("inf"),
                     )
-                )
+                    if d >= limit - 1e-12:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"过孔 {via.id} 钻孔壁到走线 {track.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {limit:.3f} mm",
+                            [via.id, track.id],
+                            cfg,
+                            location=Point(via.x, via.y),
+                            measured=d,
+                            limit=limit,
+                            fix_hint=f"减小 {via.id} 孔径或移开过孔/走线",
+                        )
+                    )
         return out
