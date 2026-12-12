@@ -57,6 +57,9 @@ class MultiPanelGenResult:
     merged_boards: int
     embedded_docs_count: int
     records_written: int
+    tooling_holes_added: int = 0
+    fiducial_marks_added: int = 0
+    stamp_holes_added: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -65,6 +68,9 @@ class MultiPanelGenResult:
             "merged_boards": self.merged_boards,
             "embedded_docs_count": self.embedded_docs_count,
             "records_written": self.records_written,
+            "tooling_holes_added": self.tooling_holes_added,
+            "fiducial_marks_added": self.fiducial_marks_added,
+            "stamp_holes_added": self.stamp_holes_added,
             "packing": self.packing.to_dict(),
         }
 
@@ -197,6 +203,93 @@ def _transform_path(
     return out
 
 
+def _make_pad_body(
+    layer_id: int,
+    cx_mm: float,
+    cy_mm: float,
+    dia_mm: float,
+    hole_dia_mm: float | None = None,
+    plated: bool = False,
+    solder_exp_mm: float | None = None,
+    num: str = "",
+) -> dict[str, Any]:
+    """构造严格符合官方 .epcb2 Schema 的圆形 PAD 记录（定位孔/Mark点/邮票孔）。"""
+    dia_mil = round(dia_mm * MIL_PER_MM, 4)
+    hole_obj = None
+    if hole_dia_mm is not None and hole_dia_mm > 0:
+        h_mil = round(hole_dia_mm * MIL_PER_MM, 4)
+        hole_obj = {"holeType": "ROUND", "width": h_mil, "height": h_mil}
+    solder_exp = round(solder_exp_mm * MIL_PER_MM, 4) if solder_exp_mm is not None else None
+    return {
+        "groupId": 0,
+        "netName": "",
+        "layerId": layer_id,
+        "num": num,
+        "centerX": round(cx_mm * MIL_PER_MM, 4),
+        "centerY": round(cy_mm * MIL_PER_MM, 4),
+        "padAngle": 0,
+        "hole": hole_obj,
+        "defaultPad": {"padType": "ELLIPSE", "width": dia_mil, "height": dia_mil, "radius": 0},
+        "specialPad": [],
+        "padOffsetX": 0,
+        "padOffsetY": 0,
+        "relativeAngle": 0,
+        "plated": plated,
+        "padType": "NORMAL",
+        "topSolderExpansion": solder_exp,
+        "bottomSolderExpansion": solder_exp if hole_obj else None,
+        "topPasteExpansion": None,
+        "bottomPasteExpansion": None,
+        "locked": False,
+        "zIndex": 0,
+        "connectMode": None,
+        "spokeSpace": None,
+        "spokeWidth": None,
+        "spokeAngle": None,
+        "padLen": 0,
+    }
+
+
+def _find_layer_id(pcb_recs: list[tuple[dict, dict, str]], layer_type: str, default: int) -> int:
+    for h, b, _ in pcb_recs:
+        if h.get("type") == "LAYER" and isinstance(b, dict):
+            if b.get("layerType") == layer_type and isinstance(b.get("layerId"), int):
+                return int(b["layerId"])
+    return default
+
+
+def _stamp_hole_positions(placements: list[PlacedBoard], spacing: float) -> list[tuple[float, float]]:
+    """计算邮票孔模式下的桥接孔坐标（Ø0.55mm，孔心距 0.95mm，孔边距 0.40mm，符合嘉立创规范）。"""
+    if spacing < 1.6 - 1e-6 or len(placements) <= 1:
+        return []
+    pts: list[tuple[float, float]] = []
+    eps = 0.25
+    pitch = 0.95  # 孔径 0.55mm + 孔边距 0.40mm = 0.95mm
+    for i in range(len(placements)):
+        a = placements[i]
+        for j in range(i + 1, len(placements)):
+            b = placements[j]
+            # 水平相邻（a 在左，b 在右，或反之）
+            if abs((a.x + a.w + spacing) - b.x) <= eps or abs((b.x + b.w + spacing) - a.x) <= eps:
+                y0 = max(a.y, b.y)
+                y1 = min(a.y + a.h, b.y + b.h)
+                if y1 - y0 >= 6.0:
+                    gx = (a.x + a.w + spacing / 2.0) if a.x < b.x else (b.x + b.w + spacing / 2.0)
+                    cy = (y0 + y1) / 2.0
+                    for k in (-2, -1, 0, 1, 2):
+                        pts.append((gx, cy + k * pitch))
+            # 垂直相邻（a 在下，b 在上，或反之）
+            elif abs((a.y + a.h + spacing) - b.y) <= eps or abs((b.y + b.h + spacing) - a.y) <= eps:
+                x0 = max(a.x, b.x)
+                x1 = min(a.x + a.w, b.x + b.w)
+                if x1 - x0 >= 6.0:
+                    gy = (a.y + a.h + spacing / 2.0) if a.y < b.y else (b.y + b.h + spacing / 2.0)
+                    cx = (x0 + x1) / 2.0
+                    for k in (-2, -1, 0, 1, 2):
+                        pts.append((cx + k * pitch, gy))
+    return pts
+
+
 def _fmt_record(head: dict, body: dict) -> str:
     return (
         json.dumps(head, ensure_ascii=False, separators=(",", ":"))
@@ -316,7 +409,9 @@ def generate_multi_panel_project(
             nb["column"] = 1
         pcb_out_lines.append(_fmt_record(nh, nb))
 
-    # 3. 写入整板混拼外框（含工艺边 rail）到 OUTLINE 层
+    # 3. 写入整板混拼外框（含工艺边 rail）到 OUTLINE 层，以及 SMT 工艺边定位孔 / L形Mark点 / 邮票孔
+    top_layer_id = _find_layer_id(host_pcb_recs, "TOP", 1)
+    multi_layer_id = _find_layer_id(host_pcb_recs, "MULTI", 12)
     pw_mil = round(packing.panel_w * MIL_PER_MM, 4)
     ph_mil = round(packing.panel_h * MIL_PER_MM, 4)
     panel_outline_head = {"type": "POLY", "ticket": ticket, "id": "mp_panel_outline"}
@@ -332,6 +427,50 @@ def generate_multi_panel_project(
         "polyType": "OUTLINE",
     }
     pcb_out_lines.append(_fmt_record(panel_outline_head, panel_outline_body))
+
+    tooling_holes_added = 0
+    fiducial_marks_added = 0
+    stamp_holes_added = 0
+
+    if rail >= 3.0:
+        # 4 个 Ø2.0mm 无铜机械定位孔（NPTH），位于四角工艺边中心
+        r_mid = rail / 2.0
+        for h_idx, (hx, hy) in enumerate([
+            (r_mid, r_mid),
+            (packing.panel_w - r_mid, r_mid),
+            (r_mid, packing.panel_h - r_mid),
+            (packing.panel_w - r_mid, packing.panel_h - r_mid),
+        ], 1):
+            pcb_out_lines.append(_fmt_record(
+                {"type": "PAD", "ticket": ticket, "id": f"mp_tooling_hole_{h_idx}"},
+                _make_pad_body(multi_layer_id, hx, hy, dia_mm=2.0, hole_dia_mm=2.0, plated=False),
+            ))
+            ticket += 1
+            tooling_holes_added += 1
+
+        # 3 个 L 形不对称光学 Mark 点（Ø1.0mm 铜点 + Ø2.0mm 阻焊开窗，距外边满足 SMT 导轨规范）
+        m_edge = min(3.85, max(r_mid, rail - 1.05))
+        m_along = min(packing.panel_w / 3.0, rail + 5.0)
+        for m_idx, (mx, my) in enumerate([
+            (m_along, m_edge),
+            (m_along, packing.panel_h - m_edge),
+            (packing.panel_w - m_along, m_edge),
+        ], 1):
+            pcb_out_lines.append(_fmt_record(
+                {"type": "PAD", "ticket": ticket, "id": f"mp_fiducial_mark_{m_idx}"},
+                _make_pad_body(top_layer_id, mx, my, dia_mm=1.0, hole_dia_mm=None, plated=True, solder_exp_mm=0.5),
+            ))
+            ticket += 1
+            fiducial_marks_added += 1
+
+    if cut == CutType.STAMP and spacing >= 1.6 - 1e-6:
+        for s_idx, (sx, sy) in enumerate(_stamp_hole_positions(packing.placements, spacing), 1):
+            pcb_out_lines.append(_fmt_record(
+                {"type": "PAD", "ticket": ticket, "id": f"mp_stamp_hole_{s_idx}"},
+                _make_pad_body(multi_layer_id, sx, sy, dia_mm=0.55, hole_dia_mm=0.55, plated=False),
+            ))
+            ticket += 1
+            stamp_holes_added += 1
 
     # 4. 逐块变换并合并每块已落位子板的实体图元（ID 与网络名按板序号隔离）
     entity_types = {"COMPONENT", "ATTR", "LINE", "VIA", "PAD", "POLY", "STRING", "NET", "PAD_NET"}
@@ -474,4 +613,7 @@ def generate_multi_panel_project(
         merged_boards=len(packing.placements),
         embedded_docs_count=len(seen_embedded),
         records_written=len(final_lines),
+        tooling_holes_added=tooling_holes_added,
+        fiducial_marks_added=fiducial_marks_added,
+        stamp_holes_added=stamp_holes_added,
     )

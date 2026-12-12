@@ -44,6 +44,9 @@ class TestMultiPanelProjectMerge:
         )
         assert res.project_path.exists()
         assert res.merged_boards == 2
+        assert res.tooling_holes_added == 4
+        assert res.fiducial_marks_added == 3
+        assert res.stamp_holes_added >= 5
         assert b"\r\n" not in res.epcb2_path.read_bytes()
 
         recs = _parse_lines(res.epcb2_path.read_text(encoding="utf-8"))
@@ -82,6 +85,9 @@ def test_real_three_boards_merge_passes_official_format_validate(tmp_path):
         sources, out, max_w=100.0, max_h=100.0, rail=5.0, spacing=1.6, cut=CutType.STAMP,
     )
     assert res.packing.within_100x100 is True
+    assert res.tooling_holes_added == 4
+    assert res.fiducial_marks_added == 3
+    assert res.stamp_holes_added >= 5
     assert b"\r\n" not in res.epcb2_path.read_bytes()
 
     v_host = validate_file(sources[0].epcb2_path)
