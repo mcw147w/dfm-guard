@@ -85,7 +85,7 @@ Run-Dfm @("panelize", "--geometry", "cases/case1_clearance/extracted.json",
 Start-Sleep -Seconds 8
 
 # ---------------------------------------------------------------- 6 生成+校验
-Beat "6/8  生成拼板工程 + 官方 format validate 自校验" 0
+Beat "6/9  生成拼板工程 + 官方 format validate 自校验" 0
 Show-Cmd "dfm-guard panelize --project <官方参考板> --qty 100 --generate out/demo_panel --html out/demo_official_panel.html --overwrite"
 $ref = ".cowork-temp\reference\using-easyeda-cli-to-design-pcb-with-ai-main\board\rev3-4layer\prompt-badge-4layer.eprj3"
 if (Test-Path $ref) {
@@ -97,8 +97,16 @@ if (Test-Path $ref) {
     Start-Sleep -Seconds 2
 }
 
-# ---------------------------------------------------------------- 7 回归
-Beat "7/8  基线对比：抓出「这次改动改坏了什么」" 0
+# ---------------------------------------------------------------- 7 条件变化与异常处理（多板混拼刀路受阻 + 非法参数拦截）
+Beat "7/9  条件变化与异常处理：多板混拼 V-CUT 贯通受阻自动切换邮票孔" 0
+Show-Cmd "dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30x20:1 --panel-w 100 --panel-h 100 --html out/demo_mix_panel.html"
+Run-Dfm @("mix-panel", "--board", "MCU:50x40:1", "--board", "KeyPad:35x20:2",
+          "--board", "Sensor:30x20:1", "--panel-w", "100", "--panel-h", "100",
+          "--html", "out/demo_mix_panel.html")
+Start-Sleep -Seconds 7
+
+# ---------------------------------------------------------------- 8 回归
+Beat "8/9  基线对比：抓出「这次改动改坏了什么」" 0
 Show-Cmd "dfm-guard baseline save  ->  改板  ->  dfm-guard baseline diff"
 if (Test-Path "out/demo_bl/base.json") { Remove-Item "out/demo_bl/base.json" -Force }
 Run-Dfm @("baseline", "save", "--geometry", "cases/case1_clearance/extracted.json",
@@ -107,8 +115,8 @@ Start-Sleep -Seconds 2
 & python scripts/demo_baseline_regression.py
 Start-Sleep -Seconds 6
 
-# ---------------------------------------------------------------- 8 CI
-Beat "8/8  CI 门禁：有致命项退出码 = 1" 0
+# ---------------------------------------------------------------- 9 CI
+Beat "9/9  CI 门禁：有致命项退出码 = 1" 0
 Show-Cmd "dfm-guard ci --geometry cases/case1_clearance/extracted.json --out out/demo_ci"
 & python -m dfm_agent ci --geometry cases/case1_clearance/extracted.json --out out/demo_ci
 Write-Host ""

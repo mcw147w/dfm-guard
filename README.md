@@ -626,7 +626,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
 | 单元 / 集成测试 | 全绿 | **241 passed**（0 failed / 0 skipped） | `pytest tests/ -q` |
-| 工艺规则数量 | ≥ 10 条 | **11 条** | `dfm-guard rules` |
+| 工艺规则数量 | ≥ 10 条 | **12 条** | `dfm-guard rules` |
 | 案例 1 检出数 | 4 条 | **4 条**（致命 3 / 加价 1） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
 | 案例 3 误报数 | 0 条 | **0 条** | `dfm-guard run case3_baseline` |
@@ -636,8 +636,12 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 单板扫描耗时（500 焊盘） | ≤ 30 s | **34.4 ms** | `python scripts/benchmark.py` |
 | 单板扫描耗时（5000 焊盘） | — | **389.3 ms** | `python scripts/benchmark.py --pads 5000` |
 | 结果可复现性 | 同输入同输出 | **一致**（违例 ID 与规则分布两次扫描相同，有测试守住） | `tests/test_cases.py::test_deterministic` |
-| 无外部运行时依赖 | 只依赖 PyYAML | **满足**（HTML 报告离线可看） | `pyproject.toml` |
-| 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **待填** | 见下方模板 |
+| 无外部运行时依赖 | 只依赖 PyYAML | **满足**（交互式 SVG 报告与 MCP Server 均零额外依赖） | `pyproject.toml` |
+| 单板拼板 & TOP-3 特价框求解 | 精确枚举 + 联动板边 DFM | **通过**（40×30 做 100 片省 28.33%；30 片可卡 `90×100mm` 特价框） | `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/demo_panel_30.html` |
+| 多板混拼 Guillotine & V-CUT 贯通校验 | 无重叠 + 贯通刀路判定 | **通过**（3 款 4 板卡入 `95×70mm ≤100×100`，自动检出受阻切线推荐邮票孔） | `dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30x20:1 --panel-w 100 --panel-h 100` |
+| 拼板 / 安全修复写回 `.epcb2` | copy-first + 官方校验零增量 | **通过**（原始 20 问题 / 生成 20 问题，增量 **+0**，无 CRLF） | `pytest tests/test_official_validation.py tests/test_project_writer.py -v` |
+| 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 7 个确定性工具，兼容 NDJSON / Content-Length） | `pytest tests/test_mcp_server.py -v` |
+| 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **已实测 1 家（Gemini 4 / Antigravity）**，其余待补充 | `docs/SUBMIT.md` §3 |
 
 **实测环境：** Windows · PowerShell 7 · Python 3.12.10 · pytest 9.2.0。
 
