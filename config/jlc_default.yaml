@@ -26,6 +26,13 @@ min_via_to_pad_mm: 0.10          # 常规 1oz 外层铜间距工程下限 0.10 m
 min_via_to_via_mm: 0.10          # 异网过孔焊盘边到边最小间距 0.10 mm（防过孔短路）
 min_hole_to_hole_mm: 0.20        # 官方原文：「过孔孔边到孔边最小间隙 0.20 mm」
 min_annular_ring_mm: 0.05        # 官方原文：「外径比内径大 0.10 mm」= 单边环宽 0.05 mm（最小 0.15/0.25 合规）
+min_via_drill_mm: 0.15           # 常规过孔最小成品孔径（官方 0.15 mm）
+min_via_pad_mm: 0.25             # 常规过孔最小外径（官方 0.25 mm）
+min_npth_annular_ring_mm: 0.45   # 无铜孔带铜环时最小单边环宽（官方 0.45 mm）
+castellated_min_board_mm: 10.0   # 半孔单板最小长宽下限（官方 10×10 mm）
+castellated_min_drill_mm: 0.50   # 半孔最小钻孔径（官方 0.50 mm）
+castellated_copper_clearance_mm: 1.00  # 半孔到非半孔异网铜最小间距（官方 1.00 mm）
+min_silk_text_height_mm: 1.00    # 丝印字符高度良率提示下限
 min_pth_annular_ring_mm: 0.18    # 有铜插件孔单边焊环极限（官方双面极限 0.18 / 建议 0.25）
 min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙（官方 0.45，过孔仍按 0.20）
 min_drill_to_copper_mm: 0.20     # 钻孔壁到异网铜最小距离 0.20 mm

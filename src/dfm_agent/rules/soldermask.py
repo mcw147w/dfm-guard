@@ -16,7 +16,7 @@ from ..geometry_engine import (
     shape_distance,
     silk_shapes,
 )
-from ..models import is_through_pad, Geometry, Point, Severity, Violation, net_relation
+from ..models import is_through_pad, Geometry, Point, Severity, Violation, copper_relation
 from .base import Rule, register
 
 
@@ -67,7 +67,7 @@ class SoldermaskBridge(Rule):
                 if pair_key in seen_pairs:
                     continue
                 pa, pb = by_id[id_a], by_id[id_b]
-                if net_relation(pa.net, pb.net) != "diff":
+                if copper_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
                 if d >= limit - 1e-4:
@@ -76,7 +76,7 @@ class SoldermaskBridge(Rule):
                 out.append(
                     self.violate(
                         f"焊盘 {pa.id}/{pb.id} 之间阻焊桥仅 {d:.3f} mm"
-                        f" < 下限 {limit:.3f} mm（层 {layer}，存在连锡风险）",
+                        f" < 下限 {limit:.3f} mm（层 {layer}，存在连锡风险）" + ("（网络未分配，按异网检查）" if (not (pa.net or "").strip() or not (pb.net or "").strip()) else ""),
                         [pa.id, pb.id],
                         cfg,
                         location=Point((pa.x + pb.x) / 2, (pa.y + pb.y) / 2),
@@ -149,7 +149,7 @@ class SilkOnPad(Rule):
         if not geo.silks:
             return out
         text_dims = bool(cfg.get("check_silk_text_dims", False))
-        min_text_h = float(cfg.get("min_silk_text_height_mm", 1.0))
+        min_text_h = float(cfg["min_silk_text_height_mm"])
 
         # 为焊盘按面建空间网格，避免 O(丝印数 × 焊盘数) 全量扫描
         cell = 4.0

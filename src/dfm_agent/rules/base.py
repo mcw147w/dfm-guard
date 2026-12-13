@@ -40,13 +40,15 @@ class Rule(ABC):
         message: str,
         objects: Iterable[str],
         cfg: dict[str, Any],
+        *,
+        severity: Severity | None = None,
         **kw: Any,
     ) -> Violation:
         from ..config import severity_for
 
         return Violation(
             rule_id=self.id,
-            severity=severity_for(cfg, self.id, self.default_severity),
+            severity=severity if severity is not None else severity_for(cfg, self.id, self.default_severity),
             message=message,
             objects=list(objects),
             basis=self.format_basis(cfg),
@@ -96,6 +98,9 @@ class RuleRegistry:
         only_set = set(only) if only else None
         skip_set = set(skip) if skip else set()
 
+        exempt_rules = {"board_edge_margin", "via_annular_ring", "clearance_via_via", "vcut_margin"}
+        feat_report = None
+
         out: list[Violation] = []
         for rule_id, rule in self._rules.items():
             if only_set is not None and rule_id not in only_set:
@@ -103,7 +108,22 @@ class RuleRegistry:
             if rule_id in skip_set:
                 continue
             try:
-                out.extend(rule.check(geo, cfg))
+                vs = rule.check(geo, cfg)
+                if vs and rule_id in exempt_rules:
+                    if feat_report is None:
+                        from ..feature_recognizer import get_feature_report
+                        feat_report = get_feature_report(geo)
+                    exempt_ids = feat_report.exempt_ids_for(rule_id)
+                    if exempt_ids:
+                        vs = [
+                            v for v in vs
+                            if not (
+                                v.objects
+                                and set(v.objects) <= exempt_ids
+                                and not (rule_id == "board_edge_margin" and "半孔" in v.message)
+                            )
+                        ]
+                out.extend(vs)
             except Exception as exc:  # noqa: BLE001 - 规则隔离
                 out.append(
                     Violation(

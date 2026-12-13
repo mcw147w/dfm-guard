@@ -25,7 +25,7 @@ def load_jlc_spec_2026() -> dict[str, Any]:
 
 
 def available_profiles() -> dict[str, Path]:
-    """列出内置嘉立创工艺预设（如 jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz）。"""
+    """列出内置嘉立创工艺预设（如 jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1）。"""
     if not CONFIG_DIR.exists():
         return {}
     return {p.stem: p for p in sorted(CONFIG_DIR.glob("*.yaml"))}
@@ -49,6 +49,13 @@ REQUIRED_KEYS = (
     "min_pad_to_pad_mm",
     "min_via_to_pad_mm",
     "min_annular_ring_mm",
+    "min_via_drill_mm",
+    "min_via_pad_mm",
+    "min_npth_annular_ring_mm",
+    "castellated_min_board_mm",
+    "castellated_min_drill_mm",
+    "castellated_copper_clearance_mm",
+    "min_silk_text_height_mm",
     "min_pth_annular_ring_mm",
     "min_pth_hole_to_hole_mm",
     "min_drill_to_copper_mm",

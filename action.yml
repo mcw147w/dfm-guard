@@ -31,7 +31,7 @@ inputs:
     required: false
     default: ""
   profile:
-    description: "JLCPCB craft profile: jlc_default | jlc_4layer | jlc_6layer | jlc_black_mask | jlc_2oz"
+    description: "JLCPCB craft profile: jlc_default | jlc_4layer | jlc_6layer | jlc_hdi | jlc_black_mask | jlc_2oz"
     required: false
     default: "jlc_default"
   sarif-out:

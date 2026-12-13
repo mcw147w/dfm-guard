@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0] - 2026-12-13 (v19 严格审计修复 WP1–WP6)
+
+### 工程漏报与误报修复（保持 13 条注册规则不变）
+- **空网铜按异网检查（WP1）**：新增独立 `copper_relation(a, b)`（不改 `net_relation` 全局语义），`ClearancePadPad` / `ViaToPad` / `ClearanceViaVia` / `DrillToCopper` / `SoldermaskBridge` 对“一方有网、一方空网”强制执行安全间距检查并标注 `（网络未分配，按异网检查）`；`geometry_stats` 新增 `unassigned_net_copper_checked`；同步修复 `epcb2.py` 在存在 `POURED` 时未灌铜 `POUR` 轮廓误回退为实心铜的问题。
+- **NPTH 镀层三态化（WP2）**：`Pad` 新增 `plating_unknown` 字段；`Rule.violate()` 支持显式 `severity` 覆盖；EDA 未返回镀层字段且零环宽时降级为 `delay` 人工确认，显式 `plated=True` 或过窄焊环仍判 `fatal`。
+- **4L / 6L 间距口径统一（WP3）**：`jlc_4layer.yaml` 与 `jlc_6layer.yaml` 的焊盘/过孔间距回到 `0.10 mm`（仅保留线宽/线距 `0.09 mm`）。
+- **特征识别豁免生效与 NPTH 孔距修正（WP4）**：新增 `get_feature_report(geo)` 缓存，`RuleRegistry.run` 对 `board_edge_margin` / `via_annular_ring` / `clearance_via_via` / `vcut_margin` 应用特征豁免（保留混合违例与半孔专项红线）；`ClearanceViaVia` 不再对 NPTH-NPTH 套用 `0.45 mm` PTH 规则；`DrillToCopper` 跳过无铜 NPTH 作为铜皮目标。
+- **连通性门禁升级按焊盘分区（WP5）**：`connectivity.py` 新增 `_pad_partitions` 并在 `find_broken_nets` 中捕获分量数 `2→2` 不变但焊盘组被拆断的隐蔽开路。
+- **阈值外置、HDI 预设与 6L 内层拆细（WP6）**：新增 7 项 `REQUIRED_KEYS` 外置配置键并同步全套 `config/jlc_*.yaml` 与 `README.md`；新增 `config/jlc_hdi.yaml`（激光微孔 `0.075/0.20 mm`）；6L 内层 `0.17 mm` 仅作用于内层走线（内层焊盘与铺铜保持 `0.20 mm`）；半孔 `1.0 mm` 邻铜检查覆盖铺铜 `Zone` 并加 AABB 预过滤；新增 `tests/test_jlc_senior_audit_v2.py` 12 项核心回归探针（500 项测试全绿）。
+
 ## [0.2.0] - 2026-12-13 — Production Gate & Dual-Metric Trust Closure (v10–v18)
 
 ### Added

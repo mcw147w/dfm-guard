@@ -29,12 +29,17 @@ from ..models import (
     is_copper_layer,
     is_inner_copper_layer,
     is_through_pad,
+    copper_relation,
     net_relation,
 )
 from .base import Rule, register
 
 # 0.1 μm 制造级边界容差：吸收 mil <-> mm 四位小数舍入抖动（约 0.000025 mm），避免精确等于阈值 T 时误报
 _CLEARANCE_EPS = 1e-4
+
+
+def _unassigned_note(a: str | None, b: str | None) -> str:
+    return "（网络未分配，按异网检查）" if (not (a or "").strip() or not (b or "").strip()) else ""
 
 
 class _IndexedPolygon:
@@ -200,7 +205,7 @@ class ClearancePadPad(Rule):
     id = "clearance_pad_pad"
     name = "焊盘间距"
     default_severity = Severity.MORTAL
-    basis = "嘉立创官方工艺：同层异网焊盘最小间距 0.10 mm（1oz 外层）/ 0.09 mm（多层）"
+    basis = "嘉立创官方工艺：同层异网焊盘最小间距 0.10 mm"
 
     def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
         if not cfg:
@@ -236,21 +241,22 @@ class ClearancePadPad(Rule):
                 if pk in seen_pairs:
                     continue
                 pa, pb = by_id[id_a], by_id[id_b]
-                if net_relation(pa.net, pb.net) != "diff":
+                if copper_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
                 if d >= limit - _CLEARANCE_EPS:
                     continue
                 seen_pairs.add(pk)
+                note = _unassigned_note(pa.net, pb.net)
                 if d <= 1e-9:
                     msg = (
                         f"焊盘 {pa.id} 与 {pb.id} 重叠/接触"
-                        f"（网络 {pa.net}/{pb.net}，层 {layer}）"
+                        f"（网络 {pa.net}/{pb.net}，层 {layer}）{note}"
                     )
                 else:
                     msg = (
                         f"焊盘 {pa.id} 与 {pb.id} 间距 {d:.3f} mm < 工艺下限 {limit:.3f} mm"
-                        f"（网络 {pa.net}/{pb.net}，层 {layer}）"
+                        f"（网络 {pa.net}/{pb.net}，层 {layer}）{note}"
                     )
                 out.append(
                     self.violate(
@@ -315,7 +321,7 @@ class ClearancePadPad(Rule):
                 # 1) 铺铜 <-> 同层异网焊盘
                 for pidx in _query_grid(pad_grid, zbox, reach, prim_cell):
                     pad, ps = pad_entries[pidx]
-                    if (pad.layer != zone.layer and not _is_through(pad)) or net_relation(pad.net, zone.net) != "diff":
+                    if (pad.layer != zone.layer and not _is_through(pad)) or copper_relation(pad.net, zone.net) != "diff":
                         continue
                     pbox = pad_boxes[pidx]
                     if not _aabb_within(zbox, pbox, reach):
@@ -331,7 +337,7 @@ class ClearancePadPad(Rule):
                     out.append(
                         self.violate(
                             f"铺铜 {zone.id} 到异网焊盘 {pad.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
-                            f"（网络 {zone.net}/{pad.net}，层 {zone.layer}）",
+                            f"（网络 {zone.net}/{pad.net}，层 {zone.layer}）{_unassigned_note(pad.net, zone.net)}",
                             [zone.id, pad.id],
                             cfg,
                             location=ctr,
@@ -343,7 +349,7 @@ class ClearancePadPad(Rule):
                 # 2) 铺铜 <-> 异网过孔外径
                 for vidx in _query_grid(via_grid, zbox, reach, prim_cell):
                     via, vs = via_entries[vidx]
-                    if net_relation(via.net, zone.net) != "diff":
+                    if copper_relation(via.net, zone.net) != "diff":
                         continue
                     vbox = via_boxes[vidx]
                     if not _aabb_within(zbox, vbox, reach):
@@ -359,7 +365,7 @@ class ClearancePadPad(Rule):
                     out.append(
                         self.violate(
                             f"铺铜 {zone.id} 到异网过孔 {via.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
-                            f"（网络 {zone.net}/{via.net}，层 {zone.layer}）",
+                            f"（网络 {zone.net}/{via.net}，层 {zone.layer}）{_unassigned_note(via.net, zone.net)}",
                             [zone.id, via.id],
                             cfg,
                             location=ctr,
@@ -371,7 +377,7 @@ class ClearancePadPad(Rule):
                 # 3) 铺铜 <-> 同层异网走线
                 for tidx in _query_grid(track_grid, zbox, reach, prim_cell):
                     tr, caps, tbox = track_entries[tidx]
-                    if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
+                    if tr.layer != zone.layer or copper_relation(tr.net, zone.net) != "diff":
                         continue
                     if not _aabb_within(zbox, tbox, reach):
                         continue
@@ -395,7 +401,7 @@ class ClearancePadPad(Rule):
                     out.append(
                         self.violate(
                             f"铺铜 {zone.id} 到异网走线 {tr.id} 铜距 {d:.3f} mm < 下限 {limit:.3f} mm"
-                            f"（网络 {zone.net}/{tr.net}，层 {zone.layer}）",
+                            f"（网络 {zone.net}/{tr.net}，层 {zone.layer}）{_unassigned_note(tr.net, zone.net)}",
                             [zone.id, tr.id],
                             cfg,
                             location=tr.pts[0] if tr.pts else Point(0, 0),
@@ -412,7 +418,7 @@ class ViaToPad(Rule):
     id = "via_to_pad"
     name = "过孔到焊盘间距"
     default_severity = Severity.MORTAL
-    basis = "嘉立创官方工艺：过孔焊盘到异网焊盘最小间距 0.10 mm（多层 0.09 mm）"
+    basis = "嘉立创官方工艺：过孔焊盘到异网焊盘最小间距 0.10 mm"
 
     def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
         if not cfg:
@@ -438,7 +444,7 @@ class ViaToPad(Rule):
             vbox = shape_aabb(vshape)
             for pi in _query_grid(pad_grid, vbox, margin, cell):
                 pad = geo.pads[pi]
-                if net_relation(pad.net, via.net) != "diff":
+                if copper_relation(pad.net, via.net) != "diff":
                     continue
                 if not _aabb_within(vbox, pad_boxes[pi], margin):
                     continue
@@ -448,7 +454,7 @@ class ViaToPad(Rule):
                 out.append(
                     self.violate(
                         f"过孔 {via.id} 到焊盘 {pad.id} 间距 {d:.3f} mm < 下限 {limit:.3f} mm"
-                        f"（网络 {via.net}/{pad.net}）",
+                        f"（网络 {via.net}/{pad.net}）{_unassigned_note(pad.net, via.net)}",
                         [via.id, pad.id],
                         cfg,
                         location=Point(via.x, via.y),
@@ -473,7 +479,7 @@ class DrillToCopper(Rule):
         lim = float(cfg["min_drill_to_copper_mm"])
         inner = cfg.get("min_drill_to_copper_inner_mm")
         if inner is not None and abs(float(inner) - lim) > 1e-6:
-            return f"嘉立创官方工艺：钻孔壁到异网铜皮外层最小 {lim:.2f} mm / 内层最小 {float(inner):.2f} mm"
+            return f"嘉立创官方工艺：钻孔壁到异网铜皮外层最小 {lim:.2f} mm / 内层最小 {float(inner):.2f} mm（仅内层走线，内层焊盘与铺铜 {lim:.2f} mm）"
         return f"嘉立创官方工艺：钻孔壁到异网铜皮最小 {lim:.2f} mm"
     description = "钻孔到异网铜的距离不足，存在层偏导致的短路风险。"
 
@@ -482,8 +488,12 @@ class DrillToCopper(Rule):
         inner_limit = float(cfg.get("min_drill_to_copper_inner_mm", outer_limit))
         limit = max(outer_limit, inner_limit)
 
-        def _eff_limit(layer: str | None) -> float:
-            return inner_limit if is_inner_copper_layer(layer) else outer_limit
+        def _eff_limit(layer: str | None, kind: str = "track") -> float:
+            # 嘉立创 6 层规范原文为「内层线距过孔内径 >= 6.7mil (0.17mm)」：
+            # 仅内层走线适用 inner_limit，内层焊盘与内层铺铜仍维持 outer_limit (0.20mm)。
+            if kind == "track" and is_inner_copper_layer(layer):
+                return inner_limit
+            return outer_limit
 
         out: list[Violation] = []
         pth_holes = [(p, pad_hole_shape(p)) for p in geo.pads]
@@ -526,18 +536,18 @@ class DrillToCopper(Rule):
             if pad_grid:
                 for pi in _query_grid(pad_grid, dbox, margin, cell):
                     pad = geo.pads[pi]
-                    if net_relation(pad.net, via.net) != "diff":
+                    if copper_relation(pad.net, via.net) != "diff":
                         continue
                     if not _aabb_within(dbox, pad_boxes[pi], margin):
                         continue
-                    eff_lim = _eff_limit(pad.layer)
+                    eff_lim = _eff_limit(pad.layer, "pad")
                     d = shape_distance(drill, pad_shapes[pi])
                     if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"过孔 {via.id} 钻孔壁到焊盘 {pad.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm{_unassigned_note(pad.net, via.net)}",
                             [via.id, pad.id],
                             cfg,
                             location=Point(via.x, via.y),
@@ -550,11 +560,11 @@ class DrillToCopper(Rule):
             if track_grid:
                 for gi in _query_grid(track_grid, dbox, margin, cell):
                     track = geo.tracks[valid_track_indices[gi]]
-                    if net_relation(track.net, via.net) != "diff":
+                    if copper_relation(track.net, via.net) != "diff":
                         continue
                     if not _aabb_within(dbox, track_boxes[gi], margin):
                         continue
-                    eff_lim = _eff_limit(track.layer)
+                    eff_lim = _eff_limit(track.layer, "track")
                     d = min(
                         (shape_distance(drill, cap) for cap in track_caps[gi]),
                         default=float("inf"),
@@ -564,7 +574,7 @@ class DrillToCopper(Rule):
                     out.append(
                         self.violate(
                             f"过孔 {via.id} 钻孔壁到走线 {track.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm{_unassigned_note(track.net, via.net)}",
                             [via.id, track.id],
                             cfg,
                             location=Point(via.x, via.y),
@@ -582,18 +592,25 @@ class DrillToCopper(Rule):
                     other = geo.pads[pi]
                     if other.id == pad_h.id:
                         continue
-                    if pad_h.plated and net_relation(other.net, pad_h.net) != "diff":
+                    # 纯无铜 NPTH 孔（无铜环）不含铜皮，不应作为“异网铜”触发孔到铜违例（孔-孔由 clearance_via_via 负责）
+                    if (
+                        not other.plated
+                        and other.hole_diameter is not None
+                        and min(other.w, other.h) <= other.hole_diameter + 1e-4
+                    ):
+                        continue
+                    if pad_h.plated and copper_relation(other.net, pad_h.net) != "diff":
                         continue
                     if not _aabb_within(hbox, pad_boxes[pi], margin):
                         continue
-                    eff_lim = _eff_limit(other.layer)
+                    eff_lim = _eff_limit(other.layer, "pad")
                     d = shape_distance(hshape, pad_shapes[pi])
                     if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"焊盘 {pad_h.id} {kind}孔壁到异网焊盘 {other.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm{_unassigned_note(other.net, pad_h.net)}",
                             [pad_h.id, other.id],
                             cfg,
                             location=Point(pad_h.x, pad_h.y),
@@ -605,11 +622,11 @@ class DrillToCopper(Rule):
             if track_grid:
                 for gi in _query_grid(track_grid, hbox, margin, cell):
                     track = geo.tracks[valid_track_indices[gi]]
-                    if pad_h.plated and net_relation(track.net, pad_h.net) != "diff":
+                    if pad_h.plated and copper_relation(track.net, pad_h.net) != "diff":
                         continue
                     if not _aabb_within(hbox, track_boxes[gi], margin):
                         continue
-                    eff_lim = _eff_limit(track.layer)
+                    eff_lim = _eff_limit(track.layer, "track")
                     d = min(
                         (shape_distance(hshape, cap) for cap in track_caps[gi]),
                         default=float("inf"),
@@ -619,7 +636,7 @@ class DrillToCopper(Rule):
                     out.append(
                         self.violate(
                             f"焊盘 {pad_h.id} {kind}孔壁到异网走线 {track.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm{_unassigned_note(track.net, pad_h.net)}",
                             [pad_h.id, track.id],
                             cfg,
                             location=Point(pad_h.x, pad_h.y),
@@ -635,7 +652,7 @@ class DrillToCopper(Rule):
             for zone in zones:
                 if len(zone.pts) < 3 or not is_copper_layer(zone.layer):
                     continue
-                eff_lim = _eff_limit(zone.layer)
+                eff_lim = _eff_limit(zone.layer, "zone")
                 z_idx = _IndexedPolygon(list(zone.pts), cell=2.0)
                 hole_idxs = [
                     _IndexedPolygon(list(h), cell=2.0)
@@ -653,7 +670,7 @@ class DrillToCopper(Rule):
                     return z_idx.distance_to_shape(sh, sbox, pt, margin)
 
                 for via in geo.vias:
-                    if net_relation(via.net, zone.net) != "diff":
+                    if copper_relation(via.net, zone.net) != "diff":
                         continue
                     drill = via_drill_shape(via)
                     sbox = shape_aabb(drill)
@@ -665,7 +682,7 @@ class DrillToCopper(Rule):
                     out.append(
                         self.violate(
                             f"过孔 {via.id} 钻孔壁到异网铺铜 {zone.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）",
+                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）{_unassigned_note(via.net, zone.net)}",
                             [via.id, zone.id],
                             cfg,
                             location=Point(via.x, via.y),
@@ -676,7 +693,7 @@ class DrillToCopper(Rule):
                     )
 
                 for pad_h, hshape in pth_holes:
-                    if pad_h.plated and net_relation(pad_h.net, zone.net) != "diff":
+                    if pad_h.plated and copper_relation(pad_h.net, zone.net) != "diff":
                         continue
                     sbox = shape_aabb(hshape)
                     if not _aabb_within(sbox, zbb, eff_lim + 1e-6):
@@ -688,7 +705,7 @@ class DrillToCopper(Rule):
                     out.append(
                         self.violate(
                             f"焊盘 {pad_h.id} {kind}孔壁到异网铺铜 {zone.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）",
+                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）{_unassigned_note(pad_h.net, zone.net)}",
                             [pad_h.id, zone.id],
                             cfg,
                             location=Point(pad_h.x, pad_h.y),
@@ -727,21 +744,22 @@ class ClearanceViaVia(Rule):
             items = [(v.id, shape_aabb(via_pad_shape(v))) for v in geo.vias]
             for id_a, id_b in candidate_pairs(items, reach=reach):
                 va, vb = by_id[id_a], by_id[id_b]
-                is_diff = net_relation(va.net, vb.net) == "diff"
+                is_diff = copper_relation(va.net, vb.net) == "diff"
                 center = math.hypot(va.x - vb.x, va.y - vb.y)
                 d_pad = center - (va.pad + vb.pad) / 2.0
                 d_hole = center - (va.drill + vb.drill) / 2.0
 
                 if is_diff and d_pad < pad_lim - 1e-12:
+                    note = _unassigned_note(va.net, vb.net)
                     if d_pad <= 1e-9:
                         msg = (
                             f"异网过孔 {va.id} 与 {vb.id} 焊盘重叠/接触（重叠 {-d_pad:.3f} mm，短路风险，"
-                            f"网络 {va.net}/{vb.net}）"
+                            f"网络 {va.net}/{vb.net}）{note}"
                         )
                     else:
                         msg = (
                             f"异网过孔 {va.id} 与 {vb.id} 焊盘间距 {d_pad:.3f} mm < 下限 {pad_lim:.3f} mm"
-                            f"（网络 {va.net}/{vb.net}）"
+                            f"（网络 {va.net}/{vb.net}）{note}"
                         )
                     out.append(
                         self.violate(
@@ -768,18 +786,17 @@ class ClearanceViaVia(Rule):
                         )
                     )
 
-        # 2) 全形态孔-孔矩阵补齐：PTH/槽孔 ↔ 过孔孔、PTH/槽孔 ↔ PTH/槽孔（含圆孔与胶囊槽孔）
-        pth_holes: list[tuple[str, str, float, float, Any]] = []
+        # 2) 全形态孔-孔矩阵补齐：PTH/NPTH/槽孔 ↔ 过孔孔、PTH ↔ PTH（0.45 mm）、NPTH ↔ NPTH（仅按机械孔距 0.20 mm，不套 PTH 0.45）
+        pad_holes: list[tuple[str, str, str, float, float, Any]] = []
         for p in geo.pads:
             hs = pad_hole_shape(p)
             if hs is not None:
-                pth_holes.append((p.id, p.net, p.x, p.y, hs))
-        if pth_holes:
+                kind = "pth" if p.plated else "npth"
+                pad_holes.append((kind, p.id, p.net, p.x, p.y, hs))
+        if pad_holes:
             all_holes: list[tuple[str, str, str, float, float, Any]] = [
                 ("via", v.id, v.net, v.x, v.y, via_drill_shape(v)) for v in geo.vias
-            ] + [
-                ("pth", pid, pnet, px, py, hs) for pid, pnet, px, py, hs in pth_holes
-            ]
+            ] + pad_holes
             h_map = {f"{kind}:{oid}": (kind, oid, net, x, y, sh) for kind, oid, net, x, y, sh in all_holes}
             h_items = [(k, shape_aabb(v[5])) for k, v in h_map.items()]
             pth_hole_lim = float(cfg.get("min_pth_hole_to_hole_mm", 0.45))

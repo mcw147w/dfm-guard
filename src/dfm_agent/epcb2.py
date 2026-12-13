@@ -924,6 +924,9 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                 })
             # POURED 存在但 pourFill 为空 = 尚未重铺/无实际铜，不能拿 POUR 轮廓冒充铺铜。
             continue
+        # 若本文件已存在 POURED 真实铺铜记录，则无对应 POURED 的 POUR 仅是未灌铜轮廓，不可冒充实心铜
+        if h.get("type") == "POUR" and poured_seen:
+            continue
         path_raw = b.get("path") or b.get("outline") or []
         if isinstance(path_raw, list) and path_raw and isinstance(path_raw[0], list):
             path_raw = path_raw[0]  # POUR 的 path 是多批次嵌套

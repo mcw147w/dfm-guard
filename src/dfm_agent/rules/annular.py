@@ -26,8 +26,8 @@ class ViaAnnularRing(Rule):
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         limit = float(cfg["min_annular_ring_mm"])
-        min_via_drill = float(cfg.get("min_via_drill_mm", 0.15))
-        min_via_pad = float(cfg.get("min_via_pad_mm", 0.25))
+        min_via_drill = float(cfg["min_via_drill_mm"])
+        min_via_pad = float(cfg["min_via_pad_mm"])
         out: list[Violation] = []
         for via in geo.vias:
             if via.drill < min_via_drill - 1e-12:
@@ -82,7 +82,7 @@ class ViaAnnularRing(Rule):
         else:
             layers = max(2, stack_layers)
             pth_lim = 0.15 if layers >= 4 else float(cfg.get("min_pth_annular_ring_mm", 0.18))
-        npth_ring_lim = float(cfg.get("min_npth_annular_ring_mm", 0.45))
+        npth_ring_lim = float(cfg["min_npth_annular_ring_mm"])
         for pad in geo.pads:
             if pad.hole_diameter is None or pad.hole_diameter <= 0:
                 continue
@@ -164,6 +164,20 @@ class ViaAnnularRing(Rule):
                             fix_hint=f"将无铜孔 {pad.id} 铜环增至 ≥{npth_ring_lim:.2f} mm，或去掉无铜孔铜环",
                         )
                     )
+                continue
+            if getattr(pad, "plating_unknown", False) and ring <= 1e-4:
+                out.append(
+                    self.violate(
+                        f"插件孔 {pad.id} 环宽为 {ring:.3f} mm（镀层未知，已按无铜孔放行，请确认是否为 NPTH 安装孔）",
+                        [pad.id],
+                        cfg,
+                        severity=Severity.DELAY,
+                        location=Point(pad.x, pad.y),
+                        measured=ring,
+                        limit=pth_lim,
+                        fix_hint=f"若 {pad.id} 为无铜安装孔请标记 plated=false；若为 PTH 需增大焊盘外径至 ≥{pad.hole_diameter + 2 * pth_lim:.3f} mm",
+                    )
+                )
                 continue
             if ring >= pth_lim - 1e-12:
                 continue

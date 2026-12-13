@@ -1,4 +1,4 @@
-# 官方 JLCDFM / CAM 真值混淆矩阵评测报告
+# 内置合成基线混淆矩阵评测报告（官方 JLCDFM 真值待扩充）
 
 > 本文档由 `python scripts/confusion_matrix.py --manifest data/jlcdfm_ground_truth_template.yaml --write-md docs/CONFUSION_MATRIX.md` 自动生成。
 > 验收红线：**板级 mortal FN ≤ `0`**、**规则级 mortal FN ≤ `0`**、**板级 FP Rate < `5.0%`**。

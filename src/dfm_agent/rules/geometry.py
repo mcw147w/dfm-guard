@@ -7,6 +7,7 @@ from typing import Any
 from ..geometry_engine import (
     Polygon,
     pad_hole_shape, pad_shape,
+    shape_aabb,
     shape_distance,
     shape_to_board_edge,
     shape_to_segment,
@@ -120,14 +121,14 @@ class BoardEdgeMargin(Rule):
         return f"嘉立创官方工艺：锣边处铜/孔到板框最小 {lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
-        from ..feature_recognizer import recognize_features
+        from ..feature_recognizer import get_feature_report
 
         route_lim = float(cfg["min_board_edge_margin_mm"])
         vcut_lim = float(cfg.get("vcut_clearance_mm", 0.40))
         out: list[Violation] = []
         if (geo.board.width <= 0 or geo.board.height <= 0) and not geo.board.outline:
             return out
-        feat_report = recognize_features(geo)
+        feat_report = get_feature_report(geo)
         exempt_ids = feat_report.exempt_ids_for("board_edge_margin")
 
         def _note(is_vcut: bool) -> str:
@@ -240,9 +241,9 @@ class BoardEdgeMargin(Rule):
         # ---- 嘉立创半孔专项工艺门禁（最小孔径 0.50mm / 最小单板 10×10mm / 距非半孔异网铜 >= 1.0mm）----
         cast_tags = feat_report.by_kind("CASTELLATED", min_confidence=0.85)
         if cast_tags:
-            min_cast_board = float(cfg.get("castellated_min_board_mm", 10.0))
-            min_cast_drill = float(cfg.get("castellated_min_drill_mm", 0.50))
-            min_cast_cu_clr = float(cfg.get("castellated_copper_clearance_mm", 1.00))
+            min_cast_board = float(cfg["castellated_min_board_mm"])
+            min_cast_drill = float(cfg["castellated_min_drill_mm"])
+            min_cast_cu_clr = float(cfg["castellated_copper_clearance_mm"])
             if (geo.board.width > 0 and geo.board.height > 0 and
                     (geo.board.width < min_cast_board - 1e-9 or geo.board.height < min_cast_board - 1e-9)):
                 min_dim = min(geo.board.width, geo.board.height)
@@ -306,16 +307,46 @@ class BoardEdgeMargin(Rule):
                     if d < best_d:
                         best_d = d
                         best_obj = v.id
+                cx0, cy0, cx1, cy1 = shape_aabb(cshape)
+                cast_reach = min_cast_cu_clr + 0.5
                 for tr in geo.tracks:
-                    if not is_copper_layer(tr.layer):
+                    if not is_copper_layer(tr.layer) or not tr.pts:
                         continue
                     if cp.net and tr.net and cp.net == tr.net:
+                        continue
+                    hw = tr.width * 0.5
+                    txs = [pt.x for pt in tr.pts]
+                    tys = [pt.y for pt in tr.pts]
+                    if (
+                        max(txs) + hw + cast_reach < cx0
+                        or cx1 + cast_reach < min(txs) - hw
+                        or max(tys) + hw + cast_reach < cy0
+                        or cy1 + cast_reach < min(tys) - hw
+                    ):
                         continue
                     for cap in track_shapes(tr):
                         d = shape_distance(cshape, cap)
                         if d < best_d:
                             best_d = d
                             best_obj = tr.id
+                for zone in (getattr(geo, "zones", None) or []):
+                    if len(zone.pts) < 3 or not is_copper_layer(zone.layer):
+                        continue
+                    if cp.net and zone.net and cp.net == zone.net:
+                        continue
+                    zxs = [pt.x for pt in zone.pts]
+                    zys = [pt.y for pt in zone.pts]
+                    if (
+                        max(zxs) + cast_reach < cx0
+                        or cx1 + cast_reach < min(zxs)
+                        or max(zys) + cast_reach < cy0
+                        or cy1 + cast_reach < min(zys)
+                    ):
+                        continue
+                    d = shape_distance(cshape, Polygon(tuple(zone.pts)))
+                    if d < best_d:
+                        best_d = d
+                        best_obj = zone.id
                 if best_obj is not None and best_d < min_cast_cu_clr - 1e-9:
                     out.append(
                         self.violate(
@@ -511,9 +542,9 @@ class VcutMargin(Rule):
             out.append(v)
 
         # ---- 含半孔的板边严禁 V-CUT（产线红线：必须改用 CNC 锣空 / 邮票孔）----
-        from ..feature_recognizer import recognize_features
+        from ..feature_recognizer import get_feature_report
 
-        cast_tags = recognize_features(geo).by_kind("CASTELLATED", min_confidence=0.85)
+        cast_tags = get_feature_report(geo).by_kind("CASTELLATED", min_confidence=0.85)
         if cast_tags:
             vcut_edges = _vcut_board_edges(geo.board)
             for ct in cast_tags:

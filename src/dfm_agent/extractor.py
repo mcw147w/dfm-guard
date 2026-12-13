@@ -184,6 +184,7 @@ def from_dict(data: dict[str, Any]) -> Geometry:
             hole_length=float(p["hole_length"]) if p.get("hole_length") is not None else None,
             hole_angle=float(p.get("hole_angle") or 0.0),
             plated=bool(p.get("plated", True)),
+            plating_unknown=bool(p.get("plating_unknown", False)),
             component=str(p.get("component") or ""),
         )
         for p in (data.get("pads") or [])
@@ -607,12 +608,20 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         hole_d, hole_l = _parse_lceda_hole_mm(raw.get("hole"), mil=mil)
         raw_hole = raw.get("hole")
         raw_plated = raw.get("plated")
-        if raw_plated is False or str(raw.get("padType") or "").upper() == "NPTH":
+        pad_type_u = str(raw.get("padType") or "").upper()
+        hole_plated = raw_hole.get("plated") if isinstance(raw_hole, dict) else None
+        if raw_plated is False or pad_type_u == "NPTH" or hole_plated is False:
             is_plated = False
-        elif isinstance(raw_hole, dict) and raw_hole.get("plated") is False:
-            is_plated = False
+            plating_unknown = False
+        elif raw_plated is True or pad_type_u == "PTH" or hole_plated is True:
+            is_plated = True
+            plating_unknown = False
+        elif hole_d is not None:
+            is_plated = True
+            plating_unknown = True
         else:
             is_plated = True
+            plating_unknown = False
         norm_layer = _normalize_lceda_layer(raw.get("layer"), has_hole=(hole_d is not None), layer_map=layer_map)
         is_through = (norm_layer == "through") or (hole_d is not None)
         pads.append(Pad(
@@ -628,6 +637,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
             hole_diameter=hole_d,
             hole_length=hole_l,
             plated=is_plated,
+            plating_unknown=plating_unknown,
             component=str(raw.get("component") or ""),
             points=[Point(p.x * mil - ox, p.y * mil - oy) for p in pts] if pts else None,
         ))

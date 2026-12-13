@@ -7,7 +7,7 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-484%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-500%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则与-smt-预审)
@@ -22,7 +22,7 @@
   pip install -e ".[dev]"
   python scripts/demo_30s.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **484 项**测试（干净 `.[dev]` 实测 **476 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **477 passed, 7 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **500 项**测试（干净 `.[dev]` 实测 **492 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **493 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -99,9 +99,9 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **484 collected**（干净 `.[dev]` **476 passed / 8 skipped**；含 `.[dev,bench]` **477 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **500 collected**（干净 `.[dev]` **492 passed / 8 skipped**；含 `.[dev,bench]` **493 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
-| 工艺规则数量 | ≥ 10 条 | **13 条**（+ 5 套嘉立创工艺预设，含 `jlc_6layer`） | `dfm-guard rules` |
+| 工艺规则数量 | ≥ 10 条 | **13 条**（+ 6 套嘉立创工艺预设，含 `jlc_6layer` 与 `jlc_hdi`） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
 | 案例 2 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 1 / 加价 2）→ 致命 0**（2/3 自动，1 转人工，0 回归） | `dfm-guard run case2_mask --apply` |
 | 案例 3 误报数 | 0 条 | **0 条**（退出码 0） | `dfm-guard run case3_baseline` |
@@ -123,17 +123,17 @@ dfm-guard mcp
 |---|---:|---:|---:|---:|
 | **立创·地奇星 RA6E2（PCB1，含 45° LQFP-48）** | `175` | `100%` | **99.9 ms** | `123 → 2`（-98.4%） |
 | **Intel H610 电脑主板（36.05 MB，6 层）** | `6,485` | `100%` | **4.14 s** | `19,304 → 940`（-95.1%） |
-| **官方 4 层参考板（`cases/official`）** | `719` | `100%` | **~130 ms** | `0` 违例（SMT 预审通过） |
+| **官方 4 层参考板（`cases/official` 缓存快照，不含铺铜/丝印/孔）** | `719` | `100%` | **~130 ms** | 快照 `0` 违例（4.7 MB 完整 `.epcb2` 实测 `0 fatal / 52 cost`） |
 
 ---
 
 ## 13 条工艺规则与 SMT 预审
 
-内置 **13 条工艺规则**（支持 `jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_2oz` / `jlc_black_mask` 五套工艺预设，详见 [规则说明](docs/RULES.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md)）：
+内置 **13 条工艺规则**（支持 `jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` 六套工艺预设，详见 [规则说明](docs/RULES.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md)）：
 
 | 类别 | 规则 ID | 级别 | 嘉立创产线口径 |
 |---|---|---|---|
-| 间距 | `clearance_pad_pad` / `via_to_pad` / `clearance_via_via` / `clearance_track` | `fatal` | 1oz 外层异网铜间距 `≥0.10 mm`（多层 `0.09 mm`），孔边到孔边 `≥0.20 mm` |
+| 间距 | `clearance_pad_pad` / `via_to_pad` / `clearance_via_via` / `clearance_track` | `fatal` | 1oz 异网焊盘/过孔间距 `≥0.10 mm`（多层线宽/线距 `0.09 mm`），孔边到孔边 `≥0.20 mm` |
 | 钻孔 | `via_annular_ring` / `drill_to_copper` | `fatal` | 过孔单边环宽 `≥0.05 mm`（外径-内径 `≥0.10 mm`），孔壁到异网铜 `≥0.20 mm` |
 | 阻焊与装配 | `soldermask_bridge` / `paste_aperture` / `silk_on_pad` | `fatal` / `cost` | LDI 1:1 开窗（`0.00 mm` 补偿），绿油阻焊桥 `≥0.10 mm`（黑白油 `0.13 mm`） |
 | 线宽与拼板 | `trace_width` / `board_edge_margin` / `panel_spacing` / `vcut_margin` | `fatal` / `cost` | 线宽 `≥0.10 mm`；锣边 `≥0.20 mm`；V-CUT 距铜 `≥0.40 mm`；邮票孔间距 `≥1.60 mm` |
@@ -154,10 +154,17 @@ version: "2026.12-jlc-verified"
 source_url: "https://www.jlc.com/portal/vtechnology.html"
 
 min_pad_to_pad_mm: 0.10              # 官方 1oz 单双面板硬下限
-min_via_to_pad_mm: 0.10              # 过孔焊盘到异网焊盘最小间距（1oz 单双面 0.10 / 多层 0.09）
+min_via_to_pad_mm: 0.10              # 过孔焊盘到异网焊盘最小间距（1oz 全层 0.10）
 min_via_to_via_mm: 0.10              # 异网过孔焊盘边到边最小间距
 min_hole_to_hole_mm: 0.20            # 过孔孔边到孔边最小间隙
 min_annular_ring_mm: 0.05            # 过孔单边最小环宽（官方外径比内径大 ≥0.10mm，最小 0.15/0.25 合规）
+min_via_drill_mm: 0.15               # 常规过孔最小成品孔径（HDI 激光微孔 0.075 见 jlc_hdi）
+min_via_pad_mm: 0.25                 # 常规过孔最小外径（HDI 0.20 见 jlc_hdi）
+min_npth_annular_ring_mm: 0.45       # 无铜孔若带铜环时的最小单边环宽
+castellated_min_board_mm: 10.0       # 半孔单板最小长宽下限
+castellated_min_drill_mm: 0.50       # 半孔最小钻孔径
+castellated_copper_clearance_mm: 1.00 # 半孔到非半孔异网铜最小间距
+min_silk_text_height_mm: 1.00        # 丝印字符高度良率提示下限（高密 6 层为 0.86）
 min_pth_annular_ring_mm: 0.18        # 有铜插件孔单边焊环极限（双面 0.18 / 多层 0.15）
 min_pth_hole_to_hole_mm: 0.45        # 插件孔孔边到孔边最小间隙
 min_drill_to_copper_mm: 0.20         # 孔壁到铜最小距离
@@ -191,7 +198,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **484 项**）：干净 `pip install -e ".[dev]"` 环境为 **476 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **477 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **500 项**）：干净 `pip install -e ".[dev]"` 环境为 **492 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **493 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ---
 

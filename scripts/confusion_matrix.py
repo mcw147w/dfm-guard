@@ -212,7 +212,7 @@ def render_markdown(data: dict[str, Any]) -> str:
     rs = data["rule_level_summary"]
     tgt = data["acceptance_targets"]
     lines = [
-        "# 官方 JLCDFM / CAM 真值混淆矩阵评测报告",
+        "# 内置合成基线混淆矩阵评测报告（官方 JLCDFM 真值待扩充）",
         "",
         f"> 本文档由 `python scripts/confusion_matrix.py --manifest {data['manifest']} --write-md docs/CONFUSION_MATRIX.md` 自动生成。",
         f"> 验收红线：**板级 mortal FN ≤ `{tgt['max_mortal_fn']}`**、**规则级 mortal FN ≤ `{tgt['max_rule_mortal_fn']}`**、**板级 FP Rate < `{tgt['max_mortal_fp_rate']*100:.1f}%`**。",

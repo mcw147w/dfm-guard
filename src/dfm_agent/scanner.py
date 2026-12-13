@@ -11,7 +11,7 @@ from typing import Any, Iterable
 from . import rules as _rules  # noqa: F401
 from .config import load_config
 from .fixer import generate_fixes
-from .models import Geometry, ScanResult
+from .models import Geometry, ScanResult, is_copper_layer
 from .rules.base import registry as rule_registry
 
 
@@ -85,10 +85,24 @@ def scan(
     un_pads = sum(1 for p in geo.pads if not (p.net or "").strip())
     un_vias = sum(1 for v in geo.vias if not (v.net or "").strip())
     un_tracks = sum(1 for t in geo.tracks if not (t.net or "").strip())
-    if un_pads or un_vias or un_tracks:
+    un_zones = sum(1 for z in (getattr(geo, "zones", None) or []) if not (z.net or "").strip())
+    has_named_copper = (
+        any((p.net or "").strip() and is_copper_layer(p.layer) for p in geo.pads)
+        or any((v.net or "").strip() for v in geo.vias)
+        or any((t.net or "").strip() and is_copper_layer(t.layer) for t in geo.tracks)
+        or any((z.net or "").strip() and is_copper_layer(z.layer) for z in (getattr(geo, "zones", None) or []))
+    )
+    if un_pads or un_vias or un_tracks or un_zones:
         gstats["unassigned_net_pads"] = un_pads
         gstats["unassigned_net_vias"] = un_vias
         gstats["unassigned_net_tracks"] = un_tracks
+        un_cu = (
+            sum(1 for p in geo.pads if not (p.net or "").strip() and is_copper_layer(p.layer))
+            + un_vias
+            + sum(1 for t in geo.tracks if not (t.net or "").strip() and is_copper_layer(t.layer))
+            + sum(1 for z in (getattr(geo, "zones", None) or []) if not (z.net or "").strip() and is_copper_layer(z.layer))
+        )
+        gstats["unassigned_net_copper_checked"] = un_cu if has_named_copper else 0
     return ScanResult(
         geometry_stats=gstats,
         violations=violations,

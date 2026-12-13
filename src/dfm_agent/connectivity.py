@@ -4,8 +4,10 @@
   对指定网络集合中的铜层图元（Pad / Via / Track / Zone）建立电气连通图：
   - 两图元处于同一命名网络，且共享至少一个铜层（Via 与通孔焊盘跨全部铜层）；
   - 两图元精确几何距离 <= 1e-3 mm（接触或重叠），即视为电气连通；
-  - 用 Union-Find 计算修复前后的连通分量数：若某网络的连通分量数增加，
-    说明修复动作把原本连在一起的焊盘/走线/过孔/铺铜拉断了（产生开路）。
+  - 用 Union-Find 同时校验两道门禁：
+      1) 连通分量数不得上升；
+      2) 按焊盘分区（pad partitions）：修复前同属一个连通分量的任意 ≥2 个焊盘，
+         修复后必须仍归属同一连通分量（防止“拆断一对、误并另一对”导致 2→2 分量数不变而漏检开路）。
 """
 
 from __future__ import annotations
@@ -29,7 +31,19 @@ def _copper_prim_entries(
     target_nets: set[str] | None = None,
 ) -> dict[str, list[tuple[bool, str, tuple[float, float, float, float], list]]]:
     """按网络收集铜层图元：(is_all_layers, layer, aabb, shapes)。"""
-    by_net: dict[str, list[tuple[bool, str, tuple[float, float, float, float], list]]] = {}
+    raw = _copper_prim_entries_with_ids(geo, target_nets=target_nets)
+    return {
+        net: [(all_l, lyr, box, shs) for all_l, lyr, box, shs, _pid in entries]
+        for net, entries in raw.items()
+    }
+
+
+def _copper_prim_entries_with_ids(
+    geo: Geometry,
+    target_nets: set[str] | None = None,
+) -> dict[str, list[tuple[bool, str, tuple[float, float, float, float], list, str | None]]]:
+    """按网络收集铜层图元：(is_all_layers, layer, aabb, shapes, pad_id_or_none)。"""
+    by_net: dict[str, list[tuple[bool, str, tuple[float, float, float, float], list, str | None]]] = {}
 
     for pad in geo.pads:
         net = (pad.net or "").strip()
@@ -39,7 +53,7 @@ def _copper_prim_entries(
             continue
         sh = pad_shape(pad)
         box = shape_aabb(sh)
-        by_net.setdefault(net, []).append((is_through_pad(pad), str(pad.layer).lower(), box, [sh]))
+        by_net.setdefault(net, []).append((is_through_pad(pad), str(pad.layer).lower(), box, [sh], pad.id))
 
     for via in geo.vias:
         net = (via.net or "").strip()
@@ -47,7 +61,7 @@ def _copper_prim_entries(
             continue
         sh = via_pad_shape(via)
         box = shape_aabb(sh)
-        by_net.setdefault(net, []).append((True, "through", box, [sh]))
+        by_net.setdefault(net, []).append((True, "through", box, [sh], None))
 
     for tr in geo.tracks:
         net = (tr.net or "").strip()
@@ -65,7 +79,7 @@ def _copper_prim_entries(
             max(b[2] for b in boxes),
             max(b[3] for b in boxes),
         )
-        by_net.setdefault(net, []).append((False, str(tr.layer).lower(), box, shapes))
+        by_net.setdefault(net, []).append((False, str(tr.layer).lower(), box, shapes, None))
 
     for zone in geo.zones:
         net = (zone.net or "").strip()
@@ -75,18 +89,18 @@ def _copper_prim_entries(
             continue
         sh = Polygon(zone.pts)
         box = shape_aabb(sh)
-        by_net.setdefault(net, []).append((False, str(zone.layer).lower(), box, [sh]))
+        by_net.setdefault(net, []).append((False, str(zone.layer).lower(), box, [sh], None))
 
     return by_net
 
 
-def _count_components(
+def _union_find_roots(
     entries: list[tuple[bool, str, tuple[float, float, float, float], list]],
     tol: float = 1e-3,
-) -> int:
+) -> list[int]:
     n = len(entries)
-    if n <= 1:
-        return n
+    if n == 0:
+        return []
     parent = list(range(n))
 
     def find(x: int) -> int:
@@ -126,7 +140,39 @@ def _count_components(
         if connected:
             union(i, j)
 
-    return len({find(i) for i in range(n)})
+    return [find(i) for i in range(n)]
+
+
+def _count_components(
+    entries: list[tuple[bool, str, tuple[float, float, float, float], list]],
+    tol: float = 1e-3,
+) -> int:
+    n = len(entries)
+    if n <= 1:
+        return n
+    return len(set(_union_find_roots(entries, tol=tol)))
+
+
+def _pad_partitions(
+    geo: Geometry,
+    net: str,
+    tol: float = 1e-3,
+) -> list[set[str]]:
+    """返回指定网络中各连通分量所包含的焊盘 ID 集合列表（走线/过孔/铺铜仅作连通桥接）。"""
+    clean_net = (net or "").strip()
+    if not clean_net:
+        return []
+    raw = _copper_prim_entries_with_ids(geo, target_nets={clean_net}).get(clean_net, [])
+    if not raw:
+        return []
+    plain = [(all_l, lyr, box, shs) for all_l, lyr, box, shs, _pid in raw]
+    roots = _union_find_roots(plain, tol=tol)
+    groups: dict[int, set[str]] = {}
+    for idx, root in enumerate(roots):
+        pid = raw[idx][4]
+        if pid is not None:
+            groups.setdefault(root, set()).add(pid)
+    return list(groups.values())
 
 
 def net_components(
@@ -144,14 +190,48 @@ def find_broken_nets(
     after: Geometry,
     affected_nets: Iterable[str] | None = None,
 ) -> list[str]:
-    """对比修复前后连通分量数，返回被拉断（分量数上升）的网络列表。"""
+    """对比修复前后连通分量数及焊盘分区，返回被拉断的网络列表。"""
     nets = {n.strip() for n in affected_nets if n and n.strip()} if affected_nets is not None else None
     if nets is not None and not nets:
         return []
-    b_comp = net_components(before, target_nets=nets)
-    a_comp = net_components(after, target_nets=nets)
-    broken = [
-        net for net, a_cnt in a_comp.items()
-        if a_cnt > b_comp.get(net, a_cnt)
-    ]
+
+    b_raw = _copper_prim_entries_with_ids(before, target_nets=nets)
+    a_raw = _copper_prim_entries_with_ids(after, target_nets=nets)
+
+    broken: set[str] = set()
+    all_nets = set(b_raw) | set(a_raw)
+    for net in all_nets:
+        b_entries = b_raw.get(net, [])
+        a_entries = a_raw.get(net, [])
+        b_plain = [(e[0], e[1], e[2], e[3]) for e in b_entries]
+        a_plain = [(e[0], e[1], e[2], e[3]) for e in a_entries]
+
+        b_roots = _union_find_roots(b_plain)
+        a_roots = _union_find_roots(a_plain)
+        b_cnt = len(set(b_roots))
+        a_cnt = len(set(a_roots))
+        if a_cnt > b_cnt:
+            broken.add(net)
+            continue
+
+        # 按焊盘分区校验：修复前同属一个连通分量的任意 ≥2 个焊盘，修复后必须仍归属同一分量
+        b_groups: dict[int, set[str]] = {}
+        for idx, r in enumerate(b_roots):
+            pid = b_entries[idx][4]
+            if pid is not None:
+                b_groups.setdefault(r, set()).add(pid)
+        a_groups: dict[int, set[str]] = {}
+        for idx, r in enumerate(a_roots):
+            pid = a_entries[idx][4]
+            if pid is not None:
+                a_groups.setdefault(r, set()).add(pid)
+        a_parts = list(a_groups.values())
+
+        for bp in b_groups.values():
+            if len(bp) < 2:
+                continue
+            if not any(bp <= ap for ap in a_parts):
+                broken.add(net)
+                break
+
     return sorted(broken)

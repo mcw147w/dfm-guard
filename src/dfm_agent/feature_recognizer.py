@@ -471,3 +471,11 @@ def recognize_features(geo: Geometry) -> FeatureReport:
     tags.extend(detect_fiducials(geo))
     tags.extend(detect_thermal_pads(geo))
     return FeatureReport(tags=tags)
+def get_feature_report(geo: Geometry) -> FeatureReport:
+    """带缓存的特征识别入口：单次扫描内在同一 Geometry 实例上只运行一次。"""
+    cached = geo.__dict__.get("_feature_report")
+    if isinstance(cached, FeatureReport):
+        return cached
+    rep = recognize_features(geo)
+    geo.__dict__["_feature_report"] = rep
+    return rep

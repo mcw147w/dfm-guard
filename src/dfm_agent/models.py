@@ -70,6 +70,7 @@ class Pad:
     hole_length: float | None = None    # 槽孔（Slot/Oval）长轴 mm；> hole_diameter 时按胶囊槽孔建模
     hole_angle: float = 0.0             # 槽孔相对焊盘局部 X 轴的旋转角（度，如 epcb2 relativeAngle=90）
     plated: bool = True                 # False = NPTH 无铜安装孔，不进入有铜焊环检查
+    plating_unknown: bool = False       # True = EDA 未返回镀层标志（三态未知，零环宽降级 DELAY 人工确认）
     component: str = ""                 # 所属器件/封装位号（非空时禁止拆散单动焊盘）
 
 
@@ -502,3 +503,18 @@ def net_relation(a: str | None, b: str | None) -> str:
     if not na or not nb:
         return "unknown"
     return "same" if na == nb else "diff"
+def copper_relation(a: str | None, b: str | None) -> str:
+    """判定两个铜图元是否按异网执行安全间距检查。
+
+    与 net_relation 的差异：
+      - 双方均有命名网络：同网返回 "same"，异网返回 "diff"；
+      - 双方均为空网络：返回 "unknown"（保持跳过，避免无网机械孔互相误报）；
+      - 一方有网络、一方空网络：返回 "diff"（必须按异网检查，防空网铜环/过孔距有网铜短路漏报）。
+    """
+    na = (a or "").strip()
+    nb = (b or "").strip()
+    if na and nb:
+        return "same" if na == nb else "diff"
+    if not na and not nb:
+        return "unknown"
+    return "diff"
