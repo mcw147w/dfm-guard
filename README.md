@@ -1,13 +1,13 @@
-# dfm-guard · 嘉立创拼板降本求解与产线 DFM 预检工具
+# dfm-guard · AI 画板后的 PCB 制造门禁（嘉立创 DFM 预检与拼板降本引擎）
 
-> 面向**工具生态赛道**的确定性 PCB 制造前端引擎：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路与 `<0.40mm` 板边 DFM 冲突联动）+ **13 条嘉立创产线工艺预检与防断网安全子集写回** + **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
+> 面向**工具生态赛道**的确定性 PCB 制造前端引擎：**下单前 13 条嘉立创产线工艺硬校验 + 防断网安全子集写回**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
-**对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
+**对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-383%20passed%20%7C%207%20skipped-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-386%20passed%20%7C%207%20skipped-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则与-smt-预审)
@@ -17,13 +17,12 @@
 ## 30 秒看懂价值
 
 - **开箱零客户端依赖**：`--project` 在无 `lceda-pro` 桌面端时**自动离线回退解析 `.epcb2`**（含内嵌封装库全展开、底层 Y 镜像旋转、6 层内电层隔离与 45° 旋转焊盘精确 OBB）；开启 GitHub Pages 即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)。
-- **3 行命令跑通核心闭环**：
+- **30 秒一键体验完整闭环**（坏板扫描 → 自动修复 → 复扫归零 → `.eprj3` 离线直读 → 拼板降本）：
   ```bash
   pip install -e ".[dev]"
-  dfm-guard scan --geometry cases/official/extracted.json --smt-audit --sarif out/dfm.sarif --out out/official
-  dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html
+  python scripts/demo_30s.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；官方 6 层 **36 MB Intel H610 主板**（6,485 焊盘 / 6,646 过孔 / 32,427 走线）全量离线解析 + 13 条规则扫描仅 **4.14 s**；**383 passed, 7 skipped**（共 **393 项**测试）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；**386 passed, 7 skipped**（共 **393 项**测试）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -80,6 +79,42 @@ dfm-guard mcp
 
 ---
 
+## 三个可运行的测试案例（含预期结果）
+
+所有案例均可在无桌面客户端环境下直接运行，预期数字由 `tests/test_cases.py` 与 `scripts/doc_consistency_audit.py` 双重锁死：
+
+| 案例 | 运行命令 | 修复前预期结果 | `--apply` 自动修复后预期 |
+|---|---|---|---|
+| **案例 1：间距/线宽坏板** (`case1_clearance`) | `dfm-guard run case1_clearance --apply` | **共 3 条**（致命 **3** / 加价 0 / 拖延 0） | 已应用 **3/3（100%）** → 修复后 **0 条**，新增回归 **0** |
+| **案例 2：阻焊与装配混合板** (`case2_mask`) | `dfm-guard run case2_mask --apply` | **共 3 条**（致命 **1** / 加价 **2** / 拖延 0） | 已应用 **2/3（66.7%）**，转人工 **1 条** → 修复后 **1 条（致命 0 / 加价 1）**，新增回归 **0** |
+| **案例 3：合规基准板** (`case3_baseline`) | `dfm-guard run case3_baseline` | **共 0 条**（零误报，退出码 `0`） | 无需修复（验证不误报） |
+
+> 另附真实 `.eprj3` 工程离线直读：`dfm-guard scan --project third_party/aidileide/case1-blink-baseline/blink.eprj3 --out out/blink`（自动离线展开 `.epcb2` 内嵌封装库，无需启动客户端）。
+
+---
+
+## 目标验收表
+
+所有「实测值」均为本机实跑产出，无估算：
+
+| 指标 | 目标值 | 实测值 | 验证方式 |
+|---|---|---|---|
+| 单元 / 集成测试 | 全绿 | **393 collected**（**386 passed** / 7 skipped 需本机桌面端 / 0 failed） | `pytest tests/ -q` |
+| 连续开发记录 | 真实连续 Commit | **70+ commits**（按功能切分演进） | `git rev-list --count HEAD` |
+| 工艺规则数量 | ≥ 10 条 | **13 条**（+ 4 套嘉立创工艺预设） | `dfm-guard rules` |
+| 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
+| 案例 2 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 1 / 加价 2）→ 致命 0**（2/3 自动，1 转人工，0 回归） | `dfm-guard run case2_mask --apply` |
+| 案例 3 误报数 | 0 条 | **0 条**（退出码 0） | `dfm-guard run case3_baseline` |
+| 单板扫描性能（官方 4 层板） | ≤ 30 s | **~130 ms**（0 违例，SMT 预审通过） | `dfm-guard scan --geometry cases/official/extracted.json --smt-audit` |
+| 极限压测（1 万焊盘带修复） | ≤ 30 s | **4.71 s**（21×600 顶点铺铜 **112 ms**，8k 网络连通门禁 **123 ms**） | `python synth_pcb/bench_perf_cliffs.py` |
+| 合成基准双轨精度（`synth_pcb`） | Recall 100% / 零禁止误报 | `extracted.json` 与 `.eprj3` 双轨 **Recall=1.00 / F2=1.00 / FFP=0** | `python synth_pcb/run_deep_eval.py` |
+| 结果确定性 | 同输入逐字节一致 | **通过**（`--deterministic` 两次输出 SHA-256 一致） | `python scripts/self_audit.py` |
+| 写回安全边界 | 官方校验零新增错误 | **通过**（`copy-first` + 纯 LF，`lceda-pro format validate` 增量 `+0`） | `pytest tests/test_project_writer.py -v` |
+| 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 13 个确定性工具，支持 Agent 直接调用） | `pytest tests/test_mcp_server.py -v` |
+| 多厂商模型兼容性 | 仅计实测通过 | **已实测 1 家（Gemini 4 / Antigravity）**，其余见 `docs/SUBMIT.md` §3 | `docs/SUBMIT.md` |
+
+---
+
 ## 真实官方板离线实测
 
 直接拉取嘉立创官方 `easyeda/easyeda-viewer/samples` 真板验证离线解析、内嵌封装展开与 OBB 精度（详见 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md)）：
@@ -102,6 +137,8 @@ dfm-guard mcp
 | 钻孔 | `via_annular_ring` / `drill_to_copper` | `fatal` | 过孔单边环宽 `≥0.05 mm`（外径-内径 `≥0.10 mm`），孔壁到异网铜 `≥0.20 mm` |
 | 阻焊与装配 | `soldermask_bridge` / `paste_aperture` / `silk_on_pad` | `fatal` / `cost` | LDI 1:1 开窗（`0.00 mm` 补偿），绿油阻焊桥 `≥0.10 mm`（黑白油 `0.13 mm`） |
 | 线宽与拼板 | `trace_width` / `board_edge_margin` / `panel_spacing` / `vcut_margin` | `fatal` / `cost` | 线宽 `≥0.10 mm`；锣边 `≥0.20 mm`；V-CUT 距铜 `≥0.40 mm`；邮票孔间距 `≥1.60 mm` |
+
+> **关于丝印字高告警（`silk_on_pad`）**：字符高度检查（默认 `< 1.00 mm`）属于 `cost` 良率提示而非 `fatal` 退单项；高密板常见 `0.86 mm` 位号字，可通过工艺配置项 `min_silk_text_height_mm`（如设为 `0.80`）按板厂偏好灵活放宽，不干扰 `fatal` 门禁。
 
 **SMT 贴片预审（`--smt-audit`）**：同步检查导轨夹持区（3mm 避让与 5mm 工艺边保护）、细间距激光钢网厚度（0.10 / 0.12 mm）、**盘中孔（Via-in-Pad，2/4 层提醒 vs 6 层免费）**、**`<0.30 mm` 高密小孔径过孔加价界限**、双面贴片阴阳拼省费（支持 `--region cn|intl` 双口径）以及基础库/扩展库换料费核对。
 
@@ -152,7 +189,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测：**383 passed, 7 skipped**（共 **393 项**，`7 skipped` 均为依赖本机 `lceda-pro` 桌面客户端的集成校验用例）。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测：**386 passed, 7 skipped**（共 **393 项**，`7 skipped` 均为依赖本机 `lceda-pro` 桌面客户端的集成校验用例）。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ---
 
