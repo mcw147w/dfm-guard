@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0] - 2026-12-13 (弱项转强项：离线可视化工作台 + Agent MCP 闭环 + 真板分栏真值 + 自定义规则 SDK)
+
+### Added
+- **WP1 零安装单文件离线可视化工作台**：新增 `src/dfm_agent/workbench.py` 与 `dfm-guard demo --geometry <file> --out <html_path>`；单文件零 CDN / 零网络请求（<2 MB），内嵌扫描 JSON、左侧交互式板图 SVG 与可点击违例热点、右侧违例明细（实测/阈值/依据/修复建议）、顶部一键切换「修复前 / 修复后」与底部拼板 TOP-3 卡片（含面积估算免责声明）；随仓库预生成 `docs/demo/workbench.html`。
+- **WP2 Agent 端到端 MCP 闭环与诚实兼容记录**：新增 `scripts/agent_demo.py`（真实 stdio JSON-RPC 2.0 固定 4 步：`dfm_scan` 3 fatal → `apply_fixes` 3/3 → 复验 0 fatal → `panelize_solve` TOP-3）、`docs/AGENT_DEMO.md`、实测记录 `docs/compatibility/gemini_antigravity.md`，以及诚实标注 `待真机实测` 的 `deepseek_template.md` / `claude_code_template.md`；`SKILL.md` 新增四步制造门禁 MCP 工作流。
+- **WP3 官方 JLCDFM 三向对账与真板分栏混淆矩阵**：新增 `src/dfm_agent/jlcdfm_diff.py`、`scripts/jlcdfm_diff.py`、`dfm-guard diff-jlcdfm` 子命令与示例报告 `data/sample_jlcdfm_report.json`，支持 CSV/JSON 导入并输出零 CDN 三栏离线 HTML（`both` / `official_only` / `dfm_guard_only`）；`data/jlcdfm_ground_truth_template.yaml` 扩充 10 块 MD5 去重真实 LCEDA 导出板人工几何复核（`manual_senior_review`，不冒充官方 JLCDFM）并保留 3 块 `pending_jlcdfm_label` 真板队列；`scripts/confusion_matrix.py` 升级为合成基线（6 块）与真实开源板抽检（10 块）双栏分列统计。
+- **WP4 规则覆盖矩阵与自定义规则 SDK（保持 13 条内置规则红线不变）**：新增 `src/dfm_agent/rules/custom.py`，为 `scan` / `ci` / `rules` 新增 `--rules-dir` 动态加载本地 `Rule` 子类且严格隔离不污染全局 13 条内置规则；新增 `docs/COVERAGE_MATRIX.md`（JLCDFM 15 大类覆盖映射 + 30 行自定义规则示例）。
+- **WP5/WP6 文档同步与验收门禁**：新增 `tests/test_v030_weakness_to_strength.py`（6 项端到端测试，全量 506 collected / 499 passed / 7 skipped），统一升级版本至 `0.3.0` 并更新 `README.md`、`docs/VIDEO-SCRIPT.md`、`docs/SUBMIT.md`。
+
+## [0.2.1] - 2026-12-13 (技术冻结版)
+
+### 工艺口径显式拆分与版本冻结
+- **6L / HDI 内层孔到铜保守取值显式配置化**：`config/jlc_6layer.yaml` 与 `config/jlc_hdi.yaml` 显式拆分 `min_drill_to_copper_inner_track_mm: 0.17` 与 `min_drill_to_copper_inner_pad_mm: 0.20`（铺铜同 `0.20`，保留 `min_drill_to_copper_inner_mm` 向后兼容回退），并在 `docs/RULE-TO-JLC-SPEC.md` 标注为保守取值。
+- **版本号统一冻结**：`pyproject.toml`、`src/dfm_agent/__init__.py`、`README.md` 统一升级至 **`0.2.1`**，后续仅做参赛材料/演示视频与文档完善。
+- **实测基线归档**：同步更新 `docs/BENCHMARKS.md`（官方 4L 参考板、4.7 MB `.epcb2` 真板 `0 fatal / 52 cost`、1 万焊盘带修复与 8k 连通性门禁）与 `docs/VIDEO-SCRIPT.md`（5 分钟可执行录屏分镜清单）。
+
 ## [0.2.0] - 2026-12-13 (v19 严格审计修复 WP1–WP6)
 
 ### 工程漏报与误报修复（保持 13 条注册规则不变）

@@ -77,6 +77,7 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件（.dfm-baseline.json），抑制存量违例并仅门禁新增问题")
     s.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略：fatal(默认) | new(有新增违例即红) | new-fatal(仅新增致命红) | all")
     s.add_argument("--smt-audit", action="store_true", help="附加嘉立创 SMT 贴片可制造性预审（夹持区避让、细间距钢网厚度推荐与炉前清单）")
+    s.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 13 条规则）")
     s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
 
     # ---- run（案例快捷方式）----
@@ -115,6 +116,7 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("--junit", metavar="XML", default=None, help="导出 JUnit XML 报告供 GitLab CI / Jenkins / GitHub Actions 展示")
     c.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件抑制存量违例")
     c.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略")
+    c.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 13 条规则）")
     c.add_argument("--exe", default=None)
 
     # ---- fix（无人闭环：扫描 -> 事务安全修复 -> 写回副本 -> 官方校验 -> 复扫对比）----
@@ -144,6 +146,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rl = sub.add_parser("rules", help="列出全部已注册规则（支持 --profile 与 --json 导出规则注册表）")
     rl.add_argument("--config", default=None, help="工艺配置文件")
     rl.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    rl.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：附带列出本地自定义规则目录中的扩展规则")
     rl.add_argument("--json", action="store_true", help="输出机器可读 JSON 规则注册表")
     e = sub.add_parser("explain", help="解释一条规则")
     e.add_argument("rule_id")
@@ -310,6 +313,26 @@ def _build_parser() -> argparse.ArgumentParser:
         "mcp",
         help="启动零依赖 stdio MCP Server（暴露 DFM 扫描、拼板求解、多板混拼与安全写回工具）",
     )
+
+    # ---- demo（零安装单文件离线可视化工作台）----
+    dm = sub.add_parser("demo", help="生成零安装单文件离线 HTML 可视化工作台（板图热点 + 修复前后对比 + 拼板 TOP-3）")
+    dm.add_argument("--geometry", required=True, metavar="FILE", help="离线几何快照（.json 或 .epcb2）")
+    dm.add_argument("--out", default="out/workbench.html", metavar="HTML", help="输出单文件 HTML 路径（默认 out/workbench.html）")
+    dm.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    dm.add_argument("--qty", type=int, default=30, help="拼板目标数量（默认 30）")
+    dm.add_argument("--cut", choices=["vcut", "stamp", "none"], default="vcut", help="拼板分板工艺（默认 vcut）")
+    dm.add_argument("--thickness", type=float, default=1.6, help="板厚 mm（默认 1.6）")
+    dm.add_argument("--json", action="store_true", help="打印摘要 JSON 到 stdout")
+
+    # ---- diff-jlcdfm（官方 JLCDFM 结果三向差分对账）----
+    dj = sub.add_parser("diff-jlcdfm", help="将 dfm-guard 扫描结果与官方 JLCDFM 导出（CSV/JSON）做三向对账并输出三栏离线 HTML")
+    dj.add_argument("--geometry", required=True, metavar="FILE", help="工程几何快照（.json 或 .epcb2）")
+    dj.add_argument("--jlcdfm", required=True, metavar="FILE", help="官方 JLCDFM 导出报告（.csv 或 .json）")
+    dj.add_argument("--out", default="out/jlcdfm_diff.html", metavar="HTML", help="输出三栏离线 HTML 路径")
+    dj.add_argument("--json-out", default=None, metavar="JSON", help="可选：写出结构化差分 JSON 路径")
+    dj.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    dj.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：附加自定义规则目录")
+    dj.add_argument("--json", action="store_true", help="打印差分 JSON 到 stdout")
 
     sub.add_parser("version", help="打印版本")
 
@@ -510,9 +533,19 @@ def cmd_scan(args: argparse.Namespace) -> int:
             return 1
         return apply_gate_rc
 
+    extra_rules = None
+    if getattr(args, "rules_dir", None):
+        from .rules.custom import load_custom_rules
+        try:
+            extra_rules = load_custom_rules(args.rules_dir)
+        except Exception as exc:
+            print(f"[自定义规则加载失败] {exc}", file=sys.stderr)
+            return 2
+
     result = scan(
         geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip),
         with_fixes=not args.no_fix,
+        extra_rules=extra_rules,
     )
     det = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det)
@@ -710,7 +743,15 @@ def cmd_ci(args: argparse.Namespace) -> int:
     except ExtractError as exc:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
-    result = scan(geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip))
+    extra_rules = None
+    if getattr(args, "rules_dir", None):
+        from .rules.custom import load_custom_rules
+        try:
+            extra_rules = load_custom_rules(args.rules_dir)
+        except Exception as exc:
+            print(f"[自定义规则加载失败] {exc}", file=sys.stderr)
+            return 2
+    result = scan(geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip), extra_rules=extra_rules)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     det_ci = getattr(args, "deterministic", False)
@@ -1118,6 +1159,15 @@ def cmd_rules(args: argparse.Namespace) -> int:
     cfg_path = getattr(args, "config", None)
     profile = getattr(args, "profile", None)
     as_json = bool(getattr(args, "json", False))
+    rules_dir = getattr(args, "rules_dir", None)
+    extra_rules = []
+    if rules_dir:
+        from .rules.custom import load_custom_rules
+        try:
+            extra_rules = load_custom_rules(rules_dir)
+        except Exception as exc:
+            print(f"[自定义规则加载失败] {exc}", file=sys.stderr)
+            return 2
     cfg = None
     if cfg_path or profile or as_json:
         try:
@@ -1128,7 +1178,7 @@ def cmd_rules(args: argparse.Namespace) -> int:
 
     if as_json:
         entries = []
-        for r in registry.all():
+        for r in list(registry.all()) + list(extra_rules):
             eff_sev = severity_for(cfg, r.id, r.default_severity).value if cfg else r.default_severity.value
             basis_txt = r.format_basis(cfg) if hasattr(r, "format_basis") else r.basis
             entries.append({
@@ -1155,12 +1205,14 @@ def cmd_rules(args: argparse.Namespace) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
-    if cfg is not None:
-        all_r = registry.all()
-        print(f"已注册规则 {len(all_r)} 条（预设: {profile or 'custom'}）\n")
+    if cfg is not None or extra_rules:
+        eff_cfg = cfg if cfg is not None else load_config()
+        all_r = list(registry.all()) + list(extra_rules)
+        extra_note = f"（含 {len(extra_rules)} 条自定义规则）" if extra_rules else ""
+        print(f"已注册规则 {len(all_r)} 条{extra_note}（预设: {profile or 'jlc_default'}）\n")
         for r in all_r:
-            sev = severity_for(cfg, r.id, r.default_severity).value
-            basis = r.format_basis(cfg) if hasattr(r, "format_basis") else r.basis
+            sev = severity_for(eff_cfg, r.id, r.default_severity).value
+            basis = r.format_basis(eff_cfg) if hasattr(r, "format_basis") else r.basis
             print(f"  {r.id:<22} [{sev:<5}] {r.name}")
             print(f"    依据: {basis}")
         return 0
@@ -1821,6 +1873,77 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return rep.exit_code()
 
 
+def cmd_demo(args: argparse.Namespace) -> int:
+    from .workbench import write_workbench_html
+
+    try:
+        out_path, data = write_workbench_html(
+            args.geometry,
+            args.out,
+            profile=getattr(args, "profile", None),
+            qty=int(getattr(args, "qty", 30)),
+            cut=getattr(args, "cut", "vcut"),
+            thickness_mm=float(getattr(args, "thickness", 1.6)),
+        )
+    except Exception as exc:
+        print(f"[工作台生成失败] {exc}", file=sys.stderr)
+        return 2
+
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "html": str(out_path),
+            "size_bytes": out_path.stat().st_size,
+            "board_name": data["board_name"],
+            "profile": data["profile"],
+            "before": data["before"]["summary"],
+            "after": data["after"]["summary"],
+            "applied_fixes_count": data["applied_fixes_count"],
+            "panel_plans_count": len(data["panel_plans"]),
+        }, ensure_ascii=False, indent=2))
+    else:
+        b = data["before"]["summary"]
+        a = data["after"]["summary"]
+        print(f"已生成离线可视化工作台: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+        print(f"修复前: {b['total']} 项 (fatal {b['fatal']}) -> 修复后: {a['total']} 项 (fatal {a['fatal']})")
+        print(f"拼板推荐: TOP-{len(data['panel_plans'])} 方案（目标 {data['qty']} 片）")
+    return 0
+
+
+def cmd_diff_jlcdfm(args: argparse.Namespace) -> int:
+    from .epcb2 import parse_epcb2, to_geometry_dict
+    from .extractor import from_dict, from_json_file
+    from .jlcdfm_diff import compare_jlcdfm, load_jlcdfm_report, write_jlcdfm_diff_html
+
+    try:
+        p = Path(args.geometry)
+        geo = from_dict(to_geometry_dict(parse_epcb2(p))) if p.suffix.lower() == ".epcb2" else from_json_file(p)
+        prof = getattr(args, "profile", None)
+        cfg = load_config(profile=prof)
+        extra_rules = None
+        if getattr(args, "rules_dir", None):
+            from .rules.custom import load_custom_rules
+            extra_rules = load_custom_rules(args.rules_dir)
+        scan_res = scan(geo, cfg=cfg, extra_rules=extra_rules)
+        official_items = load_jlcdfm_report(args.jlcdfm)
+        diff = compare_jlcdfm(scan_res, official_items, board_name=p.name, profile=prof or "jlc_default")
+        html_path = write_jlcdfm_diff_html(diff, args.out)
+        if getattr(args, "json_out", None):
+            jp = Path(args.json_out)
+            jp.parent.mkdir(parents=True, exist_ok=True)
+            jp.write_text(json.dumps(diff, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+    except Exception as exc:
+        print(f"[JLCDFM 对账失败] {exc}", file=sys.stderr)
+        return 2
+
+    if getattr(args, "json", False):
+        print(json.dumps({**diff, "html": str(html_path)}, ensure_ascii=False, indent=2))
+    else:
+        s = diff["summary"]
+        print(f"已生成官方 JLCDFM 三向对账报告: {html_path}")
+        print(f"双方共同检出: {s['both_rule_count']} 类 | 仅官方检出: {s['official_only_rule_count']} 类 (内置外 {s['official_only_out_of_scope_count']}) | 仅 dfm-guard: {s['dfm_guard_only_rule_count']} 类")
+    return 0
+
+
 def cmd_mcp(_: argparse.Namespace) -> int:
     from .mcp_server import serve_stdio
 
@@ -1859,6 +1982,8 @@ def main(argv: list[str] | None = None) -> int:
         "cost": cmd_cost,
         "panelize": cmd_panelize,
         "mix-panel": cmd_mix_panel,
+        "demo": cmd_demo,
+        "diff-jlcdfm": cmd_diff_jlcdfm,
         "mcp": cmd_mcp,
         "baseline": cmd_baseline,
         "doctor": cmd_doctor,

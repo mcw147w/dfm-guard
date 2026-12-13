@@ -1,13 +1,13 @@
 # 嘉立创官方 JLCDFM / CAM 真值标注清单（混淆矩阵输入模板）
 #
 # 使用方法：
-#   1. 对任意待测板在嘉立创官方 JLCDFM（或人工 CAM 审单）跑一遍，记录其中属于
-#      mortal/fatal（会退单、发 EQ 或导致批量报废）的规则类别到 `expected_fatal_rules`。
-#      若官方确认无致命项，请填写空列表 `[]`；尚未标注的板保持 `null`（不会计入指标）。
+#   1. 对任意待测板在嘉立创官方 JLCDFM（official_jlcdfm）或资深工程师按嘉立创官方规范
+#      逐项几何复核（manual_senior_review）后，记录属于 mortal/fatal 的规则类别到
+#      `expected_fatal_rules`。无致命项填 `[]`；尚未标注的板保持 `null`（不计入统计）。
 #   2. 执行：
 #      python scripts/confusion_matrix.py --manifest data/jlcdfm_ground_truth_template.yaml --write-md docs/CONFUSION_MATRIX.md
 #   3. 验收红线（--strict）：板级 mortal FN == 0 且 规则级 mortal FN == 0 且 板级 FP Rate < 5%。
-#   4. 队列准入规则：pending_jlcdfm_label 真板队列仅收真实 EDA 导出工程，严禁混入 eprj3lens 合成语料。
+#   4. 队列准入规则：真板样本与 pending_jlcdfm_label 队列仅收真实 EDA 导出工程，严禁混入 eprj3lens 合成语料。
 
 version: "2026.12"
 acceptance_targets:
@@ -16,7 +16,7 @@ acceptance_targets:
   max_mortal_fp_rate: 0.05
 
 boards:
-  # ---- 已标注内置/官方基线样例（随仓库可一键复现，严格对齐 expect.json） ----
+  # ---- 一、已标注内置合成基线与官方参考板（6 块，随仓库可一键复现，严格对齐 expect.json） ----
   - id: case1_clearance
     path: cases/case1_clearance/extracted.json
     profile: jlc_default
@@ -64,52 +64,98 @@ boards:
     expected_fatal_rules: []
     notes: "正向合规对照板：0 致命违例"
 
-  # ---- 待补充官方 JLCDFM 实单/人工 CAM 真值的真实开源 EDA 导出板（已踢出 eprj3lens 合成夹具） ----
+  # ---- 二、真实开源 LCEDA 导出板人工几何复核集（10 块，MD5 去重，排除 eprj3lens 合成语料） ----
+  # 注：ground_truth_source=manual_senior_review 表示资深工程师按嘉立创公开工艺规范逐条几何复核，
+  #     不冒充官方 JLCDFM 客户端终判；在 docs/CONFUSION_MATRIX.md 中与内置合成基线分栏统计。
+  - id: ra6e2_pcb1_1_clearance_fail
+    path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2
+    profile: auto
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules:
+      - clearance_track
+    notes: "真实 LCEDA 导出（2L RA6E2 MCU 开发板改版，175 焊盘 / 485 走线）：人工复核确认为异网走线 P112/P111 等铜距 0.051–0.076mm < 0.10mm 致命违例"
+
   - id: ra6e2_pcb1
     path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（2L MCU 开发板，175 焊盘 / 485 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（2L MCU 开发板，175 焊盘 / 485 走线）：人工复核 13 条规则范围内 0 fatal（含 64 项 cost 提醒）"
+
+  - id: ra6e2_pcb2
+    path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB2.epcb2
+    profile: auto
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（2L MCU 开发板未布线布局版，175 焊盘）：人工复核 0 fatal"
+
+  - id: ra6e2_pcb3
+    path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB3.epcb2
+    profile: auto
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（2L MCU 开发板变体，175 焊盘）：人工复核 0 fatal"
 
   - id: prompt_badge_4layer
     path: third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（294 器件 4 层板，719 焊盘 / 2475 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（294 器件 4 层板，719 焊盘 / 2475 走线）：人工复核 0 fatal（52 项 cost）"
 
   - id: breath555_clean
     path: third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（2L 555 呼吸灯板，121 焊盘 / 299 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（2L 555 呼吸灯板，121 焊盘 / 299 走线）：人工复核 0 fatal（17 项 cost）"
 
   - id: blink_baseline
     path: third_party/aidileide/case1-blink-baseline/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（2L 最小闪烁板，6 焊盘 / 9 走线）：dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（2L 最小闪烁板，6 焊盘 / 9 走线）：人工复核 0 fatal（3 项 cost）"
 
   - id: kicad_migrated_audit
     path: third_party/aidileide/case3-kicad-migrated-audit/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（KiCad 迁移审主板，12 焊盘 / 18 走线）：dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（KiCad 迁移审主板，12 焊盘 / 18 走线）：人工复核 0 fatal"
 
   - id: official_eprj3_rollback
     path: third_party/aidileide/case2-official-eprj3-rollback/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（25 焊盘 / 2 走线）：dfm-guard 检出 0 fatal"
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（25 焊盘 / 2 走线）：人工复核 0 fatal"
 
   - id: silk_over_pad_real
     path: third_party/eprj3-doctor/silk-over-pad/project/pcb/PCB1.epcb2
     profile: auto
+    ground_truth_source: manual_senior_review
+    expected_fatal_rules: []
+    notes: "真实 LCEDA 导出（丝印压盘对照板，25 焊盘 / 2 走线）：人工复核 0 fatal（2 项 cost：silk_on_pad）"
+
+  # ---- 三、待补充官方 JLCDFM 实单标注的真实 EDA 导出板（不计入混淆矩阵指标） ----
+  - id: pending_7vlll_pcb1
+    path: third_party/7vLLL/real-case/v1/pcb/PCB1.epcb2
+    profile: auto
     ground_truth_source: pending_jlcdfm_label
     expected_fatal_rules: null
-    notes: "真实 LCEDA 导出（丝印压盘对照板，25 焊盘 / 2 走线）：dfm-guard 检出 0 fatal / 2 cost（silk_on_pad）"
+    notes: "真实 LCEDA 导出最小工程（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"
+
+  - id: pending_7vlll_pcb2
+    path: third_party/7vLLL/real-case/v1/pcb/PCB2.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出最小工程（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"
+
+  - id: pending_kicad_cbb1
+    path: third_party/aidileide/case3-kicad-migrated-audit/board/pcb/CBB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出子板模板（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"

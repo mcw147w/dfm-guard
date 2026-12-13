@@ -70,6 +70,18 @@
 - **95×90mm 2层 1oz 绿油**（命中 100×100 特价框）：5 片有铅喷锡 **¥5** / 无铅喷锡 **¥15** / 沉金 **¥140**。
 - **140×110mm 4层 2oz 黑油**（触发厚铜 + 黑油 + 超特价框 3 项预警）：自动提示 2oz 线宽/线距放宽至 0.15~0.20mm 及 `jlc_black_mask` 预设扫描。
 
+## 五、v0.2.1 冻结基线实测复跑（可复现）
+
+在 `v0.2.1`（500 项测试全绿、含审计 v2 全部 WP1–WP6 修复）下，使用标准命令复跑结果如下：
+
+| 压测项 | 复现命令 | 实测结果 | 备注 |
+|---|---|---|---|
+| 官方 4 层参考板（缓存快照） | `python scripts/benchmark.py --all` | **78–91 ms**（0 违例） | 缓存快照不含铺铜/丝印/孔 |
+| 真实 4.7 MB `.epcb2`（294 器件 4 层板） | `parse_epcb2` + `scan(..., profile="jlc_4layer")` | **634–718 ms** 扫描（**0 fatal / 52 cost**） | 含完整铺铜/丝印/槽孔展开 |
+| 10,000 焊盘带自动修复 | `python synth_pcb/bench_perf_cliffs.py` | **1.24–1.80 s**（3,937 修复） | 稳低于 `< 5 s` 性能门禁 |
+| 21 块 × 600 顶点复杂铺铜 | `python synth_pcb/bench_perf_cliffs.py` | **80 ms** | 边索引 + 图元网格 |
+| 8,000 图元网络连通性门禁 | `python synth_pcb/bench_perf_cliffs.py` | **186 ms** | 含按焊盘分区（pad partition）校验 |
+
 ### 官方参考来源
 - 嘉立创多层 PCB 工艺能力参数：<https://www.jlc.com/portal/vtechnology.html>
 - 嘉立创 V 割拼板制作规范：<https://m.jlc.com/portal/server_guide_50227.html>

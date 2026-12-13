@@ -37,7 +37,7 @@
 | 4 | 真实连续的 Commit 记录 | ✅ 完成 | 持续按功能切分提交（70+ commits），含完整开发演进 |
 | 5 | 至少 **3 个可运行的测试案例** | ✅ 完成 | `case1_clearance` / `case2_mask` / `case3_baseline` |
 | 6 | README 写明**安装步骤** | ✅ 完成 |「快速上手」章节：Python 3.10+、`pip install -e ".[dev]"`、`python scripts/demo_30s.py` |
-| 7 | README 写明**运行命令** | ✅ 完成 |「快速上手」+ `docs/CLI_REFERENCE.md`：16 个子命令 + 参数表 + 退出码 |
+| 7 | README 写明**运行命令** | ✅ 完成 |「快速上手」+ `docs/CLI_REFERENCE.md`：18 个子命令 + 参数表 + 退出码 |
 | 8 | README 写明**各案例预期结果** | ✅ 完成 | `README.md` →「三个可运行的测试案例（含预期结果）」 |
 | 9 | 项目**演示视频**（评审期可访问） | ⬜ 待办 | 未录制。要求：3~5 分钟，不露脸，不需专业剪辑 |
 | 10 | README 完整保留话题 `#嘉立创EDA AI生态热身赛` | ✅ 完成 | 出现在开头标签区、每份报告的 HTML 页脚、README 结尾 |
@@ -60,10 +60,10 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 # 2. 确认环境
 $env:PYTHONPATH = "$PWD\src"
 python --version                # 3.10+
-dfm-guard version               # dfm-guard 0.1.0
+dfm-guard version               # dfm-guard 0.3.0
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 492 passed, 8 skipped (clean .[dev]) / 493 passed, 7 skipped (with .[dev,bench]) — 500 collected
+python -m pytest tests/ -q      # 498 passed, 8 skipped (clean .[dev]) / 499 passed, 7 skipped (with .[dev,bench]) — 506 collected
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -82,7 +82,7 @@ $env:PYTHONUTF8 = "1"
 | 2:45–3:15 | **案例 2**：3 条（致命 1 / 加价 2），演示「安全降级转人工」 | `dfm-guard run case2_mask --apply` |
 | 3:15–3:35 | **案例 3**：合规板 0 条，证明不误报 | `dfm-guard run case3_baseline` |
 | 3:35–4:00 | **CI 门禁 & 离线 `.eprj3`**：有 fatal 返回 1 + 真实工程离线直读 | `dfm-guard scan --project third_party/aidileide/case1-blink-baseline/blink.eprj3 --out out/blink` |
-| 4:00–4:30 | **测试**：干净 .[dev] 492 passed, 8 skipped / 含 bench 493 passed, 7 skipped（共 500 项） | `python -m pytest tests/ -q` |
+| 4:00–4:30 | **测试**：干净 .[dev] 498 passed, 8 skipped / 含 bench 499 passed, 7 skipped（共 506 项） | `python -m pytest tests/ -q` |
 | 4:30–5:00 | **收尾**：13 条规则、3 个案例、话题标签 | `dfm-guard rules` |
 
 ### 2.3 录制要点
@@ -221,7 +221,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 500 项（干净 `.[dev]` 492 passed / 8 skipped，含 `.[dev,bench]` 493 passed / 7 skipped），含异形多边形板框、5 套官方工艺预设（含 `jlc_6layer` 免费盘中孔）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 扩展源码脚手架（需本地 `npm build` 后导入）、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、13 工具 MCP Server 与写回 |
+| 测试覆盖 | ✅ | 506 项（干净 `.[dev]` 498 passed / 8 skipped，含 `.[dev,bench]` 499 passed / 7 skipped），含异形多边形板框、5 套官方工艺预设（含 `jlc_6layer` 免费盘中孔）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 扩展源码脚手架（需本地 `npm build` 后导入）、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、13 工具 MCP Server 与写回 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 列 14 条，含「fresh headless 竞态」「修复未写回工程」 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -253,7 +253,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 492 passed, 8 skipped (clean .[dev]) / 493 passed, 7 skipped (with .[dev,bench]) — 500 collected
+# 498 passed, 8 skipped (clean .[dev]) / 499 passed, 7 skipped (with .[dev,bench]) — 506 collected
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -326,7 +326,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 500 collected | 0 failed
+#    - 徽章显示 506 collected | 0 failed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
@@ -400,3 +400,13 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 ## 9. 一句话
 
 **硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；加分项里 skill 和文档已齐，缺多厂商横跑实测。所有文档数字都是本机跑出来的，没有估算。**
+
+
+---
+
+## v0.3.0 弱项转强项补充核验材料
+
+- **零安装离线可视化工作台**：[`docs/demo/workbench.html`](demo/workbench.html)（`dfm-guard demo` 一键生成，零 CDN，<2 MB）
+- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 Claude Code 已提供标准复测模板（`待真机实测`，不编造日志）
+- **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（合成基线 6 块 + 真实 LCEDA 开源板人工几何复核 10 块分栏统计，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
+- **规则覆盖矩阵与自定义规则 SDK**：[`docs/COVERAGE_MATRIX.md`](COVERAGE_MATRIX.md)（13 条内置规则红线不变，`--rules-dir` 30 行扩展）

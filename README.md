@@ -5,9 +5,9 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.1.0
+**当前版本：** v0.3.0
 
-[![tests](https://img.shields.io/badge/tests-500%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-506%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则与-smt-预审)
@@ -16,13 +16,15 @@
 
 ## 30 秒看懂价值
 
+- **零安装离线可视化工作台（双击即开，零 CDN）**：直接打开预生成的 [`docs/demo/workbench.html`](docs/demo/workbench.html)（或运行 `dfm-guard demo --geometry cases/case1_clearance/extracted.json --out out/workbench.html`），左侧板图 SVG 热点联动右侧违例明细、顶部一键切换「修复前 / 修复后」、底部拼板 TOP-3 与面积估算。
+- **AI 的确定性制造门禁后端 + 官方 JLCDFM 互补**：通过 [`scripts/agent_demo.py`](scripts/agent_demo.py)（见 [`docs/AGENT_DEMO.md`](docs/AGENT_DEMO.md)）一键复现 4 步 MCP 闭环；通过 `dfm-guard diff-jlcdfm` 与官方 JLCDFM 三向对账，通过 `--rules-dir` 在不改内核前提下扩展厂内自定义规则（见 [`docs/COVERAGE_MATRIX.md`](docs/COVERAGE_MATRIX.md) 与分栏混淆矩阵 [`docs/CONFUSION_MATRIX.md`](docs/CONFUSION_MATRIX.md)）。
 - **开箱零客户端依赖**：`--project` 在无 `lceda-pro` 桌面端时**自动离线回退解析 `.epcb2`**（含内嵌封装库全展开、底层 Y 镜像旋转、6 层内电层隔离与 45° 旋转焊盘精确 OBB）；开启 GitHub Pages 即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)。
 - **30 秒一键体验完整闭环**（坏板扫描 → 自动修复 → 复扫归零 → `.eprj3` 离线直读 → 拼板降本）：
   ```bash
   pip install -e ".[dev]"
   python scripts/demo_30s.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **500 项**测试（干净 `.[dev]` 实测 **492 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **493 passed, 7 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **506 项**测试（干净 `.[dev]` 实测 **498 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **499 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -52,9 +54,9 @@ pip install -e ".[dev]"
 dfm-guard version
 ```
 
-### 核心命令（CLI 共 **16 个子命令**）
+### 核心命令（CLI 共 **18 个子命令**）
 
-> 完整命令清单（`scan` / `run` / `ci` / `fix` / `diff` / `rules` / `explain` / `coverage` / `doctor` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `mcp` / `version`）与参数细则见 [完整 CLI 与架构手册](docs/CLI_REFERENCE.md)。
+> 完整命令清单（`scan` / `run` / `ci` / `fix` / `diff` / `rules` / `explain` / `coverage` / `doctor` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `demo` / `diff-jlcdfm` / `mcp` / `version`）与参数细则见 [完整 CLI 与架构手册](docs/CLI_REFERENCE.md)。
 
 ```bash
 # 1. 扫描 + SMT 贴片预审（含盘中孔/小孔径过孔检测）+ SARIF 输出
@@ -99,7 +101,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **500 collected**（干净 `.[dev]` **492 passed / 8 skipped**；含 `.[dev,bench]` **493 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **506 collected**（干净 `.[dev]` **498 passed / 8 skipped**；含 `.[dev,bench]` **499 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **13 条**（+ 6 套嘉立创工艺预设，含 `jlc_6layer` 与 `jlc_hdi`） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -198,7 +200,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **500 项**）：干净 `pip install -e ".[dev]"` 环境为 **492 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **493 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **506 项**）：干净 `pip install -e ".[dev]"` 环境为 **498 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **499 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ---
 

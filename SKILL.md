@@ -481,3 +481,15 @@ doctor 看连接 → scan --geometry 扫描 → 读 violations.json
 → fatal 优先汇报（给数字）→ 引 basis 说依据 → 按 fixes 给参数化修复
 → 需要验证就 --apply 复验 → 检查 regressions 是否为 0
 ```
+
+
+## 四步制造门禁 MCP 闭环（Agent 标准工作流）
+
+当画板或编码 Agent 完成 PCB 布局布线后，通过 `dfm-guard mcp`（stdio JSON-RPC 2.0）按以下 4 步执行确定性制造门禁：
+
+1. **初扫拦截**：调用 `dfm_scan(geometry_path="cases/case1_clearance/extracted.json", apply_fixes=False)`，获取 `fatal` 违例列表与工艺依据。
+2. **事务修复**：调用 `dfm_scan(geometry_path="cases/case1_clearance/extracted.json", apply_fixes=True)`，自动应用白名单安全修复并触发防断网连通性门禁。
+3. **复验归零**：检查返回 `after.summary.fatal == 0`；若仍有无法自动修复的项（`MANUAL`），将精确参数交由工程师人工复核。
+4. **拼板降本**：调用 `panelize_solve(board_w=40, board_h=30, qty=30, cut="vcut")`，生成 TOP-3 拼板方案与 `≤100×100 mm` 特价框推荐。
+
+一键本地复现脚本：`python scripts/agent_demo.py`（详见 `docs/AGENT_DEMO.md`）。

@@ -24,6 +24,8 @@ min_pth_annular_ring_mm: 0.15    # 多层有铜插件孔单边焊环极限（官
 min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙
 min_drill_to_copper_mm: 0.20     # 外层钻孔壁到异网铜皮保持 0.20 mm（不放宽）
 min_drill_to_copper_inner_mm: 0.17  # 6 层内层线距过孔内径 >= 6.7 mil (0.17 mm)
+min_drill_to_copper_inner_track_mm: 0.17  # 保守取值：官方原文「内层线距过孔内径 ≥6.7mil」，仅作用于内层走线
+min_drill_to_copper_inner_pad_mm: 0.20    # 保守取值：内层焊盘与铺铜维持 0.20 mm
 min_soldermask_bridge_mm: 0.10
 soldermask_expansion_mm: 0.0
 min_trace_width_mm: 0.09

@@ -477,22 +477,26 @@ class DrillToCopper(Rule):
         if not cfg:
             return self.basis
         lim = float(cfg["min_drill_to_copper_mm"])
-        inner = cfg.get("min_drill_to_copper_inner_mm")
-        if inner is not None and abs(float(inner) - lim) > 1e-6:
-            return f"嘉立创官方工艺：钻孔壁到异网铜皮外层最小 {lim:.2f} mm / 内层最小 {float(inner):.2f} mm（仅内层走线，内层焊盘与铺铜 {lim:.2f} mm）"
+        inner_tr = cfg.get("min_drill_to_copper_inner_track_mm", cfg.get("min_drill_to_copper_inner_mm"))
+        inner_pad = float(cfg.get("min_drill_to_copper_inner_pad_mm", lim))
+        if inner_tr is not None and abs(float(inner_tr) - lim) > 1e-6:
+            return f"嘉立创官方工艺：钻孔壁到异网铜皮外层最小 {lim:.2f} mm / 内层最小 {float(inner_tr):.2f} mm（仅内层走线，内层焊盘与铺铜 {inner_pad:.2f} mm）"
         return f"嘉立创官方工艺：钻孔壁到异网铜皮最小 {lim:.2f} mm"
     description = "钻孔到异网铜的距离不足，存在层偏导致的短路风险。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         outer_limit = float(cfg["min_drill_to_copper_mm"])
-        inner_limit = float(cfg.get("min_drill_to_copper_inner_mm", outer_limit))
-        limit = max(outer_limit, inner_limit)
+        inner_track_limit = float(
+            cfg.get("min_drill_to_copper_inner_track_mm", cfg.get("min_drill_to_copper_inner_mm", outer_limit))
+        )
+        inner_pad_limit = float(cfg.get("min_drill_to_copper_inner_pad_mm", outer_limit))
+        limit = max(outer_limit, inner_track_limit, inner_pad_limit)
 
         def _eff_limit(layer: str | None, kind: str = "track") -> float:
-            # 嘉立创 6 层规范原文为「内层线距过孔内径 >= 6.7mil (0.17mm)」：
-            # 仅内层走线适用 inner_limit，内层焊盘与内层铺铜仍维持 outer_limit (0.20mm)。
-            if kind == "track" and is_inner_copper_layer(layer):
-                return inner_limit
+            # 保守取值：嘉立创 6 层规范原文为「内层线距过孔内径 >= 6.7mil (0.17mm)」，
+            # 仅内层走线适用 inner_track_limit (0.17mm)，内层焊盘与铺铜适用 inner_pad_limit (0.20mm)。
+            if is_inner_copper_layer(layer):
+                return inner_track_limit if kind == "track" else inner_pad_limit
             return outer_limit
 
         out: list[Violation] = []

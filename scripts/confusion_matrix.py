@@ -52,6 +52,29 @@ def _resolve_profile(geo: Any, requested: str) -> str:
     return "jlc_default"
 
 
+SYNTHETIC_SOURCES = {"built_in_synthetic", "official_reference", "case_expect"}
+REAL_BOARD_SOURCES = {"manual_senior_review", "official_jlcdfm"}
+
+
+def _summarize_subset(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    tp = sum(1 for r in rows if r["verdict"] == "TP")
+    fn = sum(1 for r in rows if r["verdict"].startswith("FN"))
+    fp = sum(1 for r in rows if r["verdict"].startswith("FP"))
+    tn = sum(1 for r in rows if r["verdict"] == "TN")
+    pos = tp + fn
+    neg = fp + tn
+    return {
+        "boards": len(rows),
+        "tp": tp,
+        "fn": fn,
+        "fp": fp,
+        "tn": tn,
+        "recall": round(tp / pos, 4) if pos > 0 else 1.0,
+        "fp_rate": round(fp / neg, 4) if neg > 0 else 0.0,
+        "sources": sorted({r["ground_truth_source"] for r in rows}),
+    }
+
+
 def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
     raw = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     targets = raw.get("acceptance_targets") or {}
@@ -202,6 +225,14 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
         },
         "rule_level_mortal": per_rule,
         "discrepancies": discrepancies,
+        "split_summary": {
+            "synthetic_baseline": _summarize_subset(
+                [r for r in labeled_rows if r["ground_truth_source"] in SYNTHETIC_SOURCES]
+            ),
+            "real_boards_review": _summarize_subset(
+                [r for r in labeled_rows if r["ground_truth_source"] in REAL_BOARD_SOURCES]
+            ),
+        },
         "labeled_rows": labeled_rows,
         "pending_rows": pending_rows,
     }
@@ -211,12 +242,27 @@ def render_markdown(data: dict[str, Any]) -> str:
     bm = data["board_level_mortal"]
     rs = data["rule_level_summary"]
     tgt = data["acceptance_targets"]
+    split = data.get("split_summary") or {}
+    syn = split.get("synthetic_baseline") or {"boards": 0, "tp": 0, "fn": 0, "fp": 0, "tn": 0, "recall": 1.0, "fp_rate": 0.0}
+    real = split.get("real_boards_review") or {"boards": 0, "tp": 0, "fn": 0, "fp": 0, "tn": 0, "recall": 1.0, "fp_rate": 0.0}
     lines = [
-        "# 内置合成基线混淆矩阵评测报告（官方 JLCDFM 真值待扩充）",
+        "# 混淆矩阵评测报告（分栏：合成基线 vs 真实开源板抽检）",
         "",
         f"> 本文档由 `python scripts/confusion_matrix.py --manifest {data['manifest']} --write-md docs/CONFUSION_MATRIX.md` 自动生成。",
         f"> 验收红线：**板级 mortal FN ≤ `{tgt['max_mortal_fn']}`**、**规则级 mortal FN ≤ `{tgt['max_rule_mortal_fn']}`**、**板级 FP Rate < `{tgt['max_mortal_fp_rate']*100:.1f}%`**。",
-        "> **边界与透明度声明**：当前已标注样本均为**仓库内置合成案例与官方参考基线板**（尚未完成 50–100 块真实产线板的官方 JLCDFM 盲测人工标注），本结果仅用于**防回归门禁基线**，**不代表对任意量产板的零漏报承诺**；`third_party/` 真实开源板在补齐官方 JLCDFM 复核结论前均标记为 `pending_jlcdfm_label`，**不计入**混淆矩阵统计。",
+        "> **边界与透明度声明**：本报告严格把**内置合成基线**与**真实开源 LCEDA 导出板抽检**分栏统计；真实开源板当前真值来源明确标注为 `manual_senior_review`（资深工程师按嘉立创公开工艺规范逐条几何复核），**不冒充官方 JLCDFM 客户端终判**；待官方 JLCDFM 复核样本标记为 `pending_jlcdfm_label`，**不计入**任何指标。",
+        "",
+        "## 〇、分栏总览（合成基线 vs 真实开源板抽检）",
+        "",
+        "| 指标 | 合成基线 / 官方参考板 | 真实开源板抽检（`manual_senior_review`） | 全量合计 |",
+        "|---|---:|---:|---:|",
+        f"| 样本板数 | **{syn['boards']}** | **{real['boards']}** | **{data['labeled_boards']}** |",
+        f"| 板级 TP（真致命且拦截） | {syn['tp']} | {real['tp']} | **{bm['tp']}** |",
+        f"| 板级 FN（漏放） | **{syn['fn']}** | **{real['fn']}** | **{bm['fn']}** |",
+        f"| 板级 FP（好板误拦） | {syn['fp']} | {real['fp']} | **{bm['fp']}** |",
+        f"| 板级 TN（好板放行） | {syn['tn']} | {real['tn']} | **{bm['tn']}** |",
+        f"| 板级 Mortal Recall | {syn['recall']*100:.1f}% | {real['recall']*100:.1f}% | **{bm['recall']*100:.1f}%** |",
+        f"| 板级 Mortal FP Rate | {syn['fp_rate']*100:.2f}% | {real['fp_rate']*100:.2f}% | **{bm['fp_rate']*100:.2f}%** |",
         "",
         "## 一、双口径 Mortal 混淆矩阵（板级门禁 + 规则级 P/R）",
         "",

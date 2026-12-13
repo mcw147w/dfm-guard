@@ -22,6 +22,7 @@ def scan(
     only: Iterable[str] | None = None,
     skip: Iterable[str] | None = None,
     with_fixes: bool = True,
+    extra_rules: Iterable[Any] | None = None,
 ) -> ScanResult:
     """对一份几何快照执行全量规则扫描。
 
@@ -38,6 +39,19 @@ def scan(
 
     started = time.perf_counter()
     violations = rule_registry.run(geo, cfg, only=only, skip=skip)
+    if extra_rules:
+        only_set = set(only) if only else None
+        skip_set = set(skip) if skip else set()
+        for rule in extra_rules:
+            rid = getattr(rule, "id", "")
+            if only_set is not None and rid not in only_set:
+                continue
+            if rid in skip_set:
+                continue
+            try:
+                violations.extend(rule.check(geo, cfg))
+            except Exception:  # noqa: BLE001 - 单条自定义规则异常不拖垮整次扫描
+                pass
 
     # 去重 1：LDI 1:1 开窗（soldermask_expansion_mm == 0）且阻焊桥下限 <= 焊盘间距下限时，
     # soldermask_bridge 与 clearance_pad_pad 在同一焊盘对上数学等价，避免违例总数虚高一倍。

@@ -1,0 +1,30 @@
+{
+  "source": "sample_jlcdfm_export_format",
+  "note": "示例格式：演示 dfm-guard diff-jlcdfm 三向对账（包含双方共同命中的线距/焊盘间距项，以及 1 条超出 13 条内置规则范围的官方产线项 impedance_control）",
+  "items": [
+    {
+      "rule": "焊盘间距",
+      "severity": "fatal",
+      "measured": "0.060",
+      "limit": "0.100",
+      "objects": ["P1", "P2"],
+      "message": "异网焊盘间距不足 0.10 mm"
+    },
+    {
+      "rule": "最小线距",
+      "severity": "fatal",
+      "measured": "0.070",
+      "limit": "0.100",
+      "objects": ["T1", "T2"],
+      "message": "异网导线间距不足 0.10 mm"
+    },
+    {
+      "rule": "impedance_control",
+      "severity": "warning",
+      "measured": "98 ohm",
+      "limit": "90 ohm ±10%",
+      "objects": ["USB_DP", "USB_DM"],
+      "message": "差分阻抗超出建议窗口（官方 JLCDFM 扩展产线项，不在 dfm-guard 13 条几何内置规则内）"
+    }
+  ]
+}
