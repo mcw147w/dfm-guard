@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from typing import Any
 
 from ..models import Geometry, Point, Severity, Violation
@@ -115,7 +117,38 @@ class ViaAnnularRing(Rule):
                                 fix_hint=f"调整槽孔 {pad.id} 至 ≥{min_sw:.2f}×{min_sl:.2f} mm",
                             )
                         )
-            ring = (min(pad.w, pad.h) - pad.hole_diameter) / 2.0
+            if pad.hole_length and pad.hole_length > pad.hole_diameter + 1e-6:
+                # 在焊盘局部坐标系下对任意斜角槽孔端圆做精确解析内距计算（与 geometry_engine.pad_hole_shape 口径一致）
+                hang = float(getattr(pad, "hole_angle", 0.0) or 0.0)
+                if abs(hang) < 1e-9 and pad.h > pad.w + 1e-6:
+                    hang = 90.0
+                rad = math.radians(hang)
+                half_span = (pad.hole_length - pad.hole_diameter) * 0.5
+                ex = abs(half_span * math.cos(rad))
+                ey = abs(half_span * math.sin(rad))
+                hr = pad.hole_diameter * 0.5
+                shp = str(getattr(pad, "shape", "rect") or "rect").lower()
+                if shp == "circle":
+                    ring = min(pad.w, pad.h) * 0.5 - (half_span + hr)
+                elif shp in ("obround", "oval"):
+                    # 跑道外轮廓：长轴半长 L_half、端圆半径 R_out
+                    if pad.w >= pad.h:
+                        r_out = pad.h * 0.5
+                        seg_half = (pad.w - pad.h) * 0.5
+                        # 端圆中心 (ex, ey) 到跑道中心线段 [(-seg_half,0), (seg_half,0)] 的距离
+                        dx_c = max(0.0, ex - seg_half)
+                        dist_to_axis = math.hypot(dx_c, ey)
+                    else:
+                        r_out = pad.w * 0.5
+                        seg_half = (pad.h - pad.w) * 0.5
+                        dy_c = max(0.0, ey - seg_half)
+                        dist_to_axis = math.hypot(ex, dy_c)
+                    ring = r_out - dist_to_axis - hr
+                else:
+                    # 矩形/其他焊盘：局部坐标边界 ±w/2, ±h/2
+                    ring = min(pad.w * 0.5 - ex - hr, pad.h * 0.5 - ey - hr)
+            else:
+                ring = (min(pad.w, pad.h) - pad.hole_diameter) / 2.0
             if not pad.plated:
                 # 纯无铜安装孔（无铜环，ring <= 0）合法；若无铜孔外包了铜环，官方要求单边环宽 >= 0.45 mm
                 if ring > 1e-4 and ring < npth_ring_lim - 1e-12:
@@ -134,6 +167,12 @@ class ViaAnnularRing(Rule):
                 continue
             if ring >= pth_lim - 1e-12:
                 continue
+            if pad.hole_length and pad.hole_length > pad.hole_diameter + 1e-6:
+                req_short = pad.hole_diameter + 2 * pth_lim
+                req_long = pad.hole_length + 2 * pth_lim
+                hint = f"增大槽孔焊盘 {pad.id} 外廓至短边 ≥{req_short:.3f} mm、长边 ≥{req_long:.3f} mm"
+            else:
+                hint = f"增大插件焊盘 {pad.id} 外径至 ≥{pad.hole_diameter + 2 * pth_lim:.3f} mm"
             out.append(
                 self.violate(
                     f"插件焊盘 {pad.id} 焊环仅 {ring:.3f} mm < 下限 {pth_lim:.3f} mm"
@@ -143,7 +182,7 @@ class ViaAnnularRing(Rule):
                     location=Point(pad.x, pad.y),
                     measured=ring,
                     limit=pth_lim,
-                    fix_hint=f"增大插件焊盘 {pad.id} 外径至 ≥{pad.hole_diameter + 2 * pth_lim:.3f} mm",
+                    fix_hint=hint,
                 )
             )
         return out

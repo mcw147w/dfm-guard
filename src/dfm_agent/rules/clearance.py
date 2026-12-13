@@ -21,7 +21,16 @@ from ..geometry_engine import (
     via_drill_shape,
     via_pad_shape,
 )
-from ..models import Geometry, Point, Severity, Violation, is_copper_layer, is_through_pad, net_relation
+from ..models import (
+    Geometry,
+    Point,
+    Severity,
+    Violation,
+    is_copper_layer,
+    is_inner_copper_layer,
+    is_through_pad,
+    net_relation,
+)
 from .base import Rule, register
 
 # 0.1 μm 制造级边界容差：吸收 mil <-> mm 四位小数舍入抖动（约 0.000025 mm），避免精确等于阈值 T 时误报
@@ -462,11 +471,20 @@ class DrillToCopper(Rule):
         if not cfg:
             return self.basis
         lim = float(cfg["min_drill_to_copper_mm"])
+        inner = cfg.get("min_drill_to_copper_inner_mm")
+        if inner is not None and abs(float(inner) - lim) > 1e-6:
+            return f"嘉立创官方工艺：钻孔壁到异网铜皮外层最小 {lim:.2f} mm / 内层最小 {float(inner):.2f} mm"
         return f"嘉立创官方工艺：钻孔壁到异网铜皮最小 {lim:.2f} mm"
     description = "钻孔到异网铜的距离不足，存在层偏导致的短路风险。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
-        limit = float(cfg["min_drill_to_copper_mm"])
+        outer_limit = float(cfg["min_drill_to_copper_mm"])
+        inner_limit = float(cfg.get("min_drill_to_copper_inner_mm", outer_limit))
+        limit = max(outer_limit, inner_limit)
+
+        def _eff_limit(layer: str | None) -> float:
+            return inner_limit if is_inner_copper_layer(layer) else outer_limit
+
         out: list[Violation] = []
         pth_holes = [(p, pad_hole_shape(p)) for p in geo.pads]
         pth_holes = [(p, hs) for p, hs in pth_holes if hs is not None]
@@ -512,18 +530,19 @@ class DrillToCopper(Rule):
                         continue
                     if not _aabb_within(dbox, pad_boxes[pi], margin):
                         continue
+                    eff_lim = _eff_limit(pad.layer)
                     d = shape_distance(drill, pad_shapes[pi])
-                    if d >= limit - _CLEARANCE_EPS:
+                    if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"过孔 {via.id} 钻孔壁到焊盘 {pad.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {limit:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm",
                             [via.id, pad.id],
                             cfg,
                             location=Point(via.x, via.y),
                             measured=d,
-                            limit=limit,
+                            limit=eff_lim,
                             fix_hint=f"减小 {via.id} 孔径或移开过孔",
                         )
                     )
@@ -535,21 +554,22 @@ class DrillToCopper(Rule):
                         continue
                     if not _aabb_within(dbox, track_boxes[gi], margin):
                         continue
+                    eff_lim = _eff_limit(track.layer)
                     d = min(
                         (shape_distance(drill, cap) for cap in track_caps[gi]),
                         default=float("inf"),
                     )
-                    if d >= limit - _CLEARANCE_EPS:
+                    if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"过孔 {via.id} 钻孔壁到走线 {track.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {limit:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm",
                             [via.id, track.id],
                             cfg,
                             location=Point(via.x, via.y),
                             measured=d,
-                            limit=limit,
+                            limit=eff_lim,
                             fix_hint=f"减小 {via.id} 孔径或移开过孔/走线",
                         )
                     )
@@ -560,48 +580,121 @@ class DrillToCopper(Rule):
             if pad_grid:
                 for pi in _query_grid(pad_grid, hbox, margin, cell):
                     other = geo.pads[pi]
-                    if other.id == pad_h.id or net_relation(other.net, pad_h.net) != "diff":
+                    if other.id == pad_h.id:
+                        continue
+                    if pad_h.plated and net_relation(other.net, pad_h.net) != "diff":
                         continue
                     if not _aabb_within(hbox, pad_boxes[pi], margin):
                         continue
+                    eff_lim = _eff_limit(other.layer)
                     d = shape_distance(hshape, pad_shapes[pi])
-                    if d >= limit - _CLEARANCE_EPS:
+                    if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"焊盘 {pad_h.id} {kind}孔壁到异网焊盘 {other.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {limit:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm",
                             [pad_h.id, other.id],
                             cfg,
                             location=Point(pad_h.x, pad_h.y),
                             measured=d,
-                            limit=limit,
-                            fix_hint=f"移开 {pad_h.id} 或 {other.id}，确保钻孔/槽孔壁距异网铜 ≥{limit:.2f} mm",
+                            limit=eff_lim,
+                            fix_hint=f"移开 {pad_h.id} 或 {other.id}，确保钻孔/槽孔壁距异网铜 ≥{eff_lim:.2f} mm",
                         )
                     )
             if track_grid:
                 for gi in _query_grid(track_grid, hbox, margin, cell):
                     track = geo.tracks[valid_track_indices[gi]]
-                    if net_relation(track.net, pad_h.net) != "diff":
+                    if pad_h.plated and net_relation(track.net, pad_h.net) != "diff":
                         continue
                     if not _aabb_within(hbox, track_boxes[gi], margin):
                         continue
+                    eff_lim = _eff_limit(track.layer)
                     d = min(
                         (shape_distance(hshape, cap) for cap in track_caps[gi]),
                         default=float("inf"),
                     )
-                    if d >= limit - _CLEARANCE_EPS:
+                    if d >= eff_lim - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
                             f"焊盘 {pad_h.id} {kind}孔壁到异网走线 {track.id} 铜距 {d:.3f} mm"
-                            f" < 下限 {limit:.3f} mm",
+                            f" < 下限 {eff_lim:.3f} mm",
                             [pad_h.id, track.id],
                             cfg,
                             location=Point(pad_h.x, pad_h.y),
                             measured=d,
-                            limit=limit,
+                            limit=eff_lim,
                             fix_hint=f"绕开 {pad_h.id} {kind}孔壁或缩小槽孔尺寸",
+                        )
+                    )
+
+        # --- 钻孔壁（过孔 + 插件孔/NPTH/槽孔）到异网铺铜 Zone ---
+        zones = getattr(geo, "zones", None) or []
+        if zones:
+            for zone in zones:
+                if len(zone.pts) < 3 or not is_copper_layer(zone.layer):
+                    continue
+                eff_lim = _eff_limit(zone.layer)
+                z_idx = _IndexedPolygon(list(zone.pts), cell=2.0)
+                hole_idxs = [
+                    _IndexedPolygon(list(h), cell=2.0)
+                    for h in (getattr(zone, "holes", None) or [])
+                    if len(h) >= 3
+                ]
+                zbb = z_idx.bbox
+
+                def _dist_shape_to_zone(sh: Any, sbox: tuple[float, float, float, float], pt: Point) -> float:
+                    if _in_zone_hole(zone, pt):
+                        return min(
+                            (hi.min_edge_distance(sh, sbox, margin) for hi in hole_idxs),
+                            default=float("inf"),
+                        )
+                    return z_idx.distance_to_shape(sh, sbox, pt, margin)
+
+                for via in geo.vias:
+                    if net_relation(via.net, zone.net) != "diff":
+                        continue
+                    drill = via_drill_shape(via)
+                    sbox = shape_aabb(drill)
+                    if not _aabb_within(sbox, zbb, eff_lim + 1e-6):
+                        continue
+                    d = _dist_shape_to_zone(drill, sbox, Point(via.x, via.y))
+                    if d >= eff_lim - _CLEARANCE_EPS:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"过孔 {via.id} 钻孔壁到异网铺铜 {zone.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）",
+                            [via.id, zone.id],
+                            cfg,
+                            location=Point(via.x, via.y),
+                            measured=d,
+                            limit=eff_lim,
+                            fix_hint=f"增大铺铜 {zone.id} 对过孔 {via.id} 的反焊盘避让间距至 ≥{eff_lim:.2f} mm",
+                        )
+                    )
+
+                for pad_h, hshape in pth_holes:
+                    if pad_h.plated and net_relation(pad_h.net, zone.net) != "diff":
+                        continue
+                    sbox = shape_aabb(hshape)
+                    if not _aabb_within(sbox, zbb, eff_lim + 1e-6):
+                        continue
+                    d = _dist_shape_to_zone(hshape, sbox, Point(pad_h.x, pad_h.y))
+                    if d >= eff_lim - _CLEARANCE_EPS:
+                        continue
+                    kind = "槽孔" if (pad_h.hole_length and pad_h.hole_length > (pad_h.hole_diameter or 0) + 1e-6) else "插件钻孔"
+                    out.append(
+                        self.violate(
+                            f"焊盘 {pad_h.id} {kind}孔壁到异网铺铜 {zone.id} 铜距 {d:.3f} mm"
+                            f" < 下限 {eff_lim:.3f} mm（层 {zone.layer}）",
+                            [pad_h.id, zone.id],
+                            cfg,
+                            location=Point(pad_h.x, pad_h.y),
+                            measured=d,
+                            limit=eff_lim,
+                            fix_hint=f"增大铺铜 {zone.id} 对 {pad_h.id} {kind}的避让间距至 ≥{eff_lim:.2f} mm",
                         )
                     )
         return out

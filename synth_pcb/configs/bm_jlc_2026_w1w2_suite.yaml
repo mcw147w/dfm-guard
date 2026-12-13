@@ -1,0 +1,104 @@
+case_id: "BM-JLC-2026-W1W2"
+profile: "jlc_6layer"
+board:
+  width_mm: 120.0
+  height_mm: 90.0
+  layers: 6
+  origin_offset_mm: [0.0, 0.0]
+
+# ±ε 边界扫描：内层 INNER1 钻孔壁到走线净距跨越 6 层内层阈值 0.170 mm
+sweeps:
+  - param_path: "zones.0.params.target_gap_mm"
+    values: [0.160, 0.180]
+
+zones:
+  # 0. 6 层内层孔到铜（±ε 扫描：0.160 拦截 / 0.180 放行，阈值 0.170 mm）
+  - name: "inner_drill_to_copper_sweep"
+    builder: "drill_to_copper_layer_pair"
+    origin_mm: [20.0, 25.0]
+    params:
+      layer: "INNER1"
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      track_width_mm: 0.20
+      target_gap_mm: 0.160
+      threshold_mm: 0.170
+
+  # 1. 6 层外层孔到铜（0.180 mm < 外层 0.200 mm，验证外层绝不静默放宽）
+  - name: "outer_drill_to_copper_strict"
+    builder: "drill_to_copper_layer_pair"
+    origin_mm: [45.0, 25.0]
+    params:
+      layer: "TOP"
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      track_width_mm: 0.20
+      target_gap_mm: 0.180
+      threshold_mm: 0.200
+
+  # 2. 盘中孔（POFV）距插件孔 0.75 mm <= 1.00 mm（正例）
+  - name: "pofv_pth_violation"
+    builder: "pofv_pth_pair"
+    origin_mm: [75.0, 25.0]
+    params:
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      smd_size_mm: 1.0
+      pth_drill_mm: 1.0
+      pth_pad_mm: 1.6
+      target_gap_mm: 0.75
+      threshold_mm: 1.0
+
+  # 3. 盘中孔（POFV）距插件孔 1.35 mm > 1.00 mm（合规反例）
+  - name: "pofv_pth_clean"
+    builder: "pofv_pth_pair"
+    origin_mm: [100.0, 25.0]
+    params:
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      smd_size_mm: 1.0
+      pth_drill_mm: 1.0
+      pth_pad_mm: 1.6
+      target_gap_mm: 1.35
+      threshold_mm: 1.0
+
+  # 4. Mark 点中心距左边 2.50 mm < 3.85 mm（正例）
+  - name: "fiducial_edge_violation"
+    builder: "fiducial_edge_trap"
+    origin_mm: [2.5, 55.0]
+    params:
+      layer: "TOP"
+      copper_d_mm: 1.0
+      edge_req_mm: 3.85
+
+  # 5. Mark 点中心距板边 10.0 mm >= 3.85 mm（合规反例）
+  - name: "fiducial_edge_clean"
+    builder: "fiducial_edge_trap"
+    origin_mm: [15.0, 65.0]
+    params:
+      layer: "TOP"
+      copper_d_mm: 1.0
+      edge_req_mm: 3.85
+
+  # 6. 顶边小孔径半孔陷阱（drill=0.40 < 0.50 mm）
+  - name: "castellated_undersized_drill"
+    builder: "castellated_spec_case"
+    origin_mm: [45.0, 90.0]
+    params:
+      count: 4
+      pitch_mm: 2.0
+      drill_mm: 0.40
+      pad_mm: 0.90
+      edge_axis: "X"
+
+  # 7. 底边半孔距邻近非半孔异网铜 0.65 mm < 1.00 mm 陷阱
+  - name: "castellated_near_copper_trap"
+    builder: "castellated_spec_case"
+    origin_mm: [45.0, 0.0]
+    params:
+      count: 4
+      pitch_mm: 2.0
+      drill_mm: 0.60
+      pad_mm: 1.10
+      edge_axis: "X"
+      near_copper_gap_mm: 0.65

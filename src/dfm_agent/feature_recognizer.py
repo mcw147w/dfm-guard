@@ -31,6 +31,7 @@ class FeatureTag:
     reason: str = ""
     layer: str = "multi"
     center: tuple[float, float] = (0.0, 0.0)
+    edge: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +43,7 @@ class FeatureTag:
             "reason": self.reason,
             "layer": self.layer,
             "center_mm": [round(self.center[0], 3), round(self.center[1], 3)],
+            **({"edge": self.edge} if self.edge else {}),
         }
 
 
@@ -142,6 +144,18 @@ def _point_to_board_edge(x: float, y: float, board: Board) -> float:
     return min(abs(x), abs(board.width - x), abs(y), abs(board.height - y))
 
 
+def _nearest_board_edge_name(x: float, y: float, board: Any) -> str:
+    if board.width <= 0 or board.height <= 0:
+        return ""
+    dists = {
+        "left": abs(x),
+        "right": abs(board.width - x),
+        "bottom": abs(y),
+        "top": abs(board.height - y),
+    }
+    return min(dists, key=dists.get)
+
+
 def _pad_obb_axis(pad: Pad) -> tuple[float, float, tuple[float, float]]:
     """返回焊盘 (长边, 短边, 长轴单位向量)。"""
     w, h = float(pad.w), float(pad.h)
@@ -174,12 +188,22 @@ def detect_castellated_and_mouse_bites(geo: Geometry) -> list[FeatureTag]:
     cast_cands: list[Pad] = []
     for p in geo.pads:
         drill = float(getattr(p, "hole_diameter", 0.0) or 0.0)
-        if getattr(p, "plated", True) and drill >= 0.40:
+        if getattr(p, "plated", True) and drill >= 0.30:
             dist = _point_to_board_edge(float(p.x), float(p.y), board)
             if dist <= 0.35 * (drill * 0.5) + 1e-6:
                 cast_cands.append(p)
 
-    for cl in cluster_by_distance(cast_cands, eps_mm=4.0):
+    # 按最近板边分桶后再聚类，防止 L/U 形多边半孔模块在转角处被合并成非共线簇导致漏检
+    cast_by_edge: dict[str, list[Pad]] = {}
+    for p in cast_cands:
+        ename = _nearest_board_edge_name(float(p.x), float(p.y), board)
+        cast_by_edge.setdefault(ename, []).append(p)
+
+    cast_clusters: list[list[Pad]] = []
+    for edge_pads in cast_by_edge.values():
+        cast_clusters.extend(cluster_by_distance(edge_pads, eps_mm=4.0))
+
+    for cl in cast_clusters:
         if len(cl) < 3:
             continue
         centers = [(float(p.x), float(p.y)) for p in cl]
@@ -199,6 +223,7 @@ def detect_castellated_and_mouse_bites(geo: Geometry) -> list[FeatureTag]:
             reason=f"{len(cl)} 个共线切边金属化半孔，pitch≈{pitch:.2f} mm",
             layer="multi",
             center=(cx, cy),
+            edge=_nearest_board_edge_name(cx, cy, board),
         ))
 
     # 2) 邮票孔候选：小孔径无网络 NPTH（或无焊盘孔）紧密共线聚簇

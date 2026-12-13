@@ -79,7 +79,8 @@ class TestCadCamExport:
         assert "%MOMM*%" in gko
         assert "%FSLAX35Y35*%" in gko
         assert "%ADD10C,0.1500*%" in gko
-        assert "D03*" in gko
+        assert "D03*" not in gko
+        assert "G04 Tooling Holes 2.0mm" in gko
         assert gko.strip().endswith("M02*")
 
     def test_cli_mix_panel_exports_dxf_and_gerber(self, tmp_path, capsys):

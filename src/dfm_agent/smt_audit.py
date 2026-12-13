@@ -15,7 +15,14 @@ from typing import Any
 
 from .config import load_jlc_spec_2026
 from .feature_recognizer import recognize_features
-from .geometry_engine import Polygon, pad_shape, shape_distance
+from .geometry_engine import (
+    Polygon,
+    pad_shape,
+    shape_aabb,
+    shape_distance,
+    track_shapes,
+    via_pad_shape,
+)
 from .models import Geometry
 
 _SMT_SPEC_FALLBACK = {
@@ -66,6 +73,9 @@ class SmtAuditResult:
     fine_pitch_pairs: int = 0
     via_in_pad_hits: list[dict[str, Any]] = field(default_factory=list)
     thermal_pad_via_count: int = 0
+    pofv_to_pth_violations: list[dict[str, Any]] = field(default_factory=list)
+    fiducial_count: int = 0
+    fiducial_layout_issues: list[dict[str, Any]] = field(default_factory=list)
     fiducial_keepout_violations: list[dict[str, Any]] = field(default_factory=list)
     recognized_features: dict[str, Any] = field(default_factory=dict)
     micro_drill_via_count: int = 0
@@ -89,6 +99,9 @@ class SmtAuditResult:
             "via_in_pad_count": len(self.via_in_pad_hits),
             "via_in_pad_hits": self.via_in_pad_hits[:20],
             "thermal_pad_via_count": self.thermal_pad_via_count,
+            "pofv_to_pth_violations": self.pofv_to_pth_violations[:20],
+            "fiducial_count": self.fiducial_count,
+            "fiducial_layout_issues": self.fiducial_layout_issues[:20],
             "fiducial_keepout_violations": self.fiducial_keepout_violations[:20],
             "recognized_features": self.recognized_features,
             "micro_drill_via_count": self.micro_drill_via_count,
@@ -107,6 +120,7 @@ def audit_smt_readiness(
     cut: str = "vcut",
     clamp_keepout_mm: float = 3.0,
     region: str = "cn",
+    cfg: dict[str, Any] | None = None,
 ) -> SmtAuditResult:
     """对 Geometry 执行确定性 SMT 贴片可制造性审计。"""
     bw = float(geo.board.width)
@@ -179,28 +193,41 @@ def audit_smt_readiness(
     micro_drill_count = sum(1 for v in vias if 0 < float(v.drill) < free_min_drill - 1e-6)
     via_in_pad_hits: list[dict[str, Any]] = []
     thermal_pad_via_count = 0
+    pofv_vias: list[Any] = []
     if vias and pads:
         smd_grid: dict[tuple[int, int], list[Any]] = {}
         vip_cell = 2.0
         for p in pads:
             if not p.is_smd:
                 continue
-            gx = int(math.floor(p.x / vip_cell))
-            gy = int(math.floor(p.y / vip_cell))
-            smd_grid.setdefault((gx, gy), []).append(p)
+            x0, y0, x1, y1 = shape_aabb(pad_shape(p))
+            gx0 = int(math.floor(x0 / vip_cell))
+            gx1 = int(math.floor(x1 / vip_cell))
+            gy0 = int(math.floor(y0 / vip_cell))
+            gy1 = int(math.floor(y1 / vip_cell))
+            for gx in range(gx0, gx1 + 1):
+                for gy in range(gy0, gy1 + 1):
+                    smd_grid.setdefault((gx, gy), []).append(p)
         for v in vias:
             gx = int(math.floor(v.x / vip_cell))
             gy = int(math.floor(v.y / vip_cell))
             matched = False
+            seen_pad_ids: set[str] = set()
             for dx in (-1, 0, 1):
                 if matched:
                     break
                 for dy in (-1, 0, 1):
+                    if matched:
+                        break
                     for p in smd_grid.get((gx + dx, gy + dy), ()):
+                        if p.id in seen_pad_ids:
+                            continue
+                        seen_pad_ids.add(p.id)
                         if abs(v.x - p.x) <= p.w * 0.5 and abs(v.y - p.y) <= p.h * 0.5:
                             if p.id in thermal_exempt_ids or v.id in thermal_exempt_ids:
                                 thermal_pad_via_count += 1
                             else:
+                                pofv_vias.append(v)
                                 via_in_pad_hits.append({
                                     "via_id": v.id,
                                     "pad_id": p.id,
@@ -227,10 +254,25 @@ def audit_smt_readiness(
                 d = shape_distance(fshape, Polygon(z.pts))
                 if d < min_cu_dist:
                     min_cu_dist = d
+            fside = _pad_side(fpad.layer)
             for op in pads:
-                if op.id == fpad.id or op.layer != fpad.layer:
+                if op.id == fpad.id:
+                    continue
+                is_tht = (not op.is_smd) or str(op.layer).lower() == "through" or float(getattr(op, "hole_diameter", 0.0) or 0.0) > 0.0
+                if not is_tht and op.layer != fpad.layer and _pad_side(op.layer) != fside:
                     continue
                 d = shape_distance(fshape, pad_shape(op))
+                if d < min_cu_dist:
+                    min_cu_dist = d
+            for tr in geo.tracks:
+                if tr.layer != fpad.layer and _pad_side(tr.layer) != fside:
+                    continue
+                for ts in track_shapes(tr):
+                    d = shape_distance(fshape, ts)
+                    if d < min_cu_dist:
+                        min_cu_dist = d
+            for v in vias:
+                d = shape_distance(fshape, via_pad_shape(v))
                 if d < min_cu_dist:
                     min_cu_dist = d
             if min_cu_dist < 3.0 - 1e-6:
@@ -242,6 +284,141 @@ def audit_smt_readiness(
                     "measured_mm": round(min_cu_dist, 3),
                     "limit_mm": 3.0,
                 })
+
+    # 3c. 盘中孔（POFV）距插件孔/安装孔 > 1.0 mm 校验（排除半孔/邮票孔等板边工艺孔）
+    pofv_pth_lim = float((cfg or {}).get("pofv_to_pth_min_mm", 1.0))
+    edge_feature_ids: set[str] = set()
+    for kind_name in ("CASTELLATED", "MOUSE_BITE"):
+        for ft in feat_report.by_kind(kind_name, min_confidence=0.85):
+            edge_feature_ids.update(ft.object_ids)
+    pofv_to_pth_violations: list[dict[str, Any]] = []
+    pth_pads = [
+        p for p in pads
+        if float(getattr(p, "hole_diameter", 0.0) or 0.0) > 0.0 and p.id not in edge_feature_ids
+    ]
+    if pofv_vias and pth_pads:
+        for v in pofv_vias:
+            v_r = float(v.drill) * 0.5
+            for pth in pth_pads:
+                pth_r = float(getattr(pth, "hole_diameter", 0.0) or 0.0) * 0.5
+                edge_dist = math.hypot(float(v.x) - float(pth.x), float(v.y) - float(pth.y)) - v_r - pth_r
+                if edge_dist <= pofv_pth_lim + 1e-9:
+                    pofv_to_pth_violations.append({
+                        "via_id": v.id,
+                        "pth_id": pth.id,
+                        "x": round(float(v.x), 3),
+                        "y": round(float(v.y), 3),
+                        "measured_mm": round(max(0.0, edge_dist), 3),
+                        "limit_mm": pofv_pth_lim,
+                    })
+
+    # 3d. Mark 点整板几何校验（数量 >= 3、中心距板边 >= 3.85mm、L 形不对称分布防呆）
+    fid_pads: list[Any] = []
+    seen_fid: set[str] = set()
+    for ftag in feat_report.by_kind("FIDUCIAL", min_confidence=0.85):
+        for fid_id in ftag.object_ids:
+            if fid_id not in seen_fid and fid_id in pad_by_id:
+                seen_fid.add(fid_id)
+                fid_pads.append(pad_by_id[fid_id])
+
+    fiducial_count = len(fid_pads)
+    fiducial_layout_issues: list[dict[str, Any]] = []
+    has_any_smd = any(p.is_smd for p in pads)
+
+    fid_min_edge = float((cfg or {}).get("fiducial_min_edge_mm", 3.85))
+    fid_min_cnt = int((cfg or {}).get("fiducial_min_count", 3))
+    if bw > 0 and bh > 0:
+        for fp in fid_pads:
+            edge_d = min(float(fp.x), bw - float(fp.x), float(fp.y), bh - float(fp.y))
+            if edge_d < fid_min_edge - 1e-6:
+                fiducial_layout_issues.append({
+                    "kind": "edge_distance",
+                    "fiducial_id": fp.id,
+                    "x": round(float(fp.x), 3),
+                    "y": round(float(fp.y), 3),
+                    "measured_mm": round(edge_d, 3),
+                    "limit_mm": fid_min_edge,
+                    "message": f"Mark 点 {fp.id} 中心距板边 {edge_d:.2f} mm < 嘉立创 SMT 下限 {fid_min_edge:.2f} mm",
+                })
+
+    # 按贴片面（top / bottom）分面校验 Mark 点，避免双面混池导致 2+2 绕过 >=3 或镜像 L 形误报对称
+    fid_by_side: dict[str, list[Any]] = {"top": [], "bottom": []}
+    for fp in fid_pads:
+        side = _pad_side(str(getattr(fp, "layer", "top") or "top")) or "top"
+        fid_by_side[side].append(fp)
+
+    smd_sides: list[str] = []
+    if any(p.is_smd and (_pad_side(p.layer) or "top") == "top" for p in pads):
+        smd_sides.append("top")
+    if any(p.is_smd and _pad_side(p.layer) == "bottom" for p in pads):
+        smd_sides.append("bottom")
+    if not smd_sides and fid_pads:
+        smd_sides = [s for s in ("top", "bottom") if fid_by_side[s]]
+
+    fid_col_h = float((cfg or {}).get("fiducial_collinear_min_height_mm", 3.0))
+    fid_col_ratio = float((cfg or {}).get("fiducial_collinear_min_area_ratio", 0.01))
+
+    for side in smd_sides:
+        side_fids = fid_by_side[side]
+        side_cnt = len(side_fids)
+        side_label = "顶面" if side == "top" else "底面"
+        if has_any_smd and side_cnt < fid_min_cnt:
+            fiducial_layout_issues.append({
+                "kind": "insufficient_count",
+                "side": side,
+                "count": side_cnt,
+                "required": fid_min_cnt,
+                "message": (
+                    f"{side_label}仅检测到 {side_cnt} 个 Mark 点（嘉立创 SMT 规范建议单贴片面 ≥ {fid_min_cnt} 个呈 L 形不对称分布）"
+                    + ("；已配置 ≥5mm 工艺边，请确认在工艺边补齐 Mark 点" if rail_mm >= 5.0 else "")
+                ),
+            })
+        elif side_cnt >= max(3, fid_min_cnt) and bw > 0 and bh > 0:
+            pts_f = [(float(fp.x), float(fp.y)) for fp in side_fids]
+            # 共线性检验：三角形面积与最长边对应的高（避免短边作底导致伪高漏检共线）
+            max_area = 0.0
+            max_height = 0.0
+            n_f = len(pts_f)
+            for i in range(n_f):
+                for j in range(i + 1, n_f):
+                    d_ij = math.hypot(pts_f[j][0] - pts_f[i][0], pts_f[j][1] - pts_f[i][1])
+                    for k in range(j + 1, n_f):
+                        d_jk = math.hypot(pts_f[k][0] - pts_f[j][0], pts_f[k][1] - pts_f[j][1])
+                        d_ki = math.hypot(pts_f[i][0] - pts_f[k][0], pts_f[i][1] - pts_f[k][1])
+                        longest = max(d_ij, d_jk, d_ki)
+                        if longest < 1e-6:
+                            continue
+                        area = 0.5 * abs(
+                            (pts_f[j][0] - pts_f[i][0]) * (pts_f[k][1] - pts_f[i][1])
+                            - (pts_f[k][0] - pts_f[i][0]) * (pts_f[j][1] - pts_f[i][1])
+                        )
+                        if area > max_area:
+                            max_area = area
+                        h_tri = (2.0 * area) / longest
+                        if h_tri > max_height:
+                            max_height = h_tri
+            if max_height < fid_col_h or max_area < fid_col_ratio * (bw * bh):
+                fiducial_layout_issues.append({
+                    "kind": "collinear",
+                    "side": side,
+                    "count": side_cnt,
+                    "max_triangle_area_mm2": round(max_area, 2),
+                    "message": f"{side_label} Mark 点近乎共线，无法构成 L 形光学定位基准，SMT 贴片机易产生旋转偏置",
+                })
+            else:
+                all_sym = True
+                for x1, y1 in pts_f:
+                    rx, ry = bw - x1, bh - y1
+                    if not any(math.hypot(rx - x2, ry - y2) <= 1.0 for x2, y2 in pts_f):
+                        all_sym = False
+                        break
+                if all_sym:
+                    fiducial_layout_issues.append({
+                        "kind": "rotational_symmetric",
+                        "side": side,
+                        "count": side_cnt,
+                        "message": f"{side_label} Mark 点呈 180° 中心对称分布，存在贴片反板防呆失效风险，建议偏移其中 1 颗形成 L 形不对称布局",
+                    })
 
     # 4. 激光钢网厚度推荐
     if min_pitch is not None and min_pitch <= 0.45:
@@ -282,10 +459,25 @@ def audit_smt_readiness(
             f"存在 {fine_pairs} 对 ≤0.55mm 细间距焊盘，建议优先选用沉金（ENIG）表面处理并启用 0.10~0.12mm 钢网"
         )
 
+    raw_ls = getattr(geo.board, "layer_stack", None)
+    board_layers = len(raw_ls) if isinstance(raw_ls, (list, tuple)) else int(raw_ls or 2)
+    cfg_free_vip = (cfg or {}).get("free_via_in_pad")
+    is_free_vip = bool(cfg_free_vip) if cfg_free_vip is not None else (board_layers >= free_vip_layers)
     if via_in_pad_hits:
-        score -= min(15, 5 + len(via_in_pad_hits))
+        if is_free_vip:
+            warnings.append(
+                f"检测到 {len(via_in_pad_hits)} 个信号焊盘盘中孔（Via-in-Pad）：当前 {board_layers} 层板符合嘉立创 {free_vip_layers} 层及以上免费盘中孔（树脂塞孔电镀盖帽）政策"
+            )
+        else:
+            score -= min(15, 5 + len(via_in_pad_hits))
+            warnings.append(
+                f"检测到 {len(via_in_pad_hits)} 个信号焊盘盘中孔（Via-in-Pad）：2/4 层常规工艺易漏锡或需加收树脂塞孔费，{free_vip_layers} 层及以上嘉立创免费盘中孔"
+            )
+    if pofv_to_pth_violations:
+        score -= min(15, 6 * len(pofv_to_pth_violations))
+        worst_p = min(pofv_to_pth_violations, key=lambda x: x["measured_mm"])
         warnings.append(
-            f"检测到 {len(via_in_pad_hits)} 个信号焊盘盘中孔（Via-in-Pad）：2/4 层常规工艺易漏锡或需加收树脂塞孔费，{free_vip_layers} 层及以上嘉立创免费盘中孔"
+            f"检测到 {len(pofv_to_pth_violations)} 处盘中孔距插件孔/安装孔 ≤ {pofv_pth_lim:.1f}mm（最紧 {worst_p['via_id']}↔{worst_p['pth_id']} 仅 {worst_p['measured_mm']:.2f}mm），不符合嘉立创盘中孔 > {pofv_pth_lim:.1f}mm 间距要求"
         )
     if thermal_pad_via_count > 0:
         warnings.append(
@@ -297,6 +489,19 @@ def audit_smt_readiness(
         warnings.append(
             f"检测到 {len(fid_keepout_violations)} 个 Mark 点周围 3.0mm 禁布区被铜皮侵入（最紧仅 {worst['measured_mm']:.2f}mm），SMT 视觉定位易失败"
         )
+    for issue in fiducial_layout_issues:
+        kind = issue["kind"]
+        if kind == "edge_distance":
+            score -= 6
+            warnings.append(issue["message"])
+        elif kind in ("collinear", "rotational_symmetric"):
+            score -= 10
+            warnings.append(issue["message"])
+        elif kind == "insufficient_count":
+            # 单板配 >=5mm 工艺边时 Mark 点常置于工艺边，板内不足时不扣分，仅保留提示
+            if rail_mm < 5.0:
+                score -= 8
+                warnings.append(issue["message"])
 
     if micro_drill_count > 0:
         score -= min(8, 2 + micro_drill_count // 10)
@@ -373,6 +578,9 @@ def audit_smt_readiness(
         fine_pitch_pairs=fine_pairs,
         via_in_pad_hits=via_in_pad_hits,
         thermal_pad_via_count=thermal_pad_via_count,
+        pofv_to_pth_violations=pofv_to_pth_violations,
+        fiducial_count=fiducial_count,
+        fiducial_layout_issues=fiducial_layout_issues,
         fiducial_keepout_violations=fid_keepout_violations,
         recognized_features=feat_report.to_dict(),
         micro_drill_via_count=micro_drill_count,

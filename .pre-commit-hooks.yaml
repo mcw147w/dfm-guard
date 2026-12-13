@@ -1,0 +1,10 @@
+- id: dfm-guard-scan
+  name: dfm-guard JLCPCB DFM pre-flight gate
+  description: >
+    Deterministic JLCPCB PCB/SMT pre-flight DFM check for EasyEDA Pro (.epcb2/.eprj3)
+    and extracted geometry snapshots. Blocks commits on fatal process violations.
+  entry: dfm-guard-precommit
+  language: python
+  files: (\.epcb2$|\.eprj3$|extracted\.json$)
+  pass_filenames: true
+  stages: [pre-commit, pre-push]

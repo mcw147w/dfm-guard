@@ -1,0 +1,15 @@
+{
+  "name": "lceda-dfm-guard",
+  "version": "0.1.0",
+  "description": "EasyEDA Pro (.eext) lightweight companion extension for dfm-guard",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --format=iife --global-name=edaExtension --outfile=dist/index.js"
+  },
+  "devDependencies": {
+    "@jlceda/pro-api-types": "^2.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}

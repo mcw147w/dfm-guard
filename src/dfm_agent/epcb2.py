@@ -189,6 +189,20 @@ def _silk_layer_names(recs) -> dict[int, str]:
     return names
 
 
+def _extract_pad_hole_angle(pb: dict) -> float:
+    """提取 epcb2 槽孔相对焊盘的旋转角（度，如 relativeAngle=90）。"""
+    hole = pb.get("hole")
+    if not isinstance(hole, dict) or not hole:
+        return 0.0
+    ang = hole.get("relativeAngle")
+    if ang is None:
+        ang = hole.get("angle")
+    try:
+        return float(ang) if ang is not None else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _extract_pad_hole_mm(pb: dict) -> tuple[float | None, float | None]:
     """从 epcb2 PAD 记录的 hole 字段提取 (hole_diameter_mm, hole_length_mm)。"""
     hole = pb.get("hole")
@@ -236,7 +250,7 @@ def _outline_from_path(path_data: list) -> tuple[float, float, float, float] | N
             x, y, w, h = (float(v) for v in path_data[1:5])
         except (TypeError, ValueError):
             return None
-        return (x, y, w, h)
+        return (min(x, x + w), min(y, y + h), abs(w), abs(h))
 
     # 格式 2：折线/多边形 —— 提取所有数值对
     coords: list[tuple[float, float]] = []
@@ -589,7 +603,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         lid = b.get("layerId")
         hole_d, hole_l = _extract_pad_hole_mm(b)
-        is_tht = (hole_d is not None) or (isinstance(b.get("hole"), dict) and bool(b.get("hole"))) or (lid == 12)
+        is_tht = (hole_d is not None and hole_d > 0) or (lid == 12)
         is_plated = (
             b.get("plated") is not False
             and str(b.get("padType") or "").upper() != "NPTH"
@@ -616,6 +630,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "paste": has_paste,
             "hole_diameter": hole_d,
             "hole_length": hole_l,
+            "hole_angle": _extract_pad_hole_angle(b),
             "plated": is_plated,
             "solder_expansion_mm": _pad_expansion_mm(b, "topSolderExpansion"),
             "paste_expansion_mm": paste_exp,
@@ -656,6 +671,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         if None in (x1, y1, x2, y2, w):
             continue
         lid = b.get("layerId")
+        if lid not in copper_names:
+            continue
         res.tracks.append({
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
@@ -760,9 +777,12 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                 wx_mil = cx_mil + rx
                 wy_mil = cy_mil + ry
 
-                is_tht = isinstance(pb.get("hole"), dict) and bool(pb.get("hole"))
+                hole_d, hole_l = _extract_pad_hole_mm(pb)
                 plid = pb.get("layerId")
-                if is_tht or plid not in (1, 2):
+                is_tht = (hole_d is not None and hole_d > 0) or (plid == 12)
+                if is_tht:
+                    pad_layer = "through"
+                elif plid not in (1, 2):
                     pad_layer = "bottom" if is_bot else "top"
                 elif is_bot:
                     pad_layer = "bottom" if plid == 1 else "top"
@@ -805,6 +825,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
                     "paste": not is_tht,
                     "hole_diameter": _extract_pad_hole_mm(pb)[0],
                     "hole_length": _extract_pad_hole_mm(pb)[1],
+                    "hole_angle": _extract_pad_hole_angle(pb),
                     "plated": is_plated,
                     "component": des or cid,
                     "solder_expansion_mm": _pad_expansion_mm(pb, "topSolderExpansion"),
@@ -957,16 +978,17 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             if raw_x is None or raw_y is None:
                 continue
             font_mil = float(b.get("fontSize") or 40.0)
-            h_mm = round(max(0.30, mil(font_mil)), 4)
-            w_mm = round(max(0.30, h_mm * 0.65 * max(1, len(text_val))), 4)
-            angle = float(b.get("angle") or 0.0) % 180.0
-            if 45.0 <= angle < 135.0:
-                w_mm, h_mm = h_mm, w_mm
+            h0 = max(0.30, mil(font_mil))
+            w0 = max(0.30, h0 * 0.65 * max(1, len(text_val)))
             origin = str(b.get("origin") or "").upper()
-            ax = w_mm / 2.0 if "LEFT" in origin else (-w_mm / 2.0 if "RIGHT" in origin else 0.0)
-            ay = h_mm / 2.0 if "BOTTOM" in origin else (-h_mm / 2.0 if "TOP" in origin else 0.0)
-            cx_mm = round(mil(raw_x) - res.x0_mm + ax, 4)
-            cy_mm = round(mil(raw_y) - res.y0_mm + ay, 4)
+            ax0 = w0 / 2.0 if "LEFT" in origin else (-w0 / 2.0 if "RIGHT" in origin else 0.0)
+            ay0 = h0 / 2.0 if "BOTTOM" in origin else (-h0 / 2.0 if "TOP" in origin else 0.0)
+            rad = math.radians(float(b.get("angle") or 0.0))
+            cos_t, sin_t = math.cos(rad), math.sin(rad)
+            cx_mm = round(mil(raw_x) - res.x0_mm + ax0 * cos_t - ay0 * sin_t, 4)
+            cy_mm = round(mil(raw_y) - res.y0_mm + ax0 * sin_t + ay0 * cos_t, 4)
+            w_mm = round(abs(w0 * cos_t) + abs(h0 * sin_t), 4)
+            h_mm = round(abs(w0 * sin_t) + abs(h0 * cos_t), 4)
         else:
             raw_x = b.get("x") if b.get("x") is not None else b.get("centerX")
             raw_y = b.get("y") if b.get("y") is not None else b.get("centerY")
@@ -980,8 +1002,8 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             cy_mm = round(mil(raw_y) - res.y0_mm, 4)
         res.silks.append({
             "id": str(h.get("id") or f"SILK_{len(res.silks) + 1}"),
-            "x": cx_mm,
-            "y": cy_mm,
+            "x": round(cx_mm - w_mm / 2.0, 4),
+            "y": round(cy_mm - h_mm / 2.0, 4),
             "w": w_mm,
             "h": h_mm,
             "layer": slayer,

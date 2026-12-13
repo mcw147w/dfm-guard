@@ -13,7 +13,7 @@ import math
 
 from typing import Any
 
-from ..geometry_engine import Circle, pad_shape, shape_distance, shape_to_segment
+from ..geometry_engine import Circle, pad_shape, shape_aabb, shape_distance, shape_to_segment, via_pad_shape
 from ..models import (
     Geometry,
     Point,
@@ -79,37 +79,18 @@ def _track_centerline_distance(a, b) -> float:
     return best
 
 
-def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
-    """线段到焊盘的精确距离：非矩形焊盘走精确形状解析，旋转矩形变换至局部坐标系做 OBB 求解。"""
-    shape_kind = (getattr(pad, "shape", "rect") or "rect").lower()
-    if shape_kind != "rect":
-        return shape_to_segment(pad_shape(pad), p1, p2)
-    rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
-    if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
-        return segment_to_aabb(p1, p2, aabb)
-    rad = math.radians(-rot)
-    c, s = math.cos(rad), math.sin(rad)
-    dx1, dy1 = p1.x - pad.x, p1.y - pad.y
-    dx2, dy2 = p2.x - pad.x, p2.y - pad.y
-    lp1 = Point(dx1 * c - dy1 * s, dx1 * s + dy1 * c)
-    lp2 = Point(dx2 * c - dy2 * s, dx2 * s + dy2 * c)
-    local_box = (-pad.w / 2.0, -pad.h / 2.0, pad.w / 2.0, pad.h / 2.0)
-    return segment_to_aabb(lp1, lp2, local_box)
+_CLEARANCE_EPS = 1e-4
 
 
-def _point_to_pad_distance(pt: Point, pad: Any, aabb: tuple[float, float, float, float]) -> float:
-    shape_kind = (getattr(pad, "shape", "rect") or "rect").lower()
-    if shape_kind != "rect":
-        return shape_distance(pad_shape(pad), Circle(pt.x, pt.y, 0.0))
-    rot = float(getattr(pad, "rot", 0.0) or 0.0) % 180.0
-    if rot < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3:
-        return _point_to_aabb(pt, aabb)
-    rad = math.radians(-rot)
-    c, s = math.cos(rad), math.sin(rad)
-    dx, dy = pt.x - pad.x, pt.y - pad.y
-    lpt = Point(dx * c - dy * s, dx * s + dy * c)
-    local_box = (-pad.w / 2.0, -pad.h / 2.0, pad.w / 2.0, pad.h / 2.0)
-    return _point_to_aabb(lpt, local_box)
+def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, float, float, float], pshape: Any = None) -> float:
+    """线段到焊盘的精确解析距离（覆盖轴对齐/旋转矩形、圆形、跑道、多边形）。"""
+    sh = pshape if pshape is not None else pad_shape(pad)
+    return shape_to_segment(sh, p1, p2)
+
+
+def _point_to_pad_distance(pt: Point, pad: Any, aabb: tuple[float, float, float, float], pshape: Any = None) -> float:
+    sh = pshape if pshape is not None else pad_shape(pad)
+    return shape_distance(sh, Circle(pt.x, pt.y, 0.0))
 
 
 @register
@@ -193,7 +174,7 @@ class ClearanceTrack(Rule):
                     continue
                 center = _track_centerline_distance(a, b)
                 gap = center - (a.width + b.width) / 2.0
-                if gap >= limit_t2t:
+                if gap >= limit_t2t - _CLEARANCE_EPS:
                     continue
                 out.append(
                     self.violate(
@@ -211,85 +192,140 @@ class ClearanceTrack(Rule):
                     )
                 )
 
-        # --- 走线 vs 焊盘（同层，空间网格 + AABB 无损剪枝）---
-        if not geo.pads:
-            return out
-
-        track_layers = {t.layer for t in copper_tracks} | {"top", "bottom"}
-        pads_by_layer: dict[str, list[tuple[int, Any, tuple[float, float, float, float]]]] = {}
-        for pi, pad in enumerate(geo.pads):
-            if not is_copper_layer(pad.layer):
-                continue
-            pbox = pad_aabb(pad)
-            is_th = is_through_pad(pad)
-            if is_th:
-                for lyr in track_layers:
-                    pads_by_layer.setdefault(lyr, []).append((pi, pad, pbox))
-            else:
-                pads_by_layer.setdefault(pad.layer, []).append((pi, pad, pbox))
-
-        pad_grids: dict[str, dict[tuple[int, int], list[tuple[int, Any, tuple[float, float, float, float]]]]] = {}
-        for layer, entries in pads_by_layer.items():
-            pg: dict[tuple[int, int], list] = {}
-            for entry in entries:
-                _, _, (px0, py0, px1, py1) = entry
-                for cx in range(math.floor(px0 / cell), math.floor(px1 / cell) + 1):
-                    for cy in range(math.floor(py0 / cell), math.floor(py1 / cell) + 1):
-                        pg.setdefault((cx, cy), []).append(entry)
-            pad_grids[layer] = pg
-
+        # --- 走线 vs 焊盘（同层，空间网格 + 精确形状 AABB 无损剪枝）---
         m_t2p = limit_t2p + 1e-6
-        for t in copper_tracks:
-            pg = pad_grids.get(t.layer)
-            if not pg:
-                continue
-            tbox = _track_aabb(t)
-            if tbox is None:
-                continue
-            tx0, ty0, tx1, ty1 = tbox
-            seen_pads: dict[int, tuple[Any, tuple[float, float, float, float]]] = {}
-            for cx in range(math.floor((tx0 - m_t2p) / cell), math.floor((tx1 + m_t2p) / cell) + 1):
-                for cy in range(math.floor((ty0 - m_t2p) / cell), math.floor((ty1 + m_t2p) / cell) + 1):
-                    for pi, pad, pbox in pg.get((cx, cy), ()):
-                        if pi not in seen_pads:
-                            seen_pads[pi] = (pad, pbox)
-
-            hw = t.width / 2.0
-            for pi in sorted(seen_pads.keys()):
-                pad, box = seen_pads[pi]
-                if net_relation(pad.net, t.net) != "diff":
+        if geo.pads:
+            track_layers = {t.layer for t in copper_tracks} | {"top", "bottom"}
+            pads_by_layer: dict[str, list[tuple[int, Any, Any, tuple[float, float, float, float]]]] = {}
+            for pi, pad in enumerate(geo.pads):
+                if not is_copper_layer(pad.layer):
                     continue
-                if (
-                    tx1 + m_t2p < box[0]
-                    or box[2] + m_t2p < tx0
-                    or ty1 + m_t2p < box[1]
-                    or box[3] + m_t2p < ty0
-                ):
-                    continue
-                best = float("inf")
-                if len(t.pts) == 1:
-                    best = _point_to_pad_distance(t.pts[0], pad, box)
+                psh = pad_shape(pad)
+                pbox = shape_aabb(psh)
+                is_th = is_through_pad(pad)
+                if is_th:
+                    for lyr in track_layers:
+                        pads_by_layer.setdefault(lyr, []).append((pi, pad, psh, pbox))
                 else:
-                    for k in range(len(t.pts) - 1):
-                        best = min(
-                            best,
-                            _segment_to_pad_distance(t.pts[k], t.pts[k + 1], pad, box),
-                        )
-                gap = best - hw
-                if gap >= limit_t2p:
+                    pads_by_layer.setdefault(pad.layer, []).append((pi, pad, psh, pbox))
+
+            pad_grids: dict[str, dict[tuple[int, int], list[tuple[int, Any, Any, tuple[float, float, float, float]]]]] = {}
+            for layer, entries in pads_by_layer.items():
+                pg: dict[tuple[int, int], list] = {}
+                for entry in entries:
+                    _, _, _, (px0, py0, px1, py1) = entry
+                    for cx in range(math.floor(px0 / cell), math.floor(px1 / cell) + 1):
+                        for cy in range(math.floor(py0 / cell), math.floor(py1 / cell) + 1):
+                            pg.setdefault((cx, cy), []).append(entry)
+                pad_grids[layer] = pg
+
+            for t in copper_tracks:
+                pg = pad_grids.get(t.layer)
+                if not pg:
                     continue
-                out.append(
-                    self.violate(
-                        f"走线 {t.id} 到焊盘 {pad.id} 铜间距 {gap:.3f} mm "
-                        f"< 下限 {limit_t2p:.3f} mm（网络 {t.net}/{pad.net}）",
-                        [t.id, pad.id],
-                        cfg,
-                        location=t.pts[0] if t.pts else Point(0, 0),
-                        measured=gap,
-                        limit=limit_t2p,
-                        fix_hint=f"移开走线 {t.id} 或减小线宽",
+                tbox = _track_aabb(t)
+                if tbox is None:
+                    continue
+                tx0, ty0, tx1, ty1 = tbox
+                seen_pads: dict[int, tuple[Any, Any, tuple[float, float, float, float]]] = {}
+                for cx in range(math.floor((tx0 - m_t2p) / cell), math.floor((tx1 + m_t2p) / cell) + 1):
+                    for cy in range(math.floor((ty0 - m_t2p) / cell), math.floor((ty1 + m_t2p) / cell) + 1):
+                        for pi, pad, psh, pbox in pg.get((cx, cy), ()):
+                            if pi not in seen_pads:
+                                seen_pads[pi] = (pad, psh, pbox)
+
+                hw = t.width / 2.0
+                for pi in sorted(seen_pads.keys()):
+                    pad, psh, box = seen_pads[pi]
+                    if net_relation(pad.net, t.net) != "diff":
+                        continue
+                    if (
+                        tx1 + m_t2p < box[0]
+                        or box[2] + m_t2p < tx0
+                        or ty1 + m_t2p < box[1]
+                        or box[3] + m_t2p < ty0
+                    ):
+                        continue
+                    best = float("inf")
+                    if len(t.pts) == 1:
+                        best = _point_to_pad_distance(t.pts[0], pad, box, psh)
+                    else:
+                        for k in range(len(t.pts) - 1):
+                            best = min(
+                                best,
+                                _segment_to_pad_distance(t.pts[k], t.pts[k + 1], pad, box, psh),
+                            )
+                    gap = best - hw
+                    if gap >= limit_t2p - _CLEARANCE_EPS:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"走线 {t.id} 到焊盘 {pad.id} 铜间距 {gap:.3f} mm "
+                            f"< 下限 {limit_t2p:.3f} mm（网络 {t.net}/{pad.net}）",
+                            [t.id, pad.id],
+                            cfg,
+                            location=t.pts[0] if t.pts else Point(0, 0),
+                            measured=gap,
+                            limit=limit_t2p,
+                            fix_hint=f"移开走线 {t.id} 或减小线宽",
+                        )
                     )
-                )
+
+        # --- 走线 vs 过孔外铜环（贯穿所有铜层，守卫 WIDEN_TRACE / RESIZE_VIA 物理短路）---
+        if geo.vias:
+            via_grid: dict[tuple[int, int], list[tuple[int, Any, Any, tuple[float, float, float, float]]]] = {}
+            for vi, via in enumerate(geo.vias):
+                vsh = via_pad_shape(via)
+                vbox = shape_aabb(vsh)
+                for cx in range(math.floor(vbox[0] / cell), math.floor(vbox[2] / cell) + 1):
+                    for cy in range(math.floor(vbox[1] / cell), math.floor(vbox[3] / cell) + 1):
+                        via_grid.setdefault((cx, cy), []).append((vi, via, vsh, vbox))
+
+            for t in copper_tracks:
+                tbox = _track_aabb(t)
+                if tbox is None:
+                    continue
+                tx0, ty0, tx1, ty1 = tbox
+                seen_vias: dict[int, tuple[Any, Any, tuple[float, float, float, float]]] = {}
+                for cx in range(math.floor((tx0 - m_t2p) / cell), math.floor((tx1 + m_t2p) / cell) + 1):
+                    for cy in range(math.floor((ty0 - m_t2p) / cell), math.floor((ty1 + m_t2p) / cell) + 1):
+                        for vi, via, vsh, vbox in via_grid.get((cx, cy), ()):
+                            if vi not in seen_vias:
+                                seen_vias[vi] = (via, vsh, vbox)
+
+                hw = t.width / 2.0
+                for vi in sorted(seen_vias.keys()):
+                    via, vsh, vbox = seen_vias[vi]
+                    if net_relation(via.net, t.net) != "diff":
+                        continue
+                    if (
+                        tx1 + m_t2p < vbox[0]
+                        or vbox[2] + m_t2p < tx0
+                        or ty1 + m_t2p < vbox[1]
+                        or vbox[3] + m_t2p < ty0
+                    ):
+                        continue
+                    best = float("inf")
+                    if len(t.pts) == 1:
+                        best = shape_distance(vsh, Circle(t.pts[0].x, t.pts[0].y, 0.0))
+                    else:
+                        for k in range(len(t.pts) - 1):
+                            best = min(best, shape_to_segment(vsh, t.pts[k], t.pts[k + 1]))
+                    gap = best - hw
+                    if gap >= limit_t2p - _CLEARANCE_EPS:
+                        continue
+                    out.append(
+                        self.violate(
+                            f"走线 {t.id} 到过孔 {via.id} 外焊环铜间距 {gap:.3f} mm "
+                            f"< 下限 {limit_t2p:.3f} mm（网络 {t.net}/{via.net}，层 {t.layer}）",
+                            [t.id, via.id],
+                            cfg,
+                            location=Point(via.x, via.y),
+                            measured=gap,
+                            limit=limit_t2p,
+                            fix_hint=f"移开走线 {t.id} 或调整过孔 {via.id} 焊盘外径",
+                        )
+                    )
         return out
 
 

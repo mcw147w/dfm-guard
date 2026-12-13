@@ -403,7 +403,9 @@ def pad_mask_shape(pad: Pad, expansion: float) -> Shape:
         return Circle(base.cx, base.cy, base.r + expansion)
     if isinstance(base, Capsule):
         return Capsule(base.p1, base.p2, base.r + expansion)
-    # 多边形：用 AABB 外扩作为保守近似（报告里会说明）
+    # 多边形：1:1 开窗（expansion==0）直接保留精确多边形，避免凹口误报连锡
+    if abs(expansion) <= 1e-12:
+        return base
     x0, y0, x1, y1 = base.aabb()
     return Rect((x0 + x1) / 2, (y0 + y1) / 2,
                 (x1 - x0) + 2 * expansion, (y1 - y0) + 2 * expansion)
@@ -422,7 +424,10 @@ def pad_hole_shape(pad: Pad) -> Shape | None:
     hl = getattr(pad, "hole_length", None)
     if hl is not None and hl > hd + 1e-6:
         half_span = (hl - hd) / 2.0
-        rad = math.radians(pad.rot)
+        hole_ang = float(getattr(pad, "hole_angle", 0.0) or 0.0)
+        if abs(hole_ang) < 1e-9 and pad.h > pad.w + 1e-6:
+            hole_ang = 90.0
+        rad = math.radians(pad.rot + hole_ang)
         dx = half_span * math.cos(rad)
         dy = half_span * math.sin(rad)
         return Capsule(Point(pad.x - dx, pad.y - dy), Point(pad.x + dx, pad.y + dy), r)
@@ -513,6 +518,11 @@ def board_edges(board: Board) -> list[tuple[Point, Point]]:
 
 def shape_to_board_edge(shape: Shape, board: Board) -> float:
     """形状到板框边线的最小距离；压到板边或落在板框/凹槽外部一律返回 0。"""
+    # 矩形板框精确 O(1) 解析解：任一形状在 [0,W]×[0,H] 内的四边最近距离严格等于其紧凑 AABB 到四边距离
+    if not board.outline and board.width > 0 and board.height > 0:
+        x0, y0, x1, y1 = shape_aabb(shape)
+        d = min(x0, board.width - x1, y0, board.height - y1)
+        return 0.0 if d <= 0.0 else d
     poly = _board_polygon(board)
     edges = [(poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly))]
     # 若代表点落在多边形外部（如 L 形缺口凹槽或倒角/圆角切掉的角外侧），直接判 0 避免漏报

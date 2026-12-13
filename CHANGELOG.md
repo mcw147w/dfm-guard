@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0] - 2026-12-13 — Production Gate & Dual-Metric Trust Closure (v10–v18)
+
+### Added
+- **完整 CI / 本地门禁交付**：新增 `junit.py`（JUnit XML + XML 1.0 非法控制字符清洗）、`precommit.py` + `.pre-commit-hooks.yaml`、`action.yml`（支持 `jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz`）、`--deterministic` 逐字节确定性输出与 `--fail-on fatal|new|new-fatal|all` 退出码策略。
+- **官方口径对账与双口径混淆矩阵**：新增 `docs/RULE-TO-JLC-SPEC.md`、`config/jlc_2026q1.yaml`、`scripts/confusion_matrix.py`（板级门禁 + 规则级 Precision/Recall 双口径严格校验）、`cases/case4_black_mask_bridge`（黑油阻焊桥专用真值板）及 `docs/JLCDFM_LABELING_CHECKLIST.md`（7 块真板 JLCDFM 人工复核速填表）。
+- **大板性能预算与矩形板框 O(1) 解析解**：`geometry_engine.shape_to_board_edge` 矩形板框精确 O(1) 优化，千级图元大合成板与官方 4 层参考板纳入性能预算回归门禁（`tests/test_production_gate_v16.py`）。
+- **基准环境可复现标识 & 文档闭合防漂移**：`scripts/benchmark_third_party.py` 自动记录 OS / Python / CPU 测量环境；`scripts/doc_consistency_audit.py` 强制校验 README 徽章、表格、`passed + skipped == collected`（覆盖 `README.md` 与 `docs/SUBMIT.md`）及 `SHOWCASE_DATA.md` 案例实测数。
+- **社区与试点资产**：新增 `docs/ROADMAP_ONE_CORE_TWO_FRONTS.md`、`.github/ISSUE_TEMPLATE/`（误报与捐板模板）与 7 份生产门禁回归测试套件（`test_production_gate_v10.py` – `v16.py`，共 484 项测试）。
+
+### Fixed
+- **竖直槽孔焊环零误报与真板队列提纯（v18）**：修复 `annular.py` 与 `geometry_engine.py` 竖直槽孔（`pad.h > pad.w` 且 `hole_angle == 0`）沿长轴对齐，消除 3 块真实开源板（`ra6e2_pcb1` / `prompt_badge_4layer` / `breath555_clean`）全部 6 条槽孔误报并修正 `fix_hint`；`REAL_BOARD_BENCHMARKS.md` 与文档诚实分列 20 份真实开源导出（去重 13 唯一）与 25 份 `eprj3lens` 合成语料，真板标注队列剔除全部合成夹具并纳入 `doc_consistency_audit.py` 自动防混入断言。
+- **CAM 几何与 `.epcb2` 解析**：修复零孔径 `hole` 字典将 SMD 误判为通孔、旋转 `ATTR` 锚点偏移、`VcutMargin` 补齐 NPTH 与 `Zone`、任意角度槽孔局部坐标解析焊环、长走线 vs 矩形焊盘解析间距、通孔跨层阻焊桥与统一 `1e-4` 浮点容差。
+- **自动修复、写回与 MCP 协议**：修复多板工程回写精确记录 `orig_epcb2` / `target_epcb2`、`serve_stdio` 按 UTF-8 精确字节读取 `Content-Length`、`dfm_scan(apply_fixes=True)` 支持 `sarif_out`/`junit_out`、增量修复最终全板复扫回滚守护、CLI `group`/`baseline` 补齐 `--profile`。
+- **SMT、拼板与 CAD 导出**：修复 STAMP 模式 DXF 禁出 `VCUT_THROUGH`/`VCUT_BLOCKED`、Mark 点 3.0mm 禁布区补齐走线/过孔/通孔焊盘、盘中孔按焊盘完整 AABB 建索引（消除 D2PAK 大焊盘边缘漏检）、`check_panel_dfm` 接入板厚-最大拼板尺寸表及 `0 < rail < 3.0mm` 硬拦。
+- **Windows GBK 与可选依赖隔离**：修复子进程 UTF-8 解码兼容，将 `shapely>=2.0` 独立归入 `[bench]` extra，运行时保持纯 Python + `PyYAML>=6.0`。
+
 ## [Unreleased] - S-Tier Deep Engineering & R3 Spec Audit Closure
 
 ### Added

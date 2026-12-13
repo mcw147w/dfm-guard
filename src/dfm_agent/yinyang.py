@@ -123,7 +123,13 @@ def solve_yin_yang(
             x_cursor += row.board_w + spec.spacing
         y_cursor += row.board_h + spec.spacing
 
-    # 若总片数为奇数，裁掉最后 1 片保证 1:1 成对
+    # 保证严格 180° 旋转/镜像钢网对称：若多列且列数为奇数，裁剪最后一列以保持偶数列镜像对称
+    max_cols_init = max((s[1] for s in raw_slots), default=0) + 1
+    if max_cols_init >= 3 and max_cols_init % 2 == 1:
+        even_cols = max_cols_init - 1
+        raw_slots = [s for s in raw_slots if s[1] < even_cols]
+
+    # 若总片数仍为奇数（例如单列奇数行），裁掉最后 1 片保证 1:1 严格成对
     if len(raw_slots) % 2 == 1:
         raw_slots = raw_slots[:-1]
 
@@ -170,6 +176,10 @@ def solve_yin_yang(
     if spec.rail < 5.0 - 1e-6:
         warnings.append(
             f"阴阳拼用于双面 SMT 贴片，工艺边 {spec.rail}mm < 建议 5.0mm（需预留轨道与 L 形防反 Mark 点）"
+        )
+    if spec.cut.value == "vcut" and thickness_mm < 0.6 - 1e-6:
+        warnings.append(
+            f"板厚 {thickness_mm}mm < 0.6mm，嘉立创工艺不支持 V-CUT（易割断/变形），需改用邮票孔（STAMP）分板"
         )
     t_max = thickness_max_panel_mm(thickness_mm)
     if pw > t_max + 1e-6 or ph > t_max + 1e-6:

@@ -536,3 +536,275 @@ def build_mouse_bite_with_alien_trace(board: BoardIR, origin: Tuple[float, float
         "measured_mm": round(max(0.0, alien_y - alien_w / 2.0), 4),
         "tags": ["adversarial", "mouse_bite_alien_trace"],
     })
+
+
+@register_builder("drill_to_copper_layer_pair")
+def build_drill_to_copper_layer_pair(board: BoardIR, origin: Tuple[float, float], p: dict) -> None:
+    """生成过孔与指定图层（TOP 外层 / INNER1 内层）异网走线，精确控制钻孔壁到走线边缘净距。"""
+    ox, oy = origin
+    layer = str(p.get("layer", "INNER1"))
+    via_drill = float(p.get("via_drill_mm", 0.30))
+    via_pad = float(p.get("via_pad_mm", 0.50))
+    track_w = float(p.get("track_width_mm", 0.20))
+    track_len = float(p.get("track_length_mm", 4.0))
+    target_gap = float(p["target_gap_mm"])
+    threshold = float(p["threshold_mm"])
+
+    via_net = board.next_id("NET_GND")
+    tr_net = board.next_id("NET_SIG")
+    via = ViaPrimitive(
+        id=board.next_id("VIA"),
+        net_id=via_net,
+        center=(ox, oy),
+        drill_mm=via_drill,
+        pad_mm=via_pad,
+    )
+    board.vias.append(via)
+
+    tx = ox + via_drill * 0.5 + track_w * 0.5 + target_gap
+    tr = TrackPrimitive(
+        id=board.next_id("TRK"),
+        layer=layer,
+        net_id=tr_net,
+        points=[(round(tx, 6), round(oy - track_len * 0.5, 6)), (round(tx, 6), round(oy + track_len * 0.5, 6))],
+        width_mm=track_w,
+    )
+    board.tracks.append(tr)
+
+    if target_gap < threshold - 1e-4:
+        board.gt.expected_violations.append({
+            "gt_id": board.next_id("GT"),
+            "rule_id": p.get("rule_id", "JLC-DRL-001"),
+            "dfm_rule_id": "drill_to_copper",
+            "severity": "ERROR",
+            "layer": layer,
+            "location_mm": [round(ox, 4), round(oy, 4)],
+            "match_radius_mm": 0.60,
+            "measured_mm": round(target_gap, 5),
+            "measured_tol_mm": 0.015,
+            "tags": ["drill_to_copper", layer.lower()],
+        })
+    else:
+        board.gt.forbidden_false_positives.append({
+            "rule_id": p.get("rule_id", "JLC-DRL-001"),
+            "dfm_rule_id": "drill_to_copper",
+            "layer": layer,
+            "region_bbox_mm": [round(ox - 1.5, 3), round(oy - 2.5, 3), round(tx + 1.5, 3), round(oy + 2.5, 3)],
+            "reason": f"{layer} 层钻孔壁到走线净距 {target_gap:.4f} mm >= 阈值 {threshold:.3f} mm",
+        })
+
+
+@register_builder("pofv_pth_pair")
+def build_pofv_pth_pair(board: BoardIR, origin: Tuple[float, float], p: dict) -> None:
+    """生成 SMD 盘中孔（POFV）与邻近插件孔/安装孔，精确控制孔边净距（嘉立创 > 1.0 mm 规范）。"""
+    ox, oy = origin
+    via_drill = float(p.get("via_drill_mm", 0.30))
+    via_pad = float(p.get("via_pad_mm", 0.50))
+    smd_w = float(p.get("smd_size_mm", 1.0))
+    pth_drill = float(p.get("pth_drill_mm", 1.0))
+    pth_pad = float(p.get("pth_pad_mm", 1.6))
+    target_gap = float(p["target_gap_mm"])
+    threshold = float(p.get("threshold_mm", 1.0))
+
+    sig_net = board.next_id("NET_POFV")
+    pth_net = board.next_id("NET_PTH")
+    smd_poly = make_rounded_rect(ox, oy, smd_w, smd_w, 0.0, 0.0)
+    board.pads.append(PadPrimitive(
+        id=board.next_id("PAD_POFV"),
+        layer="TOP",
+        net_id=sig_net,
+        poly=smd_poly,
+        center=(ox, oy),
+        w_mm=smd_w,
+        h_mm=smd_w,
+        shape="rect",
+        has_paste=True,
+        mask_poly=smd_poly.buffer(0.05, quad_segs=16),
+        paste_polys=[smd_poly],
+    ))
+    board.vias.append(ViaPrimitive(
+        id=board.next_id("VIA_POFV"),
+        net_id=sig_net,
+        center=(ox, oy),
+        drill_mm=via_drill,
+        pad_mm=via_pad,
+    ))
+
+    px = ox + via_drill * 0.5 + pth_drill * 0.5 + target_gap
+    pth_poly = Point(px, oy).buffer(pth_pad * 0.5, resolution=32)
+    board.pads.append(PadPrimitive(
+        id=board.next_id("PTH_MNT"),
+        layer="MULTI",
+        net_id=pth_net,
+        poly=pth_poly,
+        center=(round(px, 6), oy),
+        w_mm=pth_pad,
+        h_mm=pth_pad,
+        shape="circle",
+        drill_mm=pth_drill,
+        is_plated=True,
+        has_paste=False,
+        mask_poly=pth_poly.buffer(0.05, quad_segs=16),
+    ))
+
+    if target_gap <= threshold + 1e-4:
+        board.gt.expected_violations.append({
+            "gt_id": board.next_id("GT"),
+            "rule_id": "JLC-POFV-002",
+            "dfm_rule_id": "smt_pofv_to_pth",
+            "severity": "ERROR",
+            "layer": "TOP",
+            "location_mm": [round(ox, 4), round(oy, 4)],
+            "match_radius_mm": 0.60,
+            "measured_mm": round(target_gap, 5),
+            "measured_tol_mm": 0.02,
+            "tags": ["pofv_to_pth"],
+        })
+    else:
+        board.gt.forbidden_false_positives.append({
+            "rule_id": "JLC-POFV-002",
+            "dfm_rule_id": "smt_pofv_to_pth",
+            "layer": "TOP",
+            "region_bbox_mm": [round(ox - 1.5, 3), round(oy - 1.5, 3), round(px + 1.5, 3), round(oy + 1.5, 3)],
+            "reason": f"盘中孔距插件孔 {target_gap:.3f} mm > {threshold:.2f} mm 合规",
+        })
+
+
+@register_builder("fiducial_edge_trap")
+def build_fiducial_edge_trap(board: BoardIR, origin: Tuple[float, float], p: dict) -> None:
+    """生成距板边 < 3.85mm 或合规的 Mark 点（验证 SMT 整板 Mark 距板边门禁）。"""
+    ox, oy = origin
+    copper_d = float(p.get("copper_d_mm", 1.0))
+    layer = str(p.get("layer", "TOP"))
+    req_edge = float(p.get("edge_req_mm", 3.85))
+    poly = Point(ox, oy).buffer(copper_d * 0.5, resolution=32)
+    fid_id = board.next_id("FID")
+    board.pads.append(PadPrimitive(
+        id=fid_id,
+        layer=layer,
+        net_id=None,
+        poly=poly,
+        center=(ox, oy),
+        w_mm=copper_d,
+        h_mm=copper_d,
+        shape="circle",
+        has_paste=False,
+        mask_poly=Point(ox, oy).buffer(copper_d, resolution=32),
+    ))
+    board.gt.expected_features.append({
+        "kind": "FIDUCIAL",
+        "object_ids": [fid_id],
+        "center_mm": [round(ox, 4), round(oy, 4)],
+        "min_confidence": 0.85,
+    })
+    edge_d = min(ox, board.width_mm - ox, oy, board.height_mm - oy)
+    if edge_d < req_edge - 1e-4:
+        board.gt.expected_violations.append({
+            "gt_id": board.next_id("GT"),
+            "rule_id": "JLC-SMT-003",
+            "dfm_rule_id": "smt_fiducial_edge",
+            "severity": "ERROR",
+            "layer": layer,
+            "location_mm": [round(ox, 4), round(oy, 4)],
+            "match_radius_mm": 0.60,
+            "measured_mm": round(edge_d, 5),
+            "measured_tol_mm": 0.02,
+            "tags": ["fiducial_edge"],
+        })
+    else:
+        board.gt.forbidden_false_positives.append({
+            "rule_id": "JLC-SMT-003",
+            "dfm_rule_id": "smt_fiducial_edge",
+            "layer": layer,
+            "region_bbox_mm": [round(ox - 1.5, 3), round(oy - 1.5, 3), round(ox + 1.5, 3), round(oy + 1.5, 3)],
+            "reason": f"Mark 点距板边 {edge_d:.2f} mm >= {req_edge:.2f} mm 合规",
+        })
+
+
+@register_builder("castellated_spec_case")
+def build_castellated_spec_case(board: BoardIR, origin: Tuple[float, float], p: dict) -> None:
+    """生成半孔专项测试：支持 <0.50mm 小孔径陷阱、距非半孔异网铜 <1.0mm 陷阱与合规半孔。"""
+    ox, oy = origin
+    count = int(p.get("count", 4))
+    pitch = float(p.get("pitch_mm", 2.0))
+    drill_mm = float(p.get("drill_mm", 0.60))
+    pad_mm = float(p.get("pad_mm", 1.10))
+    axis = str(p.get("edge_axis", "X"))
+    near_gap = p.get("near_copper_gap_mm")
+
+    pad_ids = []
+    centers = []
+    for i in range(count):
+        cx = ox + (i * pitch if axis == "X" else 0.0)
+        cy = oy + (i * pitch if axis == "Y" else 0.0)
+        centers.append((cx, cy))
+        poly = Point(cx, cy).buffer(pad_mm * 0.5, resolution=32)
+        pid = board.next_id("CAST")
+        pad_ids.append(pid)
+        board.pads.append(PadPrimitive(
+            id=pid,
+            layer="MULTI",
+            net_id=board.next_id("NET_IO"),
+            poly=poly,
+            center=(cx, cy),
+            w_mm=pad_mm,
+            h_mm=pad_mm,
+            shape="circle",
+            drill_mm=drill_mm,
+            is_plated=True,
+            has_paste=False,
+            mask_poly=poly.buffer(0.05, quad_segs=16),
+        ))
+        if drill_mm < 0.50 - 1e-4:
+            board.gt.expected_violations.append({
+                "gt_id": board.next_id("GT"),
+                "rule_id": "JLC-CAST-001",
+                "dfm_rule_id": "board_edge_margin",
+                "severity": "ERROR",
+                "layer": "MULTI",
+                "location_mm": [round(cx, 4), round(cy, 4)],
+                "match_radius_mm": 0.60,
+                "measured_mm": round(drill_mm, 5),
+                "measured_tol_mm": 0.015,
+                "tags": ["castellated_drill"],
+            })
+
+    board.gt.expected_features.append({
+        "kind": "CASTELLATED",
+        "object_ids": pad_ids,
+        "center_mm": [round(sum(c[0] for c in centers) / count, 4), round(sum(c[1] for c in centers) / count, 4)],
+        "min_confidence": 0.85,
+    })
+
+    if near_gap is not None:
+        ng = float(near_gap)
+        intr_w = 0.8
+        # 向板内侧放置邻近异网焊盘
+        inward_y = oy - (pad_mm * 0.5 + intr_w * 0.5 + ng) if oy > board.height_mm * 0.5 else oy + (pad_mm * 0.5 + intr_w * 0.5 + ng)
+        ipoly = make_rounded_rect(ox, inward_y, intr_w, intr_w, 0.0, 0.0)
+        board.pads.append(PadPrimitive(
+            id=board.next_id("PAD_NEAR"),
+            layer="TOP",
+            net_id=board.next_id("NET_OTHER"),
+            poly=ipoly,
+            center=(ox, round(inward_y, 6)),
+            w_mm=intr_w,
+            h_mm=intr_w,
+            shape="rect",
+            has_paste=True,
+            mask_poly=ipoly.buffer(0.05, quad_segs=16),
+            paste_polys=[ipoly],
+        ))
+        if ng < 1.0 - 1e-4:
+            board.gt.expected_violations.append({
+                "gt_id": board.next_id("GT"),
+                "rule_id": "JLC-CAST-002",
+                "dfm_rule_id": "board_edge_margin",
+                "severity": "ERROR",
+                "layer": "MULTI",
+                "location_mm": [round(ox, 4), round(oy, 4)],
+                "match_radius_mm": 0.60,
+                "measured_mm": round(ng, 5),
+                "measured_tol_mm": 0.02,
+                "tags": ["castellated_copper_clearance"],
+            })

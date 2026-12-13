@@ -33,7 +33,8 @@ def test_single_panel_dxf_and_gerber():
 
     gko = export_panel_gerber_gko(res, spec)
     assert "%MOMM*%" in gko and "%FSLAX35Y35*%" in gko
-    assert "G04 Tooling Holes 2.0mm*" in gko
+    assert "G04 Tooling Holes 2.0mm" in gko
+    assert "D03*" not in gko
     assert gko.strip().endswith("M02*")
 
 

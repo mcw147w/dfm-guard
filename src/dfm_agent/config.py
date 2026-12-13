@@ -25,7 +25,7 @@ def load_jlc_spec_2026() -> dict[str, Any]:
 
 
 def available_profiles() -> dict[str, Path]:
-    """列出内置嘉立创工艺预设（如 jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz）。"""
+    """列出内置嘉立创工艺预设（如 jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz）。"""
     if not CONFIG_DIR.exists():
         return {}
     return {p.stem: p for p in sorted(CONFIG_DIR.glob("*.yaml"))}

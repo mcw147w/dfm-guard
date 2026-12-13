@@ -16,7 +16,7 @@ from ..geometry_engine import (
     shape_distance,
     silk_shapes,
 )
-from ..models import Geometry, Point, Severity, Violation, net_relation
+from ..models import is_through_pad, Geometry, Point, Severity, Violation, net_relation
 from .base import Rule, register
 
 
@@ -46,22 +46,33 @@ class SoldermaskBridge(Rule):
         exp = float(cfg.get("soldermask_expansion_mm", self.MASK_EXPANSION))
         out: list[Violation] = []
 
-        by_layer: dict[str, list] = {}
+        by_layer: dict[str, list] = {"top": [], "bottom": []}
         for pad in geo.pads:
-            by_layer.setdefault(pad.layer, []).append(pad)
+            if is_through_pad(pad):
+                by_layer["top"].append(pad)
+                by_layer["bottom"].append(pad)
+            elif pad.layer in ("top", "bottom"):
+                by_layer[pad.layer].append(pad)
 
+        seen_pairs: set[tuple[str, str]] = set()
         for layer, pads in by_layer.items():
+            if len(pads) < 2:
+                continue
             shapes = {p.id: pad_mask_shape(p, exp) for p in pads}
             items = [(p.id, shape_aabb(shapes[p.id])) for p in pads]
             by_id = {p.id: p for p in pads}
 
             for id_a, id_b in candidate_pairs(items, reach=limit):
+                pair_key = (id_a, id_b) if id_a < id_b else (id_b, id_a)
+                if pair_key in seen_pairs:
+                    continue
                 pa, pb = by_id[id_a], by_id[id_b]
                 if net_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
-                if d >= limit - 1e-12:
+                if d >= limit - 1e-4:
                     continue
+                seen_pairs.add(pair_key)
                 out.append(
                     self.violate(
                         f"焊盘 {pa.id}/{pb.id} 之间阻焊桥仅 {d:.3f} mm"
@@ -87,6 +98,13 @@ class PasteAperture(Rule):
     default_severity = Severity.COST
     basis = "SMT 工艺：钢网开窗面积比宜在 0.90～1.10，超出易锡珠 / 少锡"
     description = "开窗面积比偏离 1 太远，贴片良率下降（加价 / 返修风险）。"
+
+    def format_basis(self, cfg: dict[str, Any] | None = None) -> str:
+        if not cfg:
+            return self.basis
+        lo = float(cfg.get("paste_aperture_ratio_min", 0.90))
+        hi = float(cfg.get("paste_aperture_ratio_max", 1.10))
+        return f"SMT 工艺：钢网开窗面积比宜在 {lo:.2f}～{hi:.2f}，超出易锡珠 / 少锡"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
         lo = float(cfg["paste_aperture_ratio_min"])

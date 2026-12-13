@@ -1,0 +1,115 @@
+# 嘉立创官方 JLCDFM / CAM 真值标注清单（混淆矩阵输入模板）
+#
+# 使用方法：
+#   1. 对任意待测板在嘉立创官方 JLCDFM（或人工 CAM 审单）跑一遍，记录其中属于
+#      mortal/fatal（会退单、发 EQ 或导致批量报废）的规则类别到 `expected_fatal_rules`。
+#      若官方确认无致命项，请填写空列表 `[]`；尚未标注的板保持 `null`（不会计入指标）。
+#   2. 执行：
+#      python scripts/confusion_matrix.py --manifest data/jlcdfm_ground_truth_template.yaml --write-md docs/CONFUSION_MATRIX.md
+#   3. 验收红线（--strict）：板级 mortal FN == 0 且 规则级 mortal FN == 0 且 板级 FP Rate < 5%。
+#   4. 队列准入规则：pending_jlcdfm_label 真板队列仅收真实 EDA 导出工程，严禁混入 eprj3lens 合成语料。
+
+version: "2026.12"
+acceptance_targets:
+  max_mortal_fn: 0
+  max_rule_mortal_fn: 0
+  max_mortal_fp_rate: 0.05
+
+boards:
+  # ---- 已标注内置/官方基线样例（随仓库可一键复现，严格对齐 expect.json） ----
+  - id: case1_clearance
+    path: cases/case1_clearance/extracted.json
+    profile: jlc_default
+    ground_truth_source: built_in_synthetic
+    expected_fatal_rules:
+      - clearance_pad_pad
+      - trace_width
+      - via_annular_ring
+    notes: "内置坏板案例 1：3 项致命（焊盘间距 0.08mm / 线宽 0.08mm / 过孔环宽 0.03mm），与 expect.json 一致"
+
+  - id: case2_mask
+    path: cases/case2_mask/extracted.json
+    profile: jlc_default
+    ground_truth_source: built_in_synthetic
+    expected_fatal_rules:
+      - clearance_pad_pad
+    notes: "内置坏板案例 2：1 项致命（LDI 1:1 焊盘间距 0.08mm）+ 2 项 cost（钢网/丝印），与 expect.json 一致"
+
+  - id: case4_black_mask_bridge
+    path: cases/case4_black_mask_bridge/extracted.json
+    profile: jlc_black_mask
+    ground_truth_source: built_in_synthetic
+    expected_fatal_rules:
+      - soldermask_bridge
+    notes: "黑油阻焊桥专用坏板：两盘铜距 0.115mm（满足铜距 0.10mm）但低于黑油最小阻焊桥 0.13mm，专门覆盖 soldermask_bridge 真值"
+
+  - id: case3_baseline
+    path: cases/case3_baseline/extracted.json
+    profile: jlc_default
+    ground_truth_source: built_in_synthetic
+    expected_fatal_rules: []
+    notes: "内置合规基线板：0 致命违例，用于验证零误报"
+
+  - id: official_4layer_ref
+    path: cases/official/extracted.json
+    profile: jlc_4layer
+    ground_truth_source: official_reference
+    expected_fatal_rules: []
+    notes: "官方 4 层参考板离线快照（719 焊盘 / 380 过孔 / 2475 走线）：0 致命违例"
+
+  - id: tp_good_ref
+    path: cases/tp_good/extracted.json
+    profile: jlc_default
+    ground_truth_source: built_in_synthetic
+    expected_fatal_rules: []
+    notes: "正向合规对照板：0 致命违例"
+
+  # ---- 待补充官方 JLCDFM 实单/人工 CAM 真值的真实开源 EDA 导出板（已踢出 eprj3lens 合成夹具） ----
+  - id: ra6e2_pcb1
+    path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（2L MCU 开发板，175 焊盘 / 485 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+
+  - id: prompt_badge_4layer
+    path: third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（294 器件 4 层板，719 焊盘 / 2475 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+
+  - id: breath555_clean
+    path: third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（2L 555 呼吸灯板，121 焊盘 / 299 走线）：v18 修正槽孔方向后 dfm-guard 检出 0 fatal"
+
+  - id: blink_baseline
+    path: third_party/aidileide/case1-blink-baseline/pcb/PCB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（2L 最小闪烁板，6 焊盘 / 9 走线）：dfm-guard 检出 0 fatal"
+
+  - id: kicad_migrated_audit
+    path: third_party/aidileide/case3-kicad-migrated-audit/board/pcb/PCB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（KiCad 迁移审主板，12 焊盘 / 18 走线）：dfm-guard 检出 0 fatal"
+
+  - id: official_eprj3_rollback
+    path: third_party/aidileide/case2-official-eprj3-rollback/board/pcb/PCB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（25 焊盘 / 2 走线）：dfm-guard 检出 0 fatal"
+
+  - id: silk_over_pad_real
+    path: third_party/eprj3-doctor/silk-over-pad/project/pcb/PCB1.epcb2
+    profile: auto
+    ground_truth_source: pending_jlcdfm_label
+    expected_fatal_rules: null
+    notes: "真实 LCEDA 导出（丝印压盘对照板，25 焊盘 / 2 走线）：dfm-guard 检出 0 fatal / 2 cost（silk_on_pad）"

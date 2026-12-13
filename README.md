@@ -1,13 +1,13 @@
 # dfm-guard · AI 画板后的 PCB 制造门禁（嘉立创 DFM 预检与拼板降本引擎）
 
-> 面向**工具生态赛道**的确定性 PCB 制造前端引擎：**下单前 13 条嘉立创产线工艺硬校验 + 防断网安全子集写回**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
+> 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**下单前 13 条嘉立创产线工艺硬校验 + 白名单安全子集写回**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.1.0
 
-[![tests](https://img.shields.io/badge/tests-386%20passed%20%7C%207%20skipped-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-484%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则与-smt-预审)
@@ -22,7 +22,7 @@
   pip install -e ".[dev]"
   python scripts/demo_30s.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；**386 passed, 7 skipped**（共 **393 项**测试）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **484 项**测试（干净 `.[dev]` 实测 **476 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **477 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -99,9 +99,9 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **393 collected**（**386 passed** / 7 skipped 需本机桌面端 / 0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **484 collected**（干净 `.[dev]` **476 passed / 8 skipped**；含 `.[dev,bench]` **477 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
-| 工艺规则数量 | ≥ 10 条 | **13 条**（+ 4 套嘉立创工艺预设） | `dfm-guard rules` |
+| 工艺规则数量 | ≥ 10 条 | **13 条**（+ 5 套嘉立创工艺预设，含 `jlc_6layer`） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
 | 案例 2 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 1 / 加价 2）→ 致命 0**（2/3 自动，1 转人工，0 回归） | `dfm-guard run case2_mask --apply` |
 | 案例 3 误报数 | 0 条 | **0 条**（退出码 0） | `dfm-guard run case3_baseline` |
@@ -129,7 +129,7 @@ dfm-guard mcp
 
 ## 13 条工艺规则与 SMT 预审
 
-内置 **13 条工艺规则**（支持 `jlc_default` / `jlc_4layer` / `jlc_2oz` / `jlc_black_mask` 四套工艺预设，详见 [规则说明](docs/RULES.md)）：
+内置 **13 条工艺规则**（支持 `jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_2oz` / `jlc_black_mask` 五套工艺预设，详见 [规则说明](docs/RULES.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md)）：
 
 | 类别 | 规则 ID | 级别 | 嘉立创产线口径 |
 |---|---|---|---|
@@ -181,6 +181,8 @@ vcut_clearance_mm: 0.40              # 器件/铜到 V-CUT 线最小距离（官
 
 ---
 
+> 注：`--sarif`、`--junit`、`--baseline`、`--fail-on` 与 `--deterministic` 均为 `scan` / `ci` 门禁子命令参数；`run` 子命令仅用于快捷体验内置案例，不接收 `--sarif` / `--junit`。
+
 ## 测试
 
 ```bash
@@ -189,12 +191,12 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测：**386 passed, 7 skipped**（共 **393 项**，`7 skipped` 均为依赖本机 `lceda-pro` 桌面客户端的集成校验用例）。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **484 项**）：干净 `pip install -e ".[dev]"` 环境为 **476 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **477 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ---
 
 ## 延伸文档与许可证
 
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [13 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
-- [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
+- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [JLCDFM 混淆矩阵](docs/CONFUSION_MATRIX.md、`docs/ROADMAP_ONE_CORE_TWO_FRONTS.md`（12 周双线演进路线图与 `--junit` / `.pre-commit-hooks.yaml` 门禁）) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
 - 许可证：[Apache-2.0](LICENSE)

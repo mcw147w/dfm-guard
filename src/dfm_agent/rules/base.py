@@ -111,7 +111,7 @@ class RuleRegistry:
                         severity=Severity.DELAY,
                         message=f"规则执行异常，需人工复核: {type(exc).__name__}: {exc}",
                         objects=[],
-                        basis=rule.basis,
+                        basis=rule.format_basis(cfg),
                     )
                 )
         return out

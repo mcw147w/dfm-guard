@@ -40,7 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
     src.add_argument("--project", metavar="EPRJ3", help=".eprj3 工程路径（需装桌面客户端）")
     s.add_argument("--config", default=None, help="工艺配置文件（默认 config/jlc_default.yaml）")
     s.add_argument("--profile", default=None,
-                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz")
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz")
     s.add_argument("--out", default="out", help="输出目录（默认 out/）")
     s.add_argument("--only", default=None, help="只跑这些规则，逗号分隔")
     s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
@@ -73,6 +73,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="确定性输出：省略耗时等运行态字段，同一输入两次扫描产出逐字节相同的 JSON",
     )
     s.add_argument("--sarif", metavar="SARIF", default=None, help="导出行业标准 SARIF v2.1.0 报告（原生接入 GitHub Code Scanning）")
+    s.add_argument("--junit", metavar="XML", default=None, help="导出 JUnit XML 报告（原生接入 GitLab CI / Jenkins / GitHub Actions）")
     s.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件（.dfm-baseline.json），抑制存量违例并仅门禁新增问题")
     s.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略：fatal(默认) | new(有新增违例即红) | new-fatal(仅新增致命红) | all")
     s.add_argument("--smt-audit", action="store_true", help="附加嘉立创 SMT 贴片可制造性预审（夹持区避让、细间距钢网厚度推荐与炉前清单）")
@@ -101,7 +102,7 @@ def _build_parser() -> argparse.ArgumentParser:
     csrc.add_argument("--project", metavar="EPRJ3")
     c.add_argument("--config", default=None)
     c.add_argument("--profile", default=None,
-                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz")
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz")
     c.add_argument("--out", default="out/ci")
     c.add_argument("--only", default=None)
     c.add_argument("--skip", default=None)
@@ -111,6 +112,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="确定性输出：省略耗时等运行态字段（CI 回归 diff 用）",
     )
     c.add_argument("--sarif", metavar="SARIF", default=None, help="导出 SARIF v2.1.0 报告供 GitHub Code Scanning 展示")
+    c.add_argument("--junit", metavar="XML", default=None, help="导出 JUnit XML 报告供 GitLab CI / Jenkins / GitHub Actions 展示")
     c.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件抑制存量违例")
     c.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略")
     c.add_argument("--exe", default=None)
@@ -139,7 +141,10 @@ def _build_parser() -> argparse.ArgumentParser:
     df.add_argument("--quiet", action="store_true", help="静默模式（仅返回退出码）")
 
     # ---- rules / explain ----
-    sub.add_parser("rules", help="列出全部已注册规则")
+    rl = sub.add_parser("rules", help="列出全部已注册规则（支持 --profile 与 --json 导出规则注册表）")
+    rl.add_argument("--config", default=None, help="工艺配置文件")
+    rl.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
+    rl.add_argument("--json", action="store_true", help="输出机器可读 JSON 规则注册表")
     e = sub.add_parser("explain", help="解释一条规则")
     e.add_argument("rule_id")
 
@@ -164,6 +169,7 @@ def _build_parser() -> argparse.ArgumentParser:
     gsrc.add_argument("--geometry", metavar="JSON")
     gsrc.add_argument("--project", metavar="EPRJ3")
     g.add_argument("--config", default=None)
+    g.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
     g.add_argument("--radius", type=float, default=None,
                    help="同根因判定半径 mm（默认 4.0）")
     g.add_argument("--json", action="store_true")
@@ -204,6 +210,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bssrc.add_argument("--geometry", metavar="JSON")
     bssrc.add_argument("--project", metavar="EPRJ3")
     bsave.add_argument("--config", default=None)
+    bsave.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
     bsave.add_argument("--out", default=".dfm-baseline.json",
                        help="基线文件路径（默认 .dfm-baseline.json）")
     bsave.add_argument("--note", default="", help="备注，便于区分基线用途")
@@ -214,6 +221,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bdsrc.add_argument("--geometry", metavar="JSON")
     bdsrc.add_argument("--project", metavar="EPRJ3")
     bdiff.add_argument("--config", default=None)
+    bdiff.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
     bdiff.add_argument("--base", default=".dfm-baseline.json",
                        help="基线文件路径（默认 .dfm-baseline.json）")
     bdiff.add_argument("--json", action="store_true")
@@ -395,23 +403,67 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 return 4
 
             from .validate import compare
-            src_root = Path(src_proj).parent if Path(src_proj).is_file() else Path(src_proj)
             try:
-                orig_epcb = next(Path(src_root).rglob("*.epcb2"))
-                gen_epcb = wb_res.epcb2_files[0]
-                wb_check = compare(orig_epcb, gen_epcb)
-            except (StopIteration, IndexError):
+                orig_epcb = wb_res.orig_epcb2
+                gen_epcb = wb_res.target_epcb2 or wb_res.epcb2_files[0]
+                if orig_epcb is not None:
+                    wb_check = compare(orig_epcb, gen_epcb)
+            except IndexError:
                 pass
+
+        det_apply = bool(getattr(args, "deterministic", False))
+        fail_on_apply = getattr(args, "fail_on", "fatal") or "fatal"
+        baseline_arg_apply = getattr(args, "baseline", None)
+        try:
+            apply_baseline_gate, apply_suppressed_keys, apply_gate_rc = _eval_baseline_gate(
+                run.after, baseline_arg_apply, fail_on_apply
+            )
+        except Exception as exc:
+            print(f"[基线加载失败] {exc}", file=sys.stderr)
+            return 2
+
+        apply_sarif_path = None
+        if getattr(args, "sarif", None):
+            from .sarif import write_sarif
+            apply_sarif_path = write_sarif(
+                run.after,
+                args.sarif,
+                artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+                suppressed_keys=apply_suppressed_keys or None,
+            )
+        apply_junit_path = None
+        if getattr(args, "junit", None):
+            from .junit import write_junit
+            apply_junit_path = write_junit(
+                run.after,
+                args.junit,
+                artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+                suppressed_keys=apply_suppressed_keys or None,
+                deterministic=det_apply,
+            )
+        apply_smt_res = None
+        if getattr(args, "smt_audit", False):
+            from .smt_audit import audit_smt_readiness
+            apply_smt_res = audit_smt_readiness(geo, cfg=cfg)
 
         if getattr(args, "json", False):
             payload = {
                 "dry_run": dry_run,
                 "summary": run.summary(),
+                "action_breakdown": run.action_breakdown,
                 "applied_fixes": [f.to_dict() for f in run.applied],
                 "skipped_fixes": [f.to_dict() for f in run.skipped],
-                "before": run.before.to_dict(),
-                "after": run.after.to_dict(),
+                "before": run.before.to_dict(deterministic=det_apply),
+                "after": run.after.to_dict(deterministic=det_apply),
             }
+            if apply_sarif_path:
+                payload["sarif_report"] = str(apply_sarif_path)
+            if apply_junit_path:
+                payload["junit_report"] = str(apply_junit_path)
+            if apply_smt_res:
+                payload["smt_audit"] = apply_smt_res.to_dict()
+            if apply_baseline_gate:
+                payload["baseline_gate"] = apply_baseline_gate
             if wb_res is not None:
                 payload["writeback"] = wb_res.to_dict()
                 payload["writeback_validation"] = (
@@ -456,7 +508,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 print(f"\n⚠ 仍有 {run.after.fatal_count} 条致命违例，需人工处理。")
         if wb_check is not None and wb_check.available and not wb_check.clean:
             return 1
-        return 1 if run.after.fatal_count else 0
+        return apply_gate_rc
 
     result = scan(
         geo, cfg=cfg, only=_split(args.only), skip=_split(args.skip),
@@ -465,45 +517,18 @@ def cmd_scan(args: argparse.Namespace) -> int:
     det = getattr(args, "deterministic", False)
     json_path = write_json(result, out_dir / "violations.json", deterministic=det)
     html_path = write_html(result, out_dir / "report.html")
-    baseline_gate = None
-    suppressed_keys: set[tuple[str, tuple[str, ...]]] = set()
     fail_on = getattr(args, "fail_on", "fatal") or "fatal"
     baseline_arg = getattr(args, "baseline", None)
-    if baseline_arg:
-        from .baseline import load_baseline
-        try:
-            bdata = load_baseline(baseline_arg)
-        except Exception as exc:
-            print(f"[基线加载失败] {exc}", file=sys.stderr)
-            return 2
-        for it in (bdata.get("items") or []):
-            suppressed_keys.add((str(it.get("rule", "")), tuple(sorted(it.get("objects") or []))))
-        new_vs = [
-            v for v in result.violations
-            if (v.rule_id, tuple(sorted(v.objects))) not in suppressed_keys
-        ]
-        sup_count = len(result.violations) - len(new_vs)
-        new_fatal = sum(1 for v in new_vs if v.severity.value == "fatal")
-        baseline_gate = {
-            "baseline_file": str(baseline_arg),
-            "fail_on": fail_on,
-            "suppressed": sup_count,
-            "new_total": len(new_vs),
-            "new_fatal": new_fatal,
-        }
+    try:
+        baseline_gate, suppressed_keys, gate_exit_code = _eval_baseline_gate(
+            result, baseline_arg, fail_on
+        )
+    except Exception as exc:
+        print(f"[基线加载失败] {exc}", file=sys.stderr)
+        return 2
 
     def _compute_exit_code() -> int:
-        if fail_on == "all":
-            return 1 if len(result.violations) > 0 else 0
-        if fail_on == "new":
-            if baseline_gate is not None:
-                return 1 if baseline_gate["new_total"] > 0 else 0
-            return 1 if len(result.violations) > 0 else 0
-        if fail_on == "new-fatal":
-            if baseline_gate is not None:
-                return 1 if baseline_gate["new_fatal"] > 0 else 0
-            return result.exit_code()
-        return result.exit_code()
+        return gate_exit_code
 
     sarif_path = None
     if getattr(args, "sarif", None):
@@ -514,10 +539,20 @@ def cmd_scan(args: argparse.Namespace) -> int:
             artifact_uri=str(args.project or args.geometry or "board.epcb2"),
             suppressed_keys=suppressed_keys or None,
         )
+    junit_path = None
+    if getattr(args, "junit", None):
+        from .junit import write_junit
+        junit_path = write_junit(
+            result,
+            args.junit,
+            artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+            suppressed_keys=suppressed_keys or None,
+            deterministic=det,
+        )
     smt_res = None
     if getattr(args, "smt_audit", False):
         from .smt_audit import audit_smt_readiness
-        smt_res = audit_smt_readiness(geo)
+        smt_res = audit_smt_readiness(geo, cfg=cfg)
 
     # --ui: 终端仪表盘（含聚类 + 成本），优先于普通摘要
     if getattr(args, "ui", False):
@@ -537,12 +572,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
         if not args.quiet:
             print(f"  报告: {html_path}")
             print(f"    JSON: {json_path}")
-        return result.exit_code()
+        return _compute_exit_code()
 
-    if getattr(args, "json", False) and (sarif_path or smt_res or baseline_gate):
+    if getattr(args, "json", False) and (sarif_path or junit_path or smt_res or baseline_gate):
         data = result.to_dict(deterministic=det)
         if sarif_path:
             data["sarif_report"] = str(sarif_path)
+        if junit_path:
+            data["junit_report"] = str(junit_path)
         if smt_res:
             data["smt_audit"] = smt_res.to_dict()
         if baseline_gate:
@@ -560,8 +597,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
             )
         if sarif_path:
             print(f"SARIF : {sarif_path}")
+        if junit_path:
+            print(f"JUnit : {junit_path}")
         if smt_res:
-            print(f"SMT 贴片预审得分: {smt_res.readiness_score}/100  |  推荐钢网: {smt_res.recommended_stencil_mm:.2f} mm")
+            print(
+                f"SMT 贴片预审得分: {smt_res.readiness_score}/100  |  推荐钢网: {smt_res.recommended_stencil_mm:.2f} mm"
+                f"  |  Mark点: {smt_res.fiducial_count} 个"
+                + (f"  |  盘中孔邻近插件孔: {len(smt_res.pofv_to_pth_violations)} 处" if smt_res.pofv_to_pth_violations else "")
+            )
             for w in smt_res.warnings:
                 print(f"  ⚠ {w}")
     return _compute_exit_code()
@@ -610,6 +653,52 @@ def cmd_run(args: argparse.Namespace) -> int:
     return cmd_scan(ns)
 
 
+def _eval_baseline_gate(
+    result,
+    baseline_arg: str | None,
+    fail_on: str,
+) -> tuple[dict | None, set[tuple[str, tuple[str, ...]]], int]:
+    """计算基线抑制集、门禁摘要与退出码（scan / ci 共用）。"""
+    suppressed_keys: set[tuple[str, tuple[str, ...]]] = set()
+    baseline_gate = None
+    if baseline_arg:
+        from .baseline import load_baseline
+        bdata = load_baseline(baseline_arg)
+        _sev_rank = {"delay": 1, "cost": 2, "fatal": 3}
+        base_sev: dict[tuple[str, tuple[str, ...]], int] = {}
+        for it in (bdata.get("items") or []):
+            k = (str(it.get("rule", "")), tuple(sorted(it.get("objects") or [])))
+            r = _sev_rank.get(str(it.get("sev", "")).lower(), 3)
+            base_sev[k] = max(base_sev.get(k, 0), r)
+        new_vs = []
+        for v in result.violations:
+            k = (v.rule_id, tuple(sorted(v.objects)))
+            cur_r = _sev_rank.get(v.severity.value, 3)
+            if k in base_sev and cur_r <= base_sev[k]:
+                suppressed_keys.add(k)
+            else:
+                new_vs.append(v)
+        sup_count = len(result.violations) - len(new_vs)
+        new_fatal = sum(1 for v in new_vs if v.severity.value == "fatal")
+        baseline_gate = {
+            "baseline_file": str(baseline_arg),
+            "fail_on": fail_on,
+            "suppressed": sup_count,
+            "new_total": len(new_vs),
+            "new_fatal": new_fatal,
+        }
+
+    if fail_on == "all":
+        rc = 1 if len(result.violations) > 0 else 0
+    elif fail_on == "new":
+        rc = (1 if baseline_gate["new_total"] > 0 else 0) if baseline_gate is not None else (1 if len(result.violations) > 0 else 0)
+    elif fail_on == "new-fatal":
+        rc = (1 if baseline_gate["new_fatal"] > 0 else 0) if baseline_gate is not None else result.exit_code()
+    else:
+        rc = result.exit_code()
+    return baseline_gate, suppressed_keys, rc
+
+
 def cmd_ci(args: argparse.Namespace) -> int:
     try:
         cfg = load_config(args.config, profile=getattr(args, "profile", None))
@@ -625,23 +714,66 @@ def cmd_ci(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     det_ci = getattr(args, "deterministic", False)
+    fail_on = getattr(args, "fail_on", "fatal") or "fatal"
+    baseline_arg = getattr(args, "baseline", None)
+    try:
+        baseline_gate, suppressed_keys, rc = _eval_baseline_gate(result, baseline_arg, fail_on)
+    except Exception as exc:
+        print(f"[基线加载失败] {exc}", file=sys.stderr)
+        return 2
+
     json_path = write_json(result, out_dir / "violations.json", deterministic=det_ci)
     html_path = write_html(result, out_dir / "report.html")
     sarif_path = None
     if getattr(args, "sarif", None):
         from .sarif import write_sarif
-        sarif_path = write_sarif(result, args.sarif, artifact_uri=str(args.project or args.geometry or "board.epcb2"))
+        sarif_path = write_sarif(
+            result,
+            args.sarif,
+            artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+            suppressed_keys=suppressed_keys or None,
+        )
+    junit_path = None
+    if getattr(args, "junit", None):
+        from .junit import write_junit
+        junit_path = write_junit(
+            result,
+            args.junit,
+            artifact_uri=str(args.project or args.geometry or "board.epcb2"),
+            suppressed_keys=suppressed_keys or None,
+            deterministic=det_ci,
+        )
+    digest = result.deterministic_sha256() if det_ci else None
     if args.json:
-        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        payload = result.to_dict(deterministic=det_ci)
+        if sarif_path:
+            payload["sarif_report"] = str(sarif_path)
+        if junit_path:
+            payload["junit_report"] = str(junit_path)
+        if baseline_gate:
+            payload["baseline_gate"] = baseline_gate
+        if digest:
+            payload["deterministic_sha256"] = digest
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         s = result.by_severity()
         print(f"CI: total={len(result.violations)} fatal={s['fatal']} "
               f"cost={s['cost']} delay={s['delay']}")
+        if baseline_gate:
+            print(
+                f"baseline: suppressed={baseline_gate['suppressed']} "
+                f"new_total={baseline_gate['new_total']} new_fatal={baseline_gate['new_fatal']} "
+                f"fail_on={baseline_gate['fail_on']}"
+            )
         print(f"report: {html_path}")
         print(f"json:   {json_path}")
         if sarif_path:
             print(f"sarif:  {sarif_path}")
-    return result.exit_code()
+        if junit_path:
+            print(f"junit:  {junit_path}")
+        if digest:
+            print(f"sha256: {digest}")
+    return rc
 
 
 def cmd_group(args: argparse.Namespace) -> int:
@@ -978,7 +1110,60 @@ def cmd_coverage(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_rules(_: argparse.Namespace) -> int:
+def cmd_rules(args: argparse.Namespace) -> int:
+    from .config import severity_for
+    from .models import SCHEMA_VERSION
+    from .rules import registry
+
+    cfg_path = getattr(args, "config", None)
+    profile = getattr(args, "profile", None)
+    as_json = bool(getattr(args, "json", False))
+    cfg = None
+    if cfg_path or profile or as_json:
+        try:
+            cfg = load_config(cfg_path, profile=profile)
+        except ConfigError as exc:
+            print(f"[配置错误] {exc}", file=sys.stderr)
+            return 2
+
+    if as_json:
+        entries = []
+        for r in registry.all():
+            eff_sev = severity_for(cfg, r.id, r.default_severity).value if cfg else r.default_severity.value
+            basis_txt = r.format_basis(cfg) if hasattr(r, "format_basis") else r.basis
+            entries.append({
+                "id": r.id,
+                "name": r.name,
+                "default_severity": r.default_severity.value,
+                "effective_severity": eff_sev,
+                "description": r.description,
+                "basis": basis_txt,
+                "source_url": cfg.get("source_url", "") if cfg else "",
+            })
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "count": len(entries),
+            "config": {
+                "profile": profile or "jlc_default",
+                "manufacturer": cfg.get("manufacturer") if cfg else "JLC",
+                "version": cfg.get("version") if cfg else "unknown",
+                "effective_date": cfg.get("effective_date") if cfg else None,
+                "source_url": cfg.get("source_url", "") if cfg else "",
+            },
+            "rules": entries,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    if cfg is not None:
+        all_r = registry.all()
+        print(f"已注册规则 {len(all_r)} 条（预设: {profile or 'custom'}）\n")
+        for r in all_r:
+            sev = severity_for(cfg, r.id, r.default_severity).value
+            basis = r.format_basis(cfg) if hasattr(r, "format_basis") else r.basis
+            print(f"  {r.id:<22} [{sev:<5}] {r.name}")
+            print(f"    依据: {basis}")
+        return 0
     rules = available_rules()
     print(f"已注册规则 {len(rules)} 条\n")
     for r in rules:
@@ -1097,7 +1282,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             if getattr(args, "html", None):
                 hp = Path(args.html)
                 hp.parent.mkdir(parents=True, exist_ok=True)
-                hp.write_text(render_yin_yang_html(yy), encoding="utf-8")
+                hp.write_text(render_yin_yang_html(yy), encoding="utf-8", newline="\n")
                 yy_html = str(hp)
             if getattr(args, "dxf", None):
                 from .cad_export import write_yinyang_dxf
@@ -1435,7 +1620,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     if args.html:
         p = Path(args.html)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(render_multi_panel_html(res), encoding="utf-8")
+        p.write_text(render_multi_panel_html(res), encoding="utf-8", newline="\n")
         html_path = str(p)
 
     dxf_path = None
@@ -1541,22 +1726,24 @@ def cmd_fix(args: argparse.Namespace) -> int:
         print(f"[写回失败] {exc}", file=sys.stderr)
         return 4
 
-    # 官方格式校验（若本机装有 lceda-pro 自动比对增量错误；无客户端则诚实标注未执行）
+    # 官方格式校验（严格比对被写回的目标板 orig_epcb2 vs target_epcb2，防止多板工程跨板错位）
     wb_check = None
-    src_root = src_proj.parent if src_proj.is_file() else src_proj
     try:
-        orig_epcb = next(src_root.rglob("*.epcb2"))
-        gen_epcb = wb_res.epcb2_files[0]
-        wb_check = validate_compare(orig_epcb, gen_epcb)
-    except (StopIteration, IndexError):
+        orig_epcb = wb_res.orig_epcb2
+        gen_epcb = wb_res.target_epcb2 or wb_res.epcb2_files[0]
+        if orig_epcb is not None:
+            wb_check = validate_compare(orig_epcb, gen_epcb)
+    except IndexError:
         pass
 
     # 生成可交互板面定位与修复明细报告 fix_report.html
     from .fix_report import write_fix_report_html
     fix_report_html = write_fix_report_html(geo, run, out_root / "fix_report.html", writeback=wb_res)
 
-    # 对写回后的磁盘工程直接再扫并生成 before/after diff HTML
-    disk_diff = diff_files(src_proj, fixed_dir, cfg=cfg)
+    # 对写回后的目标 .epcb2 直接再扫并生成 before/after diff HTML
+    diff_before_target = wb_res.orig_epcb2 if wb_res.orig_epcb2 is not None else src_proj
+    diff_after_target = wb_res.target_epcb2 if wb_res.target_epcb2 is not None else fixed_dir
+    disk_diff = diff_files(diff_before_target, diff_after_target, cfg=cfg)
     diff_html = write_diff_html(disk_diff, out_root / "diff.html")
 
     payload = {
@@ -1565,12 +1752,13 @@ def cmd_fix(args: argparse.Namespace) -> int:
         "fix_report_html": str(fix_report_html),
         "diff_html": str(diff_html),
         "fix_run": run.summary(),
+        "action_breakdown": run.action_breakdown,
         "writeback": wb_res.to_dict(),
         "official_validate": wb_check.to_dict() if wb_check else None,
         "disk_rescan_diff": disk_diff.to_dict(),
     }
     summary_path = out_root / "fix_summary.json"
-    summary_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    summary_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     if getattr(args, "json", False):
         print(json.dumps(payload, ensure_ascii=False, indent=2))

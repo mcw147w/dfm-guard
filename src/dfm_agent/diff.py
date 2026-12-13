@@ -70,7 +70,7 @@ class DiffReport:
         if self.introduced_fatal > 0 or self.after.fatal_count > self.before.fatal_count:
             return "regressed"
         if self.after.fatal_count == 0 and self.before.fatal_count > 0:
-            return "improved_clean"
+            return "improved_clean" if len(self.introduced) == 0 else "improved"
         if len(self.resolved) > len(self.introduced):
             return "improved"
         if len(self.introduced) > len(self.resolved):
@@ -157,9 +157,18 @@ def diff_geometries(
     b_map = {_vkey(v): v for v in res_before.violations}
     a_map = {_vkey(v): v for v in res_after.violations}
 
+    _sev_rank = {Severity.DELAY: 1, Severity.COST: 2, Severity.MORTAL: 3}
     resolved = [v for k, v in b_map.items() if k not in a_map]
-    introduced = [v for k, v in a_map.items() if k not in b_map]
-    persisting = [v for k, v in a_map.items() if k in b_map]
+    introduced = []
+    persisting = []
+    for k, v in a_map.items():
+        if k not in b_map:
+            introduced.append(v)
+        elif _sev_rank.get(v.severity, 0) > _sev_rank.get(b_map[k].severity, 0):
+            # 同对象违例严重度升级（如 cost/delay -> fatal）必须记为 introduced
+            introduced.append(v)
+        else:
+            persisting.append(v)
 
     return DiffReport(
         before_path=before_label,

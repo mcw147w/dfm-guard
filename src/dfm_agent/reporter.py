@@ -46,7 +46,7 @@ def write_html(result: ScanResult, path: str | Path,
                title: str = "DFM 预检报告") -> Path:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(render_html(result, title), encoding="utf-8")
+    p.write_text(render_html(result, title), encoding="utf-8", newline="\n")
     return p
 
 
@@ -69,6 +69,7 @@ def write_fix_run(run, out_dir: str | Path,
     fix_plan = {
         "applied": [f.to_dict() for f in run.applied],
         "skipped": [f.to_dict() for f in run.skipped],
+        "action_breakdown": run.action_breakdown,
         # summary() 里的耗时同样破坏确定性，确定性模式下剔除
         "summary": _det_summary(run.summary(), deterministic),
     }
@@ -79,7 +80,7 @@ def write_fix_run(run, out_dir: str | Path,
         encoding="utf-8",
     )
     paths["html"] = out / "report.html"
-    paths["html"].write_text(render_fix_html(run, title), encoding="utf-8")
+    paths["html"].write_text(render_fix_html(run, title), encoding="utf-8", newline="\n")
     return paths
 
 

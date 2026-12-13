@@ -164,17 +164,14 @@ def _gerber_preamble(title: str, pw: float, ph: float, rail: float, cut: str) ->
 
 
 def _gerber_append_tooling(lines: list[str], pw: float, ph: float, rail: float) -> None:
+    # 定位孔与 Mark 点属于钻孔层（panel.drl）/铜阻焊层，不在 .GKO 机械外框层闪焊以免被 CAM 误铣
     holes, fids = _tooling_and_fiducials(pw, ph, rail)
     if holes:
-        lines.append("D12*")
-        lines.append("G04 Tooling Holes 2.0mm*")
-        for hx, hy in holes:
-            lines.append(f"X{_g_coord(hx)}Y{_g_coord(hy)}D03*")
+        coords = ", ".join(f"({hx:.2f},{hy:.2f})" for hx, hy in holes)
+        lines.append(f"G04 Tooling Holes 2.0mm (see panel.drl): {coords}*")
     if fids:
-        lines.append("D13*")
-        lines.append("G04 L-Shape Fiducials 1.0mm*")
-        for fx, fy in fids:
-            lines.append(f"X{_g_coord(fx)}Y{_g_coord(fy)}D03*")
+        coords = ", ".join(f"({fx:.2f},{fy:.2f})" for fx, fy in fids)
+        lines.append(f"G04 L-Shape Fiducials 1.0mm (see copper/mask layer): {coords}*")
 
 
 def _stamp_mouse_bite_holes(
@@ -320,12 +317,13 @@ def export_multi_panel_dxf(res: MultiPanelResult) -> str:
         th = max(1.2, min(2.5, min(p.w, p.h) * 0.14))
         lines.extend(_dxf_text("LABELS", p.x + 1.5, p.y + p.h * 0.5, th, lbl))
 
-    for c in res.cuts:
-        lname = "VCUT_THROUGH" if c.through_panel else "VCUT_BLOCKED"
-        if c.orientation == "v":
-            lines.extend(_dxf_line(lname, c.position, 0.0, c.position, ph))
-        else:
-            lines.extend(_dxf_line(lname, 0.0, c.position, pw, c.position))
+    if str(res.recommended_cut).lower() == "vcut":
+        for c in res.cuts:
+            lname = "VCUT_THROUGH" if c.through_panel else "VCUT_BLOCKED"
+            if c.orientation == "v":
+                lines.extend(_dxf_line(lname, c.position, 0.0, c.position, ph))
+            else:
+                lines.extend(_dxf_line(lname, 0.0, c.position, pw, c.position))
 
     holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
     for hx, hy in holes:
@@ -357,14 +355,16 @@ def export_multi_panel_gerber_gko(res: MultiPanelResult) -> str:
     for p in res.placements:
         lines.extend(_g_rect(p.x, p.y, p.w, p.h))
 
-    if res.cuts:
-        lines.append("D11*")
-        lines.append("G04 Internal Cut Lines*")
-        for c in res.cuts:
-            if c.orientation == "v":
-                lines.extend(_g_line(c.position, 0.0, c.position, ph))
-            else:
-                lines.extend(_g_line(0.0, c.position, pw, c.position))
+    if res.cuts and str(res.recommended_cut).lower() == "vcut":
+        through_cuts = [c for c in res.cuts if c.through_panel]
+        if through_cuts:
+            lines.append("D11*")
+            lines.append("G04 Internal Cut Lines*")
+            for c in through_cuts:
+                if c.orientation == "v":
+                    lines.extend(_g_line(c.position, 0.0, c.position, ph))
+                else:
+                    lines.extend(_g_line(0.0, c.position, pw, c.position))
 
     _gerber_append_tooling(lines, pw, ph, res.rail)
     lines.append("M02*")
@@ -426,11 +426,14 @@ def export_panel_dxf(res: PackingResult, spec: PanelSpec) -> str:
         lines.extend(_dxf_text("LABELS", x + 1.5, y + h * 0.5, th, f"U{idx}{rot_s} {w:.0f}x{h:.0f}"))
 
     slots = _expand_single_slots(res, spec)
-    vx, hy = _single_cut_lines(slots, pw, ph)
-    for x in vx:
-        lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
-    for y in hy:
-        lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
+    if spec.cut.value.lower() == "vcut":
+        vx, hy = _single_cut_lines(slots, pw, ph)
+        for x in vx:
+            if not any(sx + 0.05 < x < sx + sw - 0.05 for _, sx, _, sw, _, _ in slots):
+                lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
+        for y in hy:
+            if not any(sy + 0.05 < y < sy + sh - 0.05 for _, _, sy, _, sh, _ in slots):
+                lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
 
     holes, fids = _tooling_and_fiducials(pw, ph, spec.rail)
     for hx, hy in holes:
@@ -463,14 +466,17 @@ def export_panel_gerber_gko(res: PackingResult, spec: PanelSpec) -> str:
         lines.extend(_g_rect(x, y, w, h))
 
     slots = _expand_single_slots(res, spec)
-    vx, hy = _single_cut_lines(slots, pw, ph)
-    if vx or hy:
-        lines.append("D11*")
-        lines.append("G04 V-CUT Reference Lines*")
-        for x in vx:
-            lines.extend(_g_line(x, 0.0, x, ph))
-        for y in hy:
-            lines.extend(_g_line(0.0, y, pw, y))
+    if spec.cut.value.lower() == "vcut":
+        vx, hy = _single_cut_lines(slots, pw, ph)
+        vx = [x for x in vx if not any(sx + 0.05 < x < sx + sw - 0.05 for _, sx, _, sw, _, _ in slots)]
+        hy = [y for y in hy if not any(sy + 0.05 < y < sy + sh - 0.05 for _, _, sy, _, sh, _ in slots)]
+        if vx or hy:
+            lines.append("D11*")
+            lines.append("G04 V-CUT Reference Lines*")
+            for x in vx:
+                lines.extend(_g_line(x, 0.0, x, ph))
+            for y in hy:
+                lines.extend(_g_line(0.0, y, pw, y))
 
     _gerber_append_tooling(lines, pw, ph, spec.rail)
     lines.append("M02*")
@@ -520,11 +526,12 @@ def export_yinyang_dxf(res: YinYangResult) -> str:
         th = max(1.2, min(2.5, min(s.w, s.h) * 0.14))
         lines.extend(_dxf_text("LABELS", s.x + 1.5, s.y + s.h * 0.5, th, f"#{s.index} {s.side} {s.w:.0f}x{s.h:.0f}"))
 
-    vx, hy = _yinyang_cut_lines(res)
-    for x in vx:
-        lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
-    for y in hy:
-        lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
+    if str(res.cut).lower() == "vcut":
+        vx, hy = _yinyang_cut_lines(res)
+        for x in vx:
+            lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
+        for y in hy:
+            lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
 
     holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
     for hx, hy_pos in holes:
@@ -557,14 +564,15 @@ def export_yinyang_gerber_gko(res: YinYangResult) -> str:
         lines.append(f"G04 Unit #{s.index} {s.side} ({s.w:.1f}x{s.h:.1f} mm)*")
         lines.extend(_g_rect(s.x, s.y, s.w, s.h))
 
-    vx, hy = _yinyang_cut_lines(res)
-    if vx or hy:
-        lines.append("D11*")
-        lines.append("G04 Internal Cut Lines*")
-        for x in vx:
-            lines.extend(_g_line(x, 0.0, x, ph))
-        for y in hy:
-            lines.extend(_g_line(0.0, y, pw, y))
+    if str(res.cut).lower() == "vcut":
+        vx, hy = _yinyang_cut_lines(res)
+        if vx or hy:
+            lines.append("D11*")
+            lines.append("G04 Internal Cut Lines*")
+            for x in vx:
+                lines.extend(_g_line(x, 0.0, x, ph))
+            for y in hy:
+                lines.extend(_g_line(0.0, y, pw, y))
 
     _gerber_append_tooling(lines, pw, ph, res.rail)
     lines.append("M02*")

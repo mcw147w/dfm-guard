@@ -70,6 +70,9 @@ def build_from_config(cfg: dict, out_root: Path, min_zone_gap_mm: float = 2.0) -
         height_mm=float(b["height_mm"]),
         layers=int(b["layers"]),
         outline=outline,
+        is_panel=bool(b.get("is_panel", False)),
+        vcut_enabled=bool(b.get("vcut_enabled", False)),
+        vcut_lines=list(b.get("vcut_lines", [])),
     )
 
     placed_zones: list[tuple[str, object]] = []

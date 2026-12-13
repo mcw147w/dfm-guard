@@ -43,10 +43,16 @@ jobs:
           PYTHONUTF8: "1"
         run: python scripts/run_judge_demo.py
 
-      - name: Generate SARIF v2.1.0 artifact (Ubuntu 3.11)
+      - name: Run confusion matrix strict gate (FN=0, FP<5%)
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/confusion_matrix.py --strict
+
+      - name: Generate SARIF v2.1.0 & JUnit XML artifacts (Ubuntu 3.11)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         env:
           PYTHONUTF8: "1"
         run: |
-          dfm-guard scan --geometry cases/case3_baseline/extracted.json --out out/ci --sarif out/ci/dfm.sarif --deterministic
+          dfm-guard scan --geometry cases/case3_baseline/extracted.json --out out/ci --sarif out/ci/dfm.sarif --junit out/ci/dfm-junit.xml --deterministic
           test -s out/ci/dfm.sarif
+          test -s out/ci/dfm-junit.xml

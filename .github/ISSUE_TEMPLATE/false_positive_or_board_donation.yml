@@ -1,0 +1,78 @@
+name: "DFM 误报 / 漏报反馈 & 实板语料捐赠（捐板换署名）"
+description: "提交一条 dfm-guard 误报/漏报案例，或捐赠脱敏实板加入公开混淆矩阵语料库"
+title: "[DFM-Case] "
+labels: ["dfm-corpus", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢帮助把 `dfm-guard` 从「能跑」推进到「零漏报、低误报」。
+        每一条经核实的实板样本都会纳入 `data/jlcdfm_ground_truth_template.yaml` 与 `docs/CONFUSION_MATRIX.md` 回归集；
+        如果你愿意署名，我们会在 `docs/CONFUSION_MATRIX.md` 与 Release Notes 中致谢。
+
+  - type: dropdown
+    id: report_type
+    attributes:
+      label: "提交类型"
+      description: "漏报（FN，致命风险未报）优先级最高，将被列为 P0 回归。"
+      options:
+        - "漏报 (FN)：官方 JLCDFM / 板厂报错，但 dfm-guard 未报"
+        - "误报 (FP)：dfm-guard 报错，但官方 JLCDFM / 板厂实测通过"
+        - "捐板换署名：捐赠已验证结论的脱敏实板加入公开语料库"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: profile
+    attributes:
+      label: "使用的嘉立创工艺预设 (Profile)"
+      options:
+        - "jlc_default (1-2层 1oz 绿油)"
+        - "jlc_4layer (4层板 1oz)"
+        - "jlc_6layer (6层板 免费盘中孔)"
+        - "jlc_black_mask (黑白阻焊油墨)"
+        - "jlc_2oz (2oz 厚铜)"
+        - "自定义 YAML 配置"
+    validations:
+      required: true
+
+  - type: input
+    id: rule_id
+    attributes:
+      label: "涉及规则 ID（如 clearance_pad_pad / via_annular_ring / drill_to_copper）"
+      placeholder: "留空则表示整板综合对比"
+    validations:
+      required: false
+
+  - type: textarea
+    id: ground_truth
+    attributes:
+      label: "官方 JLCDFM / 嘉立创下单实测结论（Ground Truth）"
+      description: "请说明官方工具或工厂 CAM 的真实判定结果、提示原文或实际打板结果。"
+      placeholder: |
+        例：
+        - 官方 JLCDFM 版本 / 日期：2026-12
+        - 官方结论：PASS（或 致命报错：孔壁到异网铜 0.16mm < 0.20mm）
+        - dfm-guard 输出：...
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "复现命令与脱敏板文件"
+      description: "可直接拖拽上传脱敏后的 .epcb2 / extracted.json（或贴出开源仓库链接与坐标）。"
+      placeholder: |
+        dfm-guard scan --geometry board.epcb2 --profile jlc_default --json
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: "脱敏确认与署名意愿"
+      options:
+        - label: "我确认上传的板文件已移除商业机密/敏感信息，同意以开源测试样本纳入回归集"
+          required: true
+        - label: "我希望在 docs/CONFUSION_MATRIX.md 致谢名单中保留我的 GitHub ID 署名"
+          required: false

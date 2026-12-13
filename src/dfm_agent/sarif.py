@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from urllib.parse import quote
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,13 @@ def _severity_to_sarif_level(sev: str) -> str:
     return "note"
 
 
+def _normalize_artifact_uri(raw: str) -> str:
+    norm = str(raw or "board.epcb2").replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return quote(norm, safe="/:.-_~")
+
+
 def to_sarif(
     result: ScanResult,
     *,
@@ -43,6 +52,12 @@ def to_sarif(
             "name": r["name"],
             "shortDescription": {"text": f"嘉立创 DFM 规则：{r['name']}"},
             "fullDescription": {"text": r.get("basis") or r.get("description") or r["name"]},
+            "help": {
+                "text": (
+                    f"{r.get('basis') or r['name']}\n"
+                    f"{r.get('description') or ''}"
+                ).strip()
+            },
             "defaultConfiguration": {
                 "level": _severity_to_sarif_level(sev),
             },
@@ -76,14 +91,24 @@ def to_sarif(
             limit = f"{v.limit:.4g}" if v.limit is not None else "N/A"
             metric_str = f" (实测 {measured} / 限值 {limit})"
         msg = f"[{v.rule_id}] {v.message}{coord_str}{metric_str}"
+        fp_src = (
+            f"{v.rule_id}|{','.join(sorted(v.objects))}|"
+            f"{round(loc.x, 3) if loc is not None else ''}|"
+            f"{round(loc.y, 3) if loc is not None else ''}"
+        )
+        fp_hash = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:32]
+        norm_uri = _normalize_artifact_uri(artifact_uri)
         entry: dict[str, Any] = {
             "ruleId": v.rule_id,
             "level": _severity_to_sarif_level(sev),
             "message": {"text": msg},
+            "partialFingerprints": {
+                "primaryLocationLineHash": fp_hash,
+            },
             "locations": [
                 {
                     "physicalLocation": {
-                        "artifactLocation": {"uri": artifact_uri},
+                        "artifactLocation": {"uri": norm_uri},
                         "region": {"startLine": 1, "startColumn": 1},
                     },
                     "logicalLocations": [
@@ -99,7 +124,7 @@ def to_sarif(
         if suppressed_keys and (v.rule_id, tuple(sorted(v.objects))) in suppressed_keys:
             entry["suppressions"] = [
                 {
-                    "kind": "inSource",
+                    "kind": "external",
                     "status": "accepted",
                     "justification": "Suppressed by dfm-guard baseline snapshot",
                 }

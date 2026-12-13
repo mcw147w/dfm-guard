@@ -76,9 +76,11 @@ def _tool_definitions() -> list[dict[str, Any]]:
                 "type": "object",
                 "properties": {
                     "geometry_path": {"type": "string", "description": "extracted.json 路径"},
-                    "profile": {"type": "string", "description": "内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_black_mask / jlc_2oz"},
+                    "profile": {"type": "string", "description": "内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1"},
                     "apply_fixes": {"type": "boolean", "default": False, "description": "是否在内存副本应用自动修复并复验"},
                     "deterministic": {"type": "boolean", "default": True, "description": "是否省略运行态耗时字段"},
+                    "sarif_out": {"type": "string", "description": "可选：写出 SARIF v2.1.0 报告路径"},
+                    "junit_out": {"type": "string", "description": "可选：写出 JUnit XML 测试报告路径"},
                 },
                 "required": ["geometry_path"],
             },
@@ -99,8 +101,16 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "dfm_rules",
-            "description": "列出 dfm-guard 全部 13 条已注册嘉立创工艺规则及其默认严重级与依据。",
-            "inputSchema": {"type": "object", "properties": {}},
+            "description": "列出 dfm-guard 全部 13 条已注册嘉立创工艺规则及其默认严重级与依据（传入 profile 可按预设解析有效严重级与动态阈值依据）。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "profile": {
+                        "type": "string",
+                        "description": "可选工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1",
+                    },
+                },
+            },
         },
         {
             "name": "panelize_solve",
@@ -117,6 +127,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_h": {"type": "number", "default": 250.0},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "layers": {"type": "integer", "default": 2},
                     "thickness_mm": {"type": "number", "default": 1.6,
                                      "description": "板厚 mm；<0.60mm 时判 V-CUT 不安全并推荐邮票孔"},
@@ -150,8 +161,10 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     },
                     "panel_w": {"type": "number", "default": 100.0},
                     "panel_h": {"type": "number", "default": 100.0},
+                    "layers": {"type": "integer", "default": 2, "description": "层数（默认 2）"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "thickness_mm": {"type": "number", "default": 1.6},
                     "html_out": {"type": "string", "description": "可选：写出多板混拼 SVG HTML 路径"},
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
@@ -176,6 +189,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_h": {"type": "number", "default": 200.0},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "thickness_mm": {"type": "number", "default": 1.6},
                     "layers": {"type": "integer", "default": 2},
                     "html_out": {"type": "string", "description": "可选：写出双面阴阳拼交互 SVG HTML 路径"},
@@ -214,6 +228,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_h": {"type": "number", "default": 200.0},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "thickness_mm": {"type": "number", "default": 1.6},
                     "layers": {"type": "integer", "default": 2},
                 },
@@ -232,6 +247,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_h": {"type": "number", "default": 250.0},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "overwrite": {"type": "boolean", "default": False},
                 },
                 "required": ["source_project", "out_dir"],
@@ -253,6 +269,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_h": {"type": "number", "default": 100.0},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "stamp"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "overwrite": {"type": "boolean", "default": False},
                 },
                 "required": ["project_paths", "out_dir"],
@@ -297,6 +314,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "geometry_path": {"type": "string", "description": "extracted.json 路径"},
                     "rail_mm": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
+                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
+                    "profile": {"type": "string", "description": "可选内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1"},
                 },
                 "required": ["geometry_path"],
             },
@@ -322,20 +341,65 @@ def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
     det = bool(args.get("deterministic", True))
     if args.get("apply_fixes"):
         run = run_with_fixes(geo, cfg=cfg)
-        return {
+        out_run: dict[str, Any] = {
             "summary": run.summary(),
+            "action_breakdown": run.action_breakdown,
             "before": run.before.to_dict(deterministic=det),
             "after": run.after.to_dict(deterministic=det),
         }
+        if args.get("sarif_out"):
+            from .sarif import write_sarif
+            out_run["sarif_report"] = str(write_sarif(run.after, args["sarif_out"], artifact_uri=str(args["geometry_path"])))
+        if args.get("junit_out"):
+            from .junit import write_junit
+            out_run["junit_report"] = str(write_junit(run.after, args["junit_out"], artifact_uri=str(args["geometry_path"]), deterministic=det))
+        return out_run
     res = scan(geo, cfg=cfg, with_fixes=True)
     out = res.to_dict(deterministic=det)
     out["clusters"] = [c.to_dict() for c in cluster(res.violations)]
+    if args.get("sarif_out"):
+        from .sarif import write_sarif
+        out["sarif_report"] = str(write_sarif(res, args["sarif_out"], artifact_uri=str(args["geometry_path"])))
+    if args.get("junit_out"):
+        from .junit import write_junit
+        out["junit_report"] = str(write_junit(res, args["junit_out"], artifact_uri=str(args["geometry_path"]), deterministic=det))
     return out
 
 
-def _call_dfm_rules(_: dict[str, Any]) -> dict[str, Any]:
-    rules = available_rules()
-    return {"count": len(rules), "rules": rules}
+def _call_dfm_rules(args: dict[str, Any]) -> dict[str, Any]:
+    profile = args.get("profile") if isinstance(args, dict) else None
+    if not profile:
+        rules = available_rules()
+        return {"count": len(rules), "rules": rules}
+    from .config import severity_for
+    from .models import SCHEMA_VERSION
+    from .rules import registry
+
+    cfg = load_config(None, profile=str(profile))
+    entries = [
+        {
+            "id": r.id,
+            "name": r.name,
+            "default_severity": r.default_severity.value,
+            "effective_severity": severity_for(cfg, r.id, r.default_severity).value,
+            "description": r.description,
+            "basis": r.format_basis(cfg) if hasattr(r, "format_basis") else r.basis,
+            "source_url": cfg.get("source_url", ""),
+        }
+        for r in registry.all()
+    ]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "count": len(entries),
+        "config": {
+            "profile": str(profile),
+            "manufacturer": cfg.get("manufacturer", "JLC"),
+            "version": cfg.get("version", "unknown"),
+            "effective_date": cfg.get("effective_date"),
+            "source_url": cfg.get("source_url", ""),
+        },
+        "rules": entries,
+    }
 
 
 def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
@@ -349,6 +413,8 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
         raise ValueError("必须提供 geometry_path、project_path 或 (board_w, board_h)")
+    if bw <= 0 or bh <= 0:
+        raise ValueError(f"单板尺寸必须大于 0（实得 {bw}×{bh} mm）")
 
     cut = CutType(args.get("cut", "vcut"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
@@ -415,7 +481,9 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
-    raw_boards = args.get("boards") or []
+    raw_boards = args.get("boards")
+    if not isinstance(raw_boards, list) or not raw_boards:
+        raise ValueError("boards 必须为非空子板列表")
     items = [
         BoardItem(
             name=str(b["name"]),
@@ -474,7 +542,9 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
     out_dir = args["out_dir"]
     bw, bh, _ = load_board_size(project=src)
     cut = CutType(args.get("cut", "vcut"))
-    spacing = 1.6 if cut == CutType.STAMP else 0.0
+    spacing = float(args["spacing"]) if args.get("spacing") is not None else (
+        1.6 if cut == CutType.STAMP else 0.0
+    )
     spec = PanelSpec(
         max_w=float(args.get("panel_w", 250.0)),
         max_h=float(args.get("panel_h", 250.0)),
@@ -526,16 +596,19 @@ def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
     run = run_with_fixes(geo, cfg=cfg)
     src = args["source_project"]
     wb = write_fixes_to_project(
-        src, args["out_dir"], run.before.fixes,
+        src, args["out_dir"], run.applied,
         overwrite=bool(args.get("overwrite", False)),
     )
-    src_root = Path(src).parent if Path(src).is_file() else Path(src)
     val = None
-    try:
-        orig_epcb = next(src_root.rglob("*.epcb2"))
-        val = validate_compare(orig_epcb, wb.epcb2_files[0]).to_dict()
-    except (StopIteration, IndexError):
-        pass
+    if wb.orig_epcb2 and wb.target_epcb2:
+        val = validate_compare(wb.orig_epcb2, wb.target_epcb2).to_dict()
+    else:
+        src_root = Path(src).parent if Path(src).is_file() else Path(src)
+        try:
+            orig_epcb = next(src_root.rglob("*.epcb2"))
+            val = validate_compare(orig_epcb, wb.epcb2_files[0]).to_dict()
+        except (StopIteration, IndexError):
+            pass
     return {"writeback": wb.to_dict(), "validation": val}
 
 
@@ -604,6 +677,8 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
 
 def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
     mode = str(args.get("mode", "single")).lower()
+    if mode not in ("single", "yinyang", "multi"):
+        raise ValueError(f"不支持的 mode: {mode!r}（仅支持 single / yinyang / multi）")
     zip_out = args["zip_out"]
     cut = CutType(args.get("cut", "vcut"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
@@ -666,10 +741,13 @@ def _call_dfm_cost_quote(args: dict[str, Any]) -> dict[str, Any]:
 
 def _call_dfm_smt_audit(args: dict[str, Any]) -> dict[str, Any]:
     geo = from_json_file(args["geometry_path"])
+    cfg = load_config(profile=args.get("profile")) if args.get("profile") else None
+    cut_val = CutType(str(args.get("cut", "vcut")).lower()).value
     return audit_smt_readiness(
         geo,
         rail_mm=float(args.get("rail_mm", 5.0)),
-        cut=str(args.get("cut", "vcut")),
+        cut=cut_val,
+        cfg=cfg,
     ).to_dict()
 
 
@@ -703,9 +781,14 @@ _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 
 def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
     """处理单条 JSON-RPC 2.0 MCP 请求；notification 返回 None。"""
+    if not isinstance(req, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request: expected JSON object"}}
     method = req.get("method")
     req_id = req.get("id")
-    params = req.get("params") or {}
+    raw_params = req.get("params")
+    if raw_params is not None and not isinstance(raw_params, dict):
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params: expected JSON object"}}
+    params = raw_params or {}
 
     # JSON-RPC notification（无 id）不回响应
     if req_id is None and method in ("notifications/initialized", "notifications/cancelled"):
@@ -756,6 +839,21 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
     return _err(-32601, f"不支持的方法: {method!r}")
 
 
+def _read_exact_utf8_bytes(inp: TextIO, byte_len: int) -> str:
+    """按 UTF-8 精确字节长度读取 JSON-RPC 帧体，避免中文字符按字符数截断/错位。"""
+    if byte_len <= 0:
+        return ""
+    chunks: list[str] = []
+    read_bytes = 0
+    while read_bytes < byte_len:
+        ch = inp.read(1)
+        if not ch:
+            break
+        chunks.append(ch)
+        read_bytes += len(ch.encode("utf-8"))
+    return "".join(chunks)
+
+
 def serve_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
     """运行 stdio JSON-RPC 循环（自动兼容 NDJSON 与 Content-Length 帧头）。"""
     inp = stdin or sys.stdin
@@ -778,7 +876,7 @@ def serve_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> in
                 hdr = inp.readline()
                 if not hdr or hdr.strip() == "":
                     break
-            raw = inp.read(length)
+            raw = _read_exact_utf8_bytes(inp, length)
         else:
             raw = s
 

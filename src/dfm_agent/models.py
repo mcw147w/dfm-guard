@@ -9,7 +9,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+
+SCHEMA_VERSION = "1.0.0"
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -65,6 +68,7 @@ class Pad:
     paste_ratio: float | None = None    # 钢网开窗比；None = 未提供，跳过该项
     hole_diameter: float | None = None  # 插件/槽孔成品孔径 mm（None = 贴片焊盘无钻孔）
     hole_length: float | None = None    # 槽孔（Slot/Oval）长轴 mm；> hole_diameter 时按胶囊槽孔建模
+    hole_angle: float = 0.0             # 槽孔相对焊盘局部 X 轴的旋转角（度，如 epcb2 relativeAngle=90）
     plated: bool = True                 # False = NPTH 无铜安装孔，不进入有铜焊环检查
     component: str = ""                 # 所属器件/封装位号（非空时禁止拆散单动焊盘）
 
@@ -301,6 +305,7 @@ class ScanResult:
             summary["elapsed_ms"] = self.elapsed_ms
 
         return {
+            "schema_version": SCHEMA_VERSION,
             "geometry": self.geometry_stats,
             "summary": summary,
             "violations": [v.to_dict() for v in self.violations],
@@ -311,6 +316,16 @@ class ScanResult:
                 "source_url": self.config_used.get("source_url"),
             },
         }
+
+    def deterministic_sha256(self) -> str:
+        """返回确定性 JSON 载荷的规范化 SHA-256 十六进制摘要，供 CI 产物验真。"""
+        canonical = json.dumps(
+            self.to_dict(deterministic=True),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
 
 
 # --------------------------------------------------------------------------
@@ -438,6 +453,26 @@ def is_copper_layer(layer: str | None) -> bool:
     if c.startswith(("inner", "sig", "gnd", "pwr", "plane")):
         return True
     if len(c) >= 2 and c[0] == "l" and c[1:].isdigit():
+        return True
+    if len(c) >= 3 and c.startswith("in") and c[2].isdigit():
+        return True
+    return False
+
+
+def is_inner_copper_layer(layer: str | None) -> bool:
+    """判断图层是否为多层板内层铜层（inner1 / in1 / sig* / gnd* / pwr* / plane* / 15..46）。"""
+    if layer is None:
+        return False
+    s = str(layer).strip().lower()
+    if not s or any(k in s for k in NON_COPPER_LAYER_KEYWORDS):
+        return False
+    c = _compact_layer(s)
+    if c in ("top", "toplayer", "bottom", "bottomlayer", "through", "multi", "multilayer", "all", "0", "1", "2", "12", "99", "pth", "l1", "fcu", "bcu"):
+        return False
+    if c.isdigit():
+        n = int(c)
+        return 15 <= n <= 46
+    if c.startswith(("inner", "sig", "gnd", "pwr", "plane")):
         return True
     if len(c) >= 3 and c.startswith("in") and c[2].isdigit():
         return True

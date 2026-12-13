@@ -1,0 +1,57 @@
+{
+  "name": "lceda-dfm-guard",
+  "uuid": "",
+  "displayName": "dfm-guard 嘉立创 DFM & 拼板预审",
+  "description": "面向嘉立创 2026 工艺规范的轻量级 PCB DFM 检查、6 层免费盘中孔 SMT 预审与拼板避坑助手（配合本地 dfm-guard CLI/MCP 使用）。",
+  "version": "0.1.0",
+  "publisher": "mcw147w",
+  "engines": {
+    "eda": "^2.2.0"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mcw147w/dfm-guard"
+  },
+  "categories": "PCB",
+  "keywords": [
+    "DFM",
+    "JLCPCB",
+    "SMT",
+    "Panelize",
+    "嘉立创"
+  ],
+  "images": {
+    "logo": "./images/logo.png"
+  },
+  "homepage": "https://github.com/mcw147w/dfm-guard",
+  "bugs": "https://github.com/mcw147w/dfm-guard/issues",
+  "activationEvents": {},
+  "entry": "./dist/index",
+  "dependentExtensions": {},
+  "headerMenus": {
+    "pcb": [
+      {
+        "id": "dfmGuardMenu",
+        "title": "dfm-guard",
+        "menuItems": [
+          {
+            "id": "dfmGuardScanCurrent",
+            "title": "导出当前板并生成 DFM 扫描命令",
+            "registerFn": "scanCurrentPcb"
+          },
+          {
+            "id": "dfmGuardSmt6Layer",
+            "title": "6 层免费盘中孔 / SMT 预审指引",
+            "registerFn": "auditSmt6Layer"
+          },
+          {
+            "id": "dfmGuardAbout",
+            "title": "关于 dfm-guard",
+            "registerFn": "aboutDfmGuard"
+          }
+        ]
+      }
+    ]
+  }
+}

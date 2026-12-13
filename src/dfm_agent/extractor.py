@@ -182,6 +182,7 @@ def from_dict(data: dict[str, Any]) -> Geometry:
             paste_ratio=float(p["paste_ratio"]) if "paste_ratio" in p else None,
             hole_diameter=float(p["hole_diameter"]) if p.get("hole_diameter") is not None else None,
             hole_length=float(p["hole_length"]) if p.get("hole_length") is not None else None,
+            hole_angle=float(p.get("hole_angle") or 0.0),
             plated=bool(p.get("plated", True)),
             component=str(p.get("component") or ""),
         )

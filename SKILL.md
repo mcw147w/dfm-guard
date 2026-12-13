@@ -242,7 +242,7 @@ dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --panel-w 100 --p
 
 ### MCP 直连模式（可选，零第三方依赖）
 
-支持 MCP 协议的宿主（Claude Code / Antigravity / Cursor / DSH）可直接挂载内置 8 工具 stdio MCP Server：
+支持 MCP 协议的宿主（Claude Code / Antigravity / Cursor / DSH）可直接挂载内置 13 工具 stdio MCP Server：
 
 ```json
 {
@@ -460,7 +460,7 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 | `panel_spacing` | 拼板间距 | cost | ≥ 1.60 mm |
 | `vcut_margin` | V-CUT 余量 | cost | 筋 ≥ 2.00 / 距线 ≥ 0.40 mm |
 
-查单条细节：`dfm-guard explain <rule_id>`
+查单条细节：`dfm-guard explain <rule_id>` / `dfm-guard rules --profile jlc_2026q1 --json`（另支持 `scan/ci --junit` 与根目录 `.pre-commit-hooks.yaml`）
 
 ### 三个内置案例（可用来验证环境）
 

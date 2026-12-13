@@ -76,6 +76,9 @@ class BoardIR:
     vias: List[ViaPrimitive] = field(default_factory=list)
     pours: List[PourPrimitive] = field(default_factory=list)
     tracks: List[TrackPrimitive] = field(default_factory=list)
+    is_panel: bool = False
+    vcut_enabled: bool = False
+    vcut_lines: List[List[Any]] = field(default_factory=list)
     gt: GroundTruth = field(default_factory=GroundTruth)
     _uid_counter: int = 0
 

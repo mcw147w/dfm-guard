@@ -65,6 +65,26 @@ class FixRun:
         return self.after.fatal_count == 0 and not self.broken_nets
 
     @property
+    def action_breakdown(self) -> dict[str, Any]:
+        """按动作类型拆解自动应用项与转人工比例，避免将单一动作总数误读为全自动修复。"""
+        by_action: dict[str, int] = {}
+        for f in self.applied:
+            k = f.action.value
+            by_action[k] = by_action.get(k, 0) + 1
+        rolled_back = sum(1 for f in self.skipped if "回滚" in (f.expect or ""))
+        manual_only = len(self.skipped) - rolled_back
+        total = len(self.applied) + len(self.skipped)
+        manual_ratio = round(len(self.skipped) / total, 4) if total > 0 else 0.0
+        return {
+            "applied_total": len(self.applied),
+            "applied_by_action": dict(sorted(by_action.items())),
+            "rolled_back_count": rolled_back,
+            "manual_handoff_count": manual_only,
+            "manual_total_count": len(self.skipped),
+            "manual_ratio": manual_ratio,
+        }
+
+    @property
     def fully_clean(self) -> bool:
         return len(self.after.violations) == 0 and not self.broken_nets
 
@@ -219,6 +239,10 @@ def run_with_fixes(
     cur_geo = geo
     cur_scan = before
     cur_keys = {_key(v) for v in before.violations}
+    has_filter = bool(only or skip)
+    cur_full_scan = scan(geo, cfg=cfg, only=None, skip=None, with_fixes=False) if has_filter else before
+    cur_full_keys = {_key(v) for v in cur_full_scan.violations}
+    before_full_scan = cur_full_scan
 
     total_prims = (
         len(geo.pads) + len(geo.vias) + len(geo.tracks) + len(geo.silks) + len(geo.zones)
@@ -272,8 +296,9 @@ def run_with_fixes(
                 )
                 sub_before = _extract_local_geometry(cur_geo, win)
                 sub_after = _extract_local_geometry(cand_geo, win)
-                loc_before_scan = scan(sub_before, cfg=cfg, only=only, skip=skip, with_fixes=False)
-                loc_after_scan = scan(sub_after, cfg=cfg, only=only, skip=skip, with_fixes=False)
+                # 回滚守护必须跑全量规则（不带 only/skip），防止 --only/--skip 放行跨规则新增 fatal
+                loc_before_scan = scan(sub_before, cfg=cfg, only=None, skip=None, with_fixes=False)
+                loc_after_scan = scan(sub_after, cfg=cfg, only=None, skip=None, with_fixes=False)
                 loc_before_keys = {_key(v) for v in loc_before_scan.violations}
                 loc_after_keys = {_key(v) for v in loc_after_scan.violations}
                 new_keys = loc_after_keys - loc_before_keys
@@ -283,11 +308,17 @@ def run_with_fixes(
                 did_incremental = True
 
         if not local_checked:
-            cand_scan = scan(cand_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
-            cand_keys = {_key(v) for v in cand_scan.violations}
-            new_keys = cand_keys - cur_keys
-            worsened = _worsened_violations(cur_scan.violations, cand_scan.violations)
-            fatal_up = cand_scan.fatal_count > cur_scan.fatal_count
+            cand_full_scan = scan(cand_geo, cfg=cfg, only=None, skip=None, with_fixes=False)
+            cand_full_keys = {_key(v) for v in cand_full_scan.violations}
+            if has_filter:
+                cand_scan = scan(cand_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
+                cand_keys = {_key(v) for v in cand_scan.violations}
+            else:
+                cand_scan = cand_full_scan
+                cand_keys = cand_full_keys
+            new_keys = cand_full_keys - cur_full_keys
+            worsened = _worsened_violations(cur_full_scan.violations, cand_full_scan.violations)
+            fatal_up = cand_full_scan.fatal_count > cur_full_scan.fatal_count
             target_unresolved = orig_v is not None and _key(orig_v) in cand_keys
         else:
             target_unresolved = orig_v is not None and _key(orig_v) in loc_after_keys
@@ -333,11 +364,34 @@ def run_with_fixes(
         if not local_checked:
             cur_scan = cand_scan
             cur_keys = cand_keys
+            cur_full_scan = cand_full_scan
+            cur_full_keys = cand_full_keys
         else:
             cur_keys = (cur_keys - (loc_before_keys - loc_after_keys)) | loc_after_keys
+            cur_full_keys = (cur_full_keys - (loc_before_keys - loc_after_keys)) | loc_after_keys
         applied.extend(step_applied)
 
     if did_incremental:
-        cur_scan = scan(cur_geo, cfg=cfg, only=only, skip=skip, with_fixes=False)
+        final_full_scan = scan(cur_geo, cfg=cfg, only=None, skip=None, with_fixes=False)
+        before_fatal_keys = {_key(v) for v in before_full_scan.violations if v.severity.value == "fatal"}
+        final_fatal_keys = {_key(v) for v in final_full_scan.violations if v.severity.value == "fatal"}
+        final_worsened = _worsened_violations(before_full_scan.violations, final_full_scan.violations)
+        if (
+            final_full_scan.fatal_count > before_full_scan.fatal_count
+            or bool(final_fatal_keys - before_fatal_keys)
+            or bool(final_worsened)
+        ):
+            # 增量局部窗口漏检了全局新增 fatal：保守回退到修复前并全部转人工
+            rolled = [
+                replace(
+                    f,
+                    action=FixAction.MANUAL,
+                    confidence=0.0,
+                    expect="已拦截回滚：全板终检发现新增 fatal 违例，请人工复核",
+                )
+                for f in applied
+            ]
+            return FixRun(before=before, after=before, applied=[], skipped=skipped + rolled)
+        cur_scan = scan(cur_geo, cfg=cfg, only=only, skip=skip, with_fixes=False) if has_filter else final_full_scan
 
     return FixRun(before=before, after=cur_scan, applied=applied, skipped=skipped)

@@ -65,8 +65,8 @@ check("SUBMIT 含话题", topic in submit)
 print("\n=== D. 测试数与实际一致 ===")
 proc = subprocess.run(
     [sys.executable, "-m", "pytest", "tests/", "-q", "--co"],
-    cwd=ROOT, capture_output=True, text=True,
-    env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+    cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"},
 )
 m = re.search(r"(\d+) tests? collected", proc.stdout + proc.stderr)
 collected = int(m.group(1)) if m else -1
@@ -80,6 +80,35 @@ check(
     str(collected) in claimed_total,
     f"README={sorted(claimed_total)} vs 实际={collected}",
 )
+check(
+    f"README 徽章显示 tests-{collected}%20collected",
+    f"tests-{collected}%20collected" in readme,
+    f"README 徽章未对齐 {collected}",
+)
+check(
+    f"README 验收表显示 **{collected} collected**",
+    f"**{collected} collected**" in readme,
+    f"README 表格未对齐 {collected}",
+)
+for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit)]:
+    pairs = [(int(a), int(b)) for a, b in re.findall(r"(\d+)\s+passed\s*[,/]\s*(\d+)\s+skipped", doc_txt)]
+    bad_pairs = [(a, b) for a, b in pairs if a + b != collected]
+    check(
+        f"{doc_name} passed+skipped 等于实际收集数 {collected}",
+        len(pairs) > 0 and len(bad_pairs) == 0,
+        f"发现不闭合: {bad_pairs} (应为 {collected})",
+    )
+submit_claimed = set(re.findall(r"(\d+)\s*(?:collected|项)", submit))
+check(
+    "docs/SUBMIT.md 的测试总数与实际收集数吻合",
+    str(collected) in submit_claimed,
+    f"SUBMIT={sorted(submit_claimed)} vs 实际={collected}",
+)
+showcase_path = ROOT / "docs" / "SHOWCASE_DATA.md"
+if showcase_path.exists():
+    sc_txt = showcase_path.read_text(encoding="utf-8")
+    check("SHOWCASE_DATA.md case1_clearance 实测数一致", "case1_clearance | 3 项 (fatal 3)" in sc_txt)
+    check("SHOWCASE_DATA.md case2_mask 实测数一致", "case2_mask | 3 项 (fatal 1)" in sc_txt)
 
 print("\n=== E. 三案例数字一致 ===")
 for case, exp_total, exp_fatal in [
@@ -149,6 +178,20 @@ if m:
         check("README 阈值块逐键等于 config", not diffs, f"不一致: {diffs}")
         missing = [k for k in cfg_all if k != "severity" and k not in block]
         check("README 阈值块覆盖 config 全部阈值键", not missing, f"缺少: {missing}")
+
+print("\n=== I. 真板标注队列纯度（禁止混入 eprj3lens 合成夹具）===")
+gt_path = ROOT / "data" / "jlcdfm_ground_truth_template.yaml"
+if gt_path.exists():
+    gt_data = yaml.safe_load(gt_path.read_text(encoding="utf-8")) or {}
+    bad_gt = []
+    for item in gt_data.get("boards") or []:
+        if item.get("ground_truth_source") == "pending_jlcdfm_label":
+            bp = ROOT / item["path"]
+            if bp.exists():
+                first = bp.read_text(encoding="utf-8", errors="ignore").splitlines()[0]
+                if '"eprj3lens"' in first:
+                    bad_gt.append(item["id"])
+    check("真板队列 DOCHEAD client != eprj3lens", len(bad_gt) == 0, f"发现合成夹具: {bad_gt}")
 
 print("\n" + "=" * 50)
 if FAILS:

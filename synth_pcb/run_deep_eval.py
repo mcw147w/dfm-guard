@@ -48,7 +48,7 @@ def eval_single_track(
     t0 = time.perf_counter()
     res = scan(geo, cfg=cfg)
     feats = recognize_features(geo)
-    smt = audit_smt_readiness(geo, region="cn")
+    smt = audit_smt_readiness(geo, region="cn", cfg=cfg)
     fixes = generate_fixes(res.violations, geo, cfg)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -72,10 +72,29 @@ def eval_single_track(
             "rule_id": "smt_fiducial_keepout",
             "severity": "fatal",
             "location_mm": loc,
-            "measured_mm": fkv.get("clearance_mm"),
+            "measured_mm": fkv.get("measured_mm", fkv.get("clearance_mm")),
             "objects": [fid_id],
             "message": f"Mark 点 {fid_id} 禁布区侵入",
         })
+    for pv in smt.pofv_to_pth_violations:
+        preds.append({
+            "rule_id": "smt_pofv_to_pth",
+            "severity": "fatal",
+            "location_mm": [pv["x"], pv["y"]],
+            "measured_mm": pv.get("measured_mm"),
+            "objects": [pv.get("via_id"), pv.get("pth_id")],
+            "message": f"盘中孔 {pv.get('via_id')} 距插件孔 {pv.get('pth_id')} <= 1.0mm",
+        })
+    for issue in smt.fiducial_layout_issues:
+        if issue.get("kind") == "edge_distance":
+            preds.append({
+                "rule_id": "smt_fiducial_edge",
+                "severity": "fatal",
+                "location_mm": [issue["x"], issue["y"]],
+                "measured_mm": issue.get("measured_mm"),
+                "objects": [issue.get("fiducial_id")],
+                "message": issue.get("message", ""),
+            })
 
     focus_rules = {
         item["rule_id"]

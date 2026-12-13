@@ -219,6 +219,7 @@ def save_baseline(snapshot: dict, path: str | Path) -> Path:
     p.write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     return p
 

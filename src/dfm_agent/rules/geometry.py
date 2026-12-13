@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from ..geometry_engine import (
-    pad_shape,
+    Polygon,
+    pad_hole_shape, pad_shape,
+    shape_distance,
     shape_to_board_edge,
     shape_to_segment,
     track_shapes,
     via_pad_shape,
 )
+from ..config import severity_for
 from ..models import Board, Geometry, Point, Severity, Violation, is_copper_layer
 from .base import Rule, register
 
@@ -122,7 +125,10 @@ class BoardEdgeMargin(Rule):
         route_lim = float(cfg["min_board_edge_margin_mm"])
         vcut_lim = float(cfg.get("vcut_clearance_mm", 0.40))
         out: list[Violation] = []
-        exempt_ids = recognize_features(geo).exempt_ids_for("board_edge_margin")
+        if (geo.board.width <= 0 or geo.board.height <= 0) and not geo.board.outline:
+            return out
+        feat_report = recognize_features(geo)
+        exempt_ids = feat_report.exempt_ids_for("board_edge_margin")
 
         def _note(is_vcut: bool) -> str:
             return "（V-CUT 边）" if is_vcut else ""
@@ -130,7 +136,15 @@ class BoardEdgeMargin(Rule):
         for pad in geo.pads:
             if pad.id in exempt_ids:
                 continue
-            d, limit, is_vcut = _edge_limit(pad_shape(pad), geo.board, route_lim, vcut_lim)
+            cands = []
+            if pad.w > 0 and pad.h > 0:
+                cands.append(_edge_limit(pad_shape(pad), geo.board, route_lim, vcut_lim))
+            hsh = pad_hole_shape(pad)
+            if hsh is not None:
+                cands.append(_edge_limit(hsh, geo.board, route_lim, vcut_lim))
+            if not cands:
+                continue
+            d, limit, is_vcut = min(cands, key=lambda item: item[0])
             if d >= limit - 1e-12:
                 continue
             out.append(
@@ -163,8 +177,27 @@ class BoardEdgeMargin(Rule):
                 )
             )
 
+        cast_fanout_pads = [
+            p for p in geo.pads
+            if p.id in {oid for ct in feat_report.by_kind("CASTELLATED", min_confidence=0.85) for oid in ct.object_ids}
+        ]
+
+        def _is_cast_fanout_track(tr_obj: Any) -> bool:
+            if not cast_fanout_pads or not tr_obj.net or not tr_obj.pts:
+                return False
+            for cp in cast_fanout_pads:
+                if cp.net != tr_obj.net:
+                    continue
+                rad = max(cp.w, cp.h) * 0.5 + 0.10
+                for pt in (tr_obj.pts[0], tr_obj.pts[-1]):
+                    if (pt.x - cp.x) ** 2 + (pt.y - cp.y) ** 2 <= rad * rad:
+                        return True
+            return False
+
         for tr in geo.tracks:
             if not is_copper_layer(tr.layer):
+                continue
+            if _is_cast_fanout_track(tr):
                 continue
             hits: list[tuple[float, float, bool]] = []
             for cap in track_shapes(tr):
@@ -185,6 +218,116 @@ class BoardEdgeMargin(Rule):
                     fix_hint=f"内移走线 {tr.id} 或收窄板框",
                 )
             )
+
+        for zone in (getattr(geo, "zones", None) or []):
+            if len(zone.pts) < 3 or not is_copper_layer(zone.layer):
+                continue
+            d, limit, is_vcut = _edge_limit(Polygon(tuple(zone.pts)), geo.board, route_lim, vcut_lim)
+            if d >= limit - 1e-12:
+                continue
+            out.append(
+                self.violate(
+                    f"铺铜 {zone.id} 距板边 {d:.3f} mm < 下限 {limit:.3f} mm{_note(is_vcut)}",
+                    [zone.id],
+                    cfg,
+                    location=zone.pts[0],
+                    measured=d,
+                    limit=limit,
+                    fix_hint=f"内缩铺铜 {zone.id} 距板边至 ≥{limit:.2f} mm",
+                )
+            )
+
+        # ---- 嘉立创半孔专项工艺门禁（最小孔径 0.50mm / 最小单板 10×10mm / 距非半孔异网铜 >= 1.0mm）----
+        cast_tags = feat_report.by_kind("CASTELLATED", min_confidence=0.85)
+        if cast_tags:
+            min_cast_board = float(cfg.get("castellated_min_board_mm", 10.0))
+            min_cast_drill = float(cfg.get("castellated_min_drill_mm", 0.50))
+            min_cast_cu_clr = float(cfg.get("castellated_copper_clearance_mm", 1.00))
+            if (geo.board.width > 0 and geo.board.height > 0 and
+                    (geo.board.width < min_cast_board - 1e-9 or geo.board.height < min_cast_board - 1e-9)):
+                min_dim = min(geo.board.width, geo.board.height)
+                out.append(
+                    self.violate(
+                        f"半孔板单板尺寸 {geo.board.width:.2f}×{geo.board.height:.2f} mm < 嘉立创半孔工艺下限 {min_cast_board:.0f}×{min_cast_board:.0f} mm",
+                        ["BOARD"],
+                        cfg,
+                        location=Point(geo.board.width / 2.0, geo.board.height / 2.0),
+                        measured=min_dim,
+                        limit=min_cast_board,
+                        fix_hint=f"将半孔单板外形扩大至至少 {min_cast_board:.0f}×{min_cast_board:.0f} mm",
+                    )
+                )
+
+            all_cast_ids: set[str] = set()
+            for ct in cast_tags:
+                all_cast_ids.update(ct.object_ids)
+
+            pad_by_id = {p.id: p for p in geo.pads}
+            cast_pads = [pad_by_id[pid] for pid in sorted(all_cast_ids) if pid in pad_by_id]
+            non_cast_pads = [p for p in geo.pads if p.id not in all_cast_ids]
+
+            for cp in cast_pads:
+                drill = float(getattr(cp, "hole_diameter", 0.0) or 0.0)
+                if 0 < drill < min_cast_drill - 1e-9:
+                    out.append(
+                        self.violate(
+                            f"半孔 {cp.id} 钻孔径 {drill:.3f} mm < 嘉立创半孔工艺下限 {min_cast_drill:.2f} mm",
+                            [cp.id],
+                            cfg,
+                            location=Point(cp.x, cp.y),
+                            measured=drill,
+                            limit=min_cast_drill,
+                            fix_hint=f"将半孔 {cp.id} 钻孔径加大至 {min_cast_drill:.2f} mm 及以上（推荐 0.60~0.80 mm）",
+                        )
+                    )
+
+                cshape = pad_shape(cp)
+                best_d = 1e9
+                best_obj: str | None = None
+                for op in non_cast_pads:
+                    if cp.net and op.net and cp.net == op.net:
+                        continue
+                    if abs(op.x - cp.x) > (cp.w + op.w) * 0.5 + min_cast_cu_clr + 0.5:
+                        continue
+                    if abs(op.y - cp.y) > (cp.h + op.h) * 0.5 + min_cast_cu_clr + 0.5:
+                        continue
+                    d = shape_distance(cshape, pad_shape(op))
+                    if d < best_d:
+                        best_d = d
+                        best_obj = op.id
+                for v in geo.vias:
+                    if cp.net and v.net and cp.net == v.net:
+                        continue
+                    if abs(v.x - cp.x) > cp.w * 0.5 + v.pad * 0.5 + min_cast_cu_clr + 0.5:
+                        continue
+                    if abs(v.y - cp.y) > cp.h * 0.5 + v.pad * 0.5 + min_cast_cu_clr + 0.5:
+                        continue
+                    d = shape_distance(cshape, via_pad_shape(v))
+                    if d < best_d:
+                        best_d = d
+                        best_obj = v.id
+                for tr in geo.tracks:
+                    if not is_copper_layer(tr.layer):
+                        continue
+                    if cp.net and tr.net and cp.net == tr.net:
+                        continue
+                    for cap in track_shapes(tr):
+                        d = shape_distance(cshape, cap)
+                        if d < best_d:
+                            best_d = d
+                            best_obj = tr.id
+                if best_obj is not None and best_d < min_cast_cu_clr - 1e-9:
+                    out.append(
+                        self.violate(
+                            f"半孔 {cp.id} 距邻近非半孔铜 {best_obj} 仅 {best_d:.3f} mm < 嘉立创半孔工艺下限 {min_cast_cu_clr:.2f} mm",
+                            [cp.id, best_obj],
+                            cfg,
+                            location=Point(cp.x, cp.y),
+                            measured=best_d,
+                            limit=min_cast_cu_clr,
+                            fix_hint=f"将 {best_obj} 退让至距半孔 {cp.id} 至少 {min_cast_cu_clr:.2f} mm",
+                        )
+                    )
         return out
 
 
@@ -256,8 +399,16 @@ class VcutMargin(Rule):
                 a, b = Point(pos, 0), Point(pos, geo.board.height)
 
             for pad in geo.pads:
-                d = shape_to_segment(pad_shape(pad), a, b)
-                if d >= clearance - 1e-12:
+                dists = []
+                if pad.w > 0 and pad.h > 0:
+                    dists.append(shape_to_segment(pad_shape(pad), a, b))
+                hsh = pad_hole_shape(pad)
+                if hsh is not None:
+                    dists.append(shape_to_segment(hsh, a, b))
+                if not dists:
+                    continue
+                d = min(dists)
+                if d >= clearance - 1e-4:
                     continue
                 out.append(
                     self.violate(
@@ -268,6 +419,62 @@ class VcutMargin(Rule):
                         measured=d,
                         limit=clearance,
                         fix_hint=f"移开 {pad.id} 或调整 V-CUT 位置",
+                    )
+                )
+
+            for via in geo.vias:
+                d = shape_to_segment(via_pad_shape(via), a, b)
+                if d >= clearance - 1e-12:
+                    continue
+                out.append(
+                    self.violate(
+                        f"过孔 {via.id} 距 {label} 仅 {d:.3f} mm < 下限 {clearance:.3f} mm",
+                        [via.id, label],
+                        cfg,
+                        location=Point(via.x, via.y),
+                        measured=d,
+                        limit=clearance,
+                        fix_hint=f"移开过孔 {via.id} 或调整 V-CUT 位置",
+                    )
+                )
+
+            for tr in geo.tracks:
+                if not is_copper_layer(tr.layer):
+                    continue
+                caps = track_shapes(tr)
+                if not caps:
+                    continue
+                d = min(shape_to_segment(cap, a, b) for cap in caps)
+                if d >= clearance - 1e-12:
+                    continue
+                loc = tr.pts[0] if tr.pts else Point(0.0, 0.0)
+                out.append(
+                    self.violate(
+                        f"走线 {tr.id} 距 {label} 仅 {d:.3f} mm < 下限 {clearance:.3f} mm",
+                        [tr.id, label],
+                        cfg,
+                        location=loc,
+                        measured=d,
+                        limit=clearance,
+                        fix_hint=f"将走线 {tr.id} 退让至距 {label} 至少 {clearance:.2f} mm",
+                    )
+                )
+
+            for zone in (getattr(geo, "zones", None) or []):
+                if len(zone.pts) < 3 or not is_copper_layer(zone.layer):
+                    continue
+                d = shape_to_segment(Polygon(tuple(zone.pts)), a, b)
+                if d >= clearance - 1e-4:
+                    continue
+                out.append(
+                    self.violate(
+                        f"铺铜 {zone.id} 距 {label} 仅 {d:.3f} mm < 下限 {clearance:.3f} mm",
+                        [zone.id, label],
+                        cfg,
+                        location=zone.pts[0],
+                        measured=d,
+                        limit=clearance,
+                        fix_hint=f"将铺铜 {zone.id} 退让至距 {label} 至少 {clearance:.2f} mm",
                     )
                 )
 
@@ -285,4 +492,53 @@ class VcutMargin(Rule):
                     fix_hint=f"加宽连接筋至 {tab_min:.3f} mm 以上，或改邮票孔拼板",
                 )
             )
+
+        # ---- V-CUT 拼板最小外形 70×70 mm 门禁 ----
+        vcut_min_panel = float(cfg.get("vcut_min_panel_mm", 70.0))
+        if (geo.board.is_panel and geo.board.width > 0 and geo.board.height > 0 and
+                (geo.board.width < vcut_min_panel - 1e-9 or geo.board.height < vcut_min_panel - 1e-9)):
+            min_dim = min(geo.board.width, geo.board.height)
+            v = self.violate(
+                f"V-CUT 拼板外形 {geo.board.width:.2f}×{geo.board.height:.2f} mm 小于嘉立创最小夹持尺寸 {vcut_min_panel:.0f}×{vcut_min_panel:.0f} mm",
+                ["BOARD"],
+                cfg,
+                location=Point(geo.board.width / 2.0, geo.board.height / 2.0),
+                measured=min_dim,
+                limit=vcut_min_panel,
+                fix_hint=f"增大拼数使拼板长宽均 >= {vcut_min_panel:.0f} mm，或改用邮票孔/CNC 锣空拼板",
+            )
+            v.severity = severity_for(cfg, "vcut_hard_gate", Severity.MORTAL)
+            out.append(v)
+
+        # ---- 含半孔的板边严禁 V-CUT（产线红线：必须改用 CNC 锣空 / 邮票孔）----
+        from ..feature_recognizer import recognize_features
+
+        cast_tags = recognize_features(geo).by_kind("CASTELLATED", min_confidence=0.85)
+        if cast_tags:
+            vcut_edges = _vcut_board_edges(geo.board)
+            for ct in cast_tags:
+                cx, cy = ct.center
+                conflict = bool(ct.edge and ct.edge in vcut_edges)
+                if not conflict and vcut_lines:
+                    for line in vcut_lines:
+                        orient, pos = str(line[0]).lower(), float(line[1])
+                        if orient == "h" and abs(cy - pos) <= 0.5:
+                            conflict = True
+                            break
+                        if orient == "v" and abs(cx - pos) <= 0.5:
+                            conflict = True
+                            break
+                if conflict:
+                    v = self.violate(
+                        f"板边（{ct.edge or 'edge'}）含金属化半孔阵列且启用了 V-CUT：嘉立创规范严禁半孔边走 V-CUT，必须改用 CNC 锣空或邮票孔分板",
+                        sorted(ct.object_ids),
+                        cfg,
+                        location=Point(cx, cy),
+                        measured=0.0,
+                        limit=1.0,
+                        fix_hint="将半孔所在板边由 V-CUT 改为 CNC 锣空（无连接）或邮票孔拼板",
+                    )
+                    v.severity = severity_for(cfg, "vcut_hard_gate", Severity.MORTAL)
+                    out.append(v)
+
         return out

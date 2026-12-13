@@ -13,9 +13,11 @@ dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+bench = ["shapely>=2.0"]
 
 [project.scripts]
 dfm-guard = "dfm_agent.__main__:main"
+dfm-guard-precommit = "dfm_agent.precommit:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

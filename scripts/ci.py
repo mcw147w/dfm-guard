@@ -53,10 +53,10 @@ def run(step: str, cmd: list[str]) -> bool:
 
 
 def main() -> int:
-    results: list[tuple[str, bool]] = []
+    results: list[tuple[str, str]] = []
 
     for step, cmd in STEPS:
-        results.append((step, run(step, cmd)))
+        results.append((step, "PASS" if run(step, cmd) else "FAIL"))
 
     # 第 5 步：拼板生成 + 官方校验
     print()
@@ -64,8 +64,8 @@ def main() -> int:
     print("  [5/5] 拼板生成 + 官方格式校验")
     print("=" * 70)
     if not REFERENCE.exists():
-        print("  跳过：官方参考板未落盘")
-        results.append(("[5/5] 拼板生成", True))
+        print("  SKIP：官方参考板未落盘")
+        results.append(("[5/5] 拼板生成", "SKIP"))
     else:
         ok = run("[5/5] 拼板生成 + 官方格式校验", [
             PY, "-m", "dfm_agent", "panelize",
@@ -73,18 +73,23 @@ def main() -> int:
             "--qty", "100", "--generate", "out/ci_panel",
             "--overwrite", "--json",
         ])
-        results.append(("[5/5] 拼板生成", ok))
+        results.append(("[5/5] 拼板生成", "PASS" if ok else "FAIL"))
 
     print()
     print("=" * 70)
-    failed = [s for s, ok in results if not ok]
+    failed = [s for s, st in results if st == "FAIL"]
+    passed_n = sum(1 for _, st in results if st == "PASS")
+    skipped_n = sum(1 for _, st in results if st == "SKIP")
     if failed:
-        print("  CI 失败：")
+        print(f"  CI 失败（{passed_n} PASS / {skipped_n} SKIP / {len(failed)} FAIL）：")
         for s in failed:
             print(f"    ✗ {s}")
         print("=" * 70)
         return 1
-    print("  CI 全部通过")
+    if skipped_n:
+        print(f"  CI 通过（{passed_n} PASS / {skipped_n} SKIP）")
+    else:
+        print(f"  CI 全部通过（{passed_n}/{len(results)} PASS）")
     print("=" * 70)
     return 0
 

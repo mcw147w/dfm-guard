@@ -94,12 +94,18 @@ def estimate(
 
     board_cost = area_m2 * unit * qty
 
-    finish_fee = SURFACE_FINISH.get(finish, 0.0)
+    if finish == "enig":
+        finish_fee = 0.0 if layers >= 6 else 120.0
+    else:
+        finish_fee = SURFACE_FINISH.get(finish, 0.0)
     finish_cost = area_m2 * finish_fee * qty
     if finish == "osp":
         notes.append("OSP 免表面处理费，比无铅喷锡省约 10%")
-    elif finish == "enis" or finish == "enig":
-        notes.append("沉金（6 层以上官方免费）")
+    elif finish == "enig":
+        if layers >= 6:
+            notes.append("沉金（6 层及以上官方免费）")
+        else:
+            notes.append(f"沉金（{layers} 层板需另计沉金费，保守按 +{finish_fee:.0f} 元/㎡ 估算）")
     else:
         notes.append(f"无铅喷锡 +{finish_fee:.0f} 元/㎡")
 
@@ -402,7 +408,7 @@ def compare_fab_matrix(
         tiers: list[dict[str, Any]] = []
         tier_price = (finish_spec.get(fid) or {}).get("tier_5pcs_2l_100x100_cny")
         for q in quantities:
-            if in_100 and q == 5 and copper_oz <= 1.0 and mask_key == "green" and fid in ("hasl_leaded", "hasl_leadfree"):
+            if in_100 and q == 5 and layers <= 4 and copper_oz <= 1.0 and mask_key == "green" and fid in ("hasl_leaded", "hasl_leadfree"):
                 if layers <= 2 and tier_price is not None:
                     total = float(tier_price)
                 else:
@@ -411,7 +417,7 @@ def compare_fab_matrix(
                 # 批量阶梯折扣（模拟嘉立创小批量面积阶梯）
                 discount = 1.0 if q <= 10 else (0.90 if q <= 30 else (0.82 if q <= 50 else 0.74))
                 board_cost = area_m2 * q * base_rate * discount
-                total = round(eng_fee + copper_fee + mask_fee + f_fee + max(20.0, board_cost), 2)
+                total = round(eng_fee + copper_fee + mask_fee + f_fee + oversize_fee_cny + max(20.0, board_cost), 2)
             tiers.append({
                 "qty": q,
                 "total_cny": round(total, 2),

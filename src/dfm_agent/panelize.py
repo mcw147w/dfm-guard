@@ -68,17 +68,28 @@ class PanelSpec:
     vcut_max_panel: float = 475.0
     min_tab: float = 2.0
 
-    def validate(self) -> list[str]:
-        """检查规格自身是否合法，返回问题列表。"""
+    def validate(
+        self,
+        cfg: dict[str, Any] | None = None,
+        *,
+        for_smt: bool = False,
+    ) -> list[str]:
+        """检查规格自身是否合法，返回问题列表（支持通过 cfg 读取工艺边与间距阈值）。"""
+        min_rail = float(
+            cfg.get("min_panel_rail_smt_mm", 5.0) if (cfg and for_smt)
+            else (cfg.get("min_panel_rail_mm", 3.0) if cfg else (5.0 if for_smt else 3.0))
+        )
+        min_spacing = float(cfg.get("min_panel_spacing_mm", 1.6)) if cfg else 1.6
         problems = []
         if self.max_w <= 0 or self.max_h <= 0:
             problems.append("拼板最大尺寸必须为正")
         if self.rail < 0:
             problems.append("工艺边不能为负")
-        if self.rail < 3.0:
-            problems.append(f"工艺边 {self.rail}mm < 官方最小 3mm")
-        if self.cut == CutType.STAMP and self.spacing < 1.6:
-            problems.append(f"邮票孔间距 {self.spacing}mm < 官方最小 1.6mm")
+        if self.rail < min_rail - 1e-9:
+            label = "SMT 工艺边" if for_smt else "工艺边"
+            problems.append(f"{label} {self.rail}mm < 官方最小 {min_rail:g}mm")
+        if self.cut == CutType.STAMP and self.spacing < min_spacing - 1e-9:
+            problems.append(f"邮票孔间距 {self.spacing}mm < 官方最小 {min_spacing:g}mm")
         if self.max_w > self.vcut_max_panel or self.max_h > self.vcut_max_panel:
             problems.append(
                 f"拼板尺寸超过 V-CUT 上限 {self.vcut_max_panel}mm"
@@ -635,8 +646,57 @@ def check_panel_dfm(
                         best_e = ename
             return (best_d, best_e) if any_shape else None
 
+        from .feature_recognizer import recognize_features
+        from .rules.geometry import _vcut_board_edges
+
+        feat_rep = recognize_features(geo)
+        cast_tags = feat_rep.by_kind("CASTELLATED", min_confidence=0.85)
+        cast_ids: set[str] = set()
+
+        # 精确判定哪些板边实际会落在 V-CUT 切割线上，避免误杀未走 V-CUT 的半孔边
+        board_vcut_lines = getattr(geo.board, "vcut_lines", None) or []
+        explicit_vcut_edges = _vcut_board_edges(geo.board) if (getattr(geo.board, "vcut_enabled", False) and board_vcut_lines) else None
+
+        def _edge_hits_vcut(edge_name: str) -> bool:
+            if explicit_vcut_edges is not None:
+                return bool(edge_name and edge_name in explicit_vcut_edges)
+            if spec.cut != CutType.VCUT:
+                return False
+            if result is not None and result.ok and result.rows:
+                has_h_vcut = (len(result.rows) > 1) or (spec.rail > 1e-9)
+                hit_edges: set[str] = set()
+                for row in result.rows:
+                    has_v_vcut = row.count > 1
+                    if row.rotated:
+                        if has_h_vcut:
+                            hit_edges.update(("left", "right"))
+                        if has_v_vcut:
+                            hit_edges.update(("top", "bottom"))
+                    else:
+                        if has_h_vcut:
+                            hit_edges.update(("top", "bottom"))
+                        if has_v_vcut:
+                            hit_edges.update(("left", "right"))
+                return edge_name in hit_edges
+            # result 未提供时（预检阶段）：默认双轴网格拼板可能切到任意边，但若无工艺边且后续按单向拼板可放行
+            return True
+
+        for ct in cast_tags:
+            cast_ids.update(ct.object_ids)
+            if _edge_hits_vcut(ct.edge or ""):
+                conflicts.append(EdgeConflict(
+                    object_id=sorted(ct.object_ids)[0],
+                    kind="castellated",
+                    edge=ct.edge or "edge",
+                    distance_mm=0.0,
+                    limit_mm=vcut_clearance,
+                    conflict_type="castellated_vcut",
+                ))
+
         candidates: list[tuple[str, str, tuple[float, str] | None]] = []
         for pad in getattr(geo, "pads", []):
+            if pad.id in cast_ids:
+                continue
             candidates.append((pad.id, "pad", _closest_edge([pad_shape(pad)])))
         for via in getattr(geo, "vias", []):
             candidates.append((via.id, "via", _closest_edge([via_pad_shape(via)])))
@@ -674,6 +734,11 @@ def check_panel_dfm(
 
     size_issues: list[str] = []
     vcut_size_ok = True
+    if 0 < float(spec.rail) < 3.0 - 1e-9:
+        vcut_size_ok = False
+        size_issues.append(
+            f"工艺边宽度 {float(spec.rail):.2f}mm 小于嘉立创最小要求 3.0mm（建议 ≥ 5.0mm 兼顾 SMT 导轨夹持）"
+        )
     if result is not None and result.ok and result.total > 1:
         if (result.panel_w < spec.vcut_min_panel - 1e-9
                 or result.panel_h < spec.vcut_min_panel - 1e-9):
@@ -693,6 +758,15 @@ def check_panel_dfm(
             )
             if spec.cut == CutType.VCUT:
                 size_issues.append(msg)
+        if thickness_mm is not None and float(thickness_mm) > 0:
+            from .multi_panel import thickness_max_panel_mm
+            t_max = thickness_max_panel_mm(float(thickness_mm))
+            if result.panel_w > t_max + 1e-9 or result.panel_h > t_max + 1e-9:
+                vcut_size_ok = False
+                size_issues.append(
+                    f"板厚 {float(thickness_mm):.2f}mm 对应嘉立创拼板尺寸上限为 {t_max:.0f}×{t_max:.0f}mm，"
+                    f"当前拼板 {result.panel_w:.2f}×{result.panel_h:.2f}mm 超限（易板弯/V-CUT 偏位）"
+                )
 
     if geo is not None:
         pad_layers = {str(getattr(p, "layer", "")) for p in getattr(geo, "pads", [])}
@@ -720,10 +794,15 @@ def check_panel_dfm(
     thin_vcut = thickness_mm is not None and 0 < float(thickness_mm) < 0.60 - 1e-12
     route_hits = [c for c in conflicts if c.conflict_type == "route_margin"]
     vcut_hits = [c for c in conflicts if c.conflict_type == "vcut_margin"]
+    cast_vcut_hits = [c for c in conflicts if c.conflict_type == "castellated_vcut"]
 
     stamp_safe = len(route_hits) == 0
     vcut_safe = (
-        stamp_safe and (len(vcut_hits) == 0) and vcut_size_ok and not thin_vcut
+        stamp_safe
+        and (len(vcut_hits) == 0)
+        and (len(cast_vcut_hits) == 0)
+        and vcut_size_ok
+        and not thin_vcut
     )
 
     if not stamp_safe:
@@ -740,6 +819,12 @@ def check_panel_dfm(
             notes.append(
                 f"板厚 {float(thickness_mm):.2f}mm < 嘉立创 V-CUT 最小板厚 0.60mm，"
                 "V-CUT 拆板易崩边/切伤，vcut_safe=False，推荐邮票孔（STAMP）或铣边"
+            )
+        if cast_vcut_hits:
+            edges_str = "/".join(sorted({c.edge for c in cast_vcut_hits}))
+            notes.append(
+                f"检测到板边（{edges_str}）含金属化半孔阵列：嘉立创规范严禁半孔边走 V-CUT，"
+                "已自动切换为邮票孔（STAMP）分板方案（或下单时对半孔边指定 CNC 锣空）"
             )
         if vcut_hits:
             worst = vcut_hits[0]
@@ -1065,9 +1150,27 @@ def recommend_panel_plans(
     has_route_conflict = any(
         c.conflict_type == "route_margin" for c in pre_dfm.conflicts
     )
-    has_vcut_edge_conflict = any(
+    has_static_vcut_conflict = any(
         c.conflict_type == "vcut_margin" for c in pre_dfm.conflicts
     ) or (thickness_mm is not None and 0 < float(thickness_mm) < 0.60 - 1e-12)
+    has_castellated_vcut_potential = any(
+        c.conflict_type == "castellated_vcut" for c in pre_dfm.conflicts
+    )
+    has_vcut_edge_conflict = has_static_vcut_conflict or has_castellated_vcut_potential
+
+    def _vcut_conflict_for(pk_cand: PackingResult | None, cand_spec: PanelSpec) -> bool:
+        if has_static_vcut_conflict:
+            return True
+        if not has_castellated_vcut_potential or cand_spec.cut != CutType.VCUT:
+            return False
+        if pk_cand is None or not pk_cand.ok or geo is None:
+            return True
+        cand_dfm = check_panel_dfm(
+            board_w, board_h, cand_spec, result=pk_cand, geo=geo,
+            vcut_clearance=vcut_clearance, route_clearance=route_clearance,
+            thickness_mm=thickness_mm,
+        )
+        return any(c.conflict_type == "castellated_vcut" for c in cand_dfm.conflicts)
 
     def _clone_spec(**overrides) -> PanelSpec:
         d = dict(spec.__dict__)
@@ -1091,7 +1194,7 @@ def recommend_panel_plans(
         _pack_to_option(
             "special_100x100", "100×100mm 特价框方案", "100×100特价框",
             board_w, board_h, pk_100, spec_100, eval_qty, price_per_m2,
-            has_route_conflict, has_vcut_edge_conflict,
+            has_route_conflict, _vcut_conflict_for(pk_100, spec_100),
         )
         if pk_100 and pk_100.ok else None
     )
@@ -1129,7 +1232,7 @@ def recommend_panel_plans(
             opt_qty = _pack_to_option(
                 "qty_optimal", f"按 {need_qty} 片订单最省料方案", "按量省料",
                 board_w, board_h, pk_qty, spec, eval_qty, price_per_m2,
-                has_route_conflict, has_vcut_edge_conflict,
+                has_route_conflict, _vcut_conflict_for(pk_qty, spec),
             )
             if opt_qty is not None:
                 raw_options.append(opt_qty)
@@ -1140,7 +1243,7 @@ def recommend_panel_plans(
         opt_max = _pack_to_option(
             "max_utilization", "满幅最高利用率方案", "高利用率",
             board_w, board_h, pk_max, spec, eval_qty, price_per_m2,
-            has_route_conflict, has_vcut_edge_conflict,
+            has_route_conflict, _vcut_conflict_for(pk_max, spec),
         )
         if opt_max is not None:
             raw_options.append(opt_max)
@@ -1309,6 +1412,7 @@ def plan_smt_craft_rails(
     geo: Any = None,
     stamp_keepout_mm: float = 1.0,
     stamp_bridge_width_mm: float = 5.0,
+    cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """生成嘉立创 SMT 产线级工艺边配置（非对称 Mark 点 + 定位孔 + 邮票孔避铜安全区）。
 
@@ -1318,7 +1422,8 @@ def plan_smt_craft_rails(
       - 4 枚 2.0 mm NPTH 工艺定位孔，位于四角工艺边内侧
       - 邮票孔桥接（5 孔 × 0.55 mm 孔径 / 0.85 mm 孔距，总宽 ~5 mm）自动避开距板边 <= 1.0 mm 的焊盘/过孔
     """
-    smt_ready = rail_mm >= 5.0 - 1e-6
+    min_smt_rail = float(cfg.get("min_panel_rail_smt_mm", 5.0)) if cfg else 5.0
+    smt_ready = rail_mm >= min_smt_rail - 1e-6
     half_r = round(rail_mm / 2.0, 2)
     fiducials: list[dict[str, Any]] = []
     tooling_holes: list[dict[str, Any]] = []

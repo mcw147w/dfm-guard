@@ -245,6 +245,9 @@ def export_dfm_guard_geometry(board: BoardIR, out_dir: Path) -> Path:
             "width": board.width_mm,
             "height": board.height_mm,
             "layer_stack": layer_stack,
+            **({"is_panel": True} if board.is_panel else {}),
+            **({"vcut_enabled": True} if board.vcut_enabled else {}),
+            **({"vcut_lines": board.vcut_lines} if board.vcut_lines else {}),
         },
         "pads": pads_out,
         "vias": vias_out,
@@ -280,6 +283,9 @@ def export_lceda_epcb2(board: BoardIR, out_dir: Path) -> Path:
     if board.layers >= 4:
         _emit({"type": "LAYER", "id": "L15"}, {"layerId": 15, "layerType": "INNER", "use": True})
         _emit({"type": "LAYER", "id": "L16"}, {"layerId": 16, "layerType": "INNER", "use": True})
+    if board.layers >= 6:
+        _emit({"type": "LAYER", "id": "L17"}, {"layerId": 17, "layerType": "INNER", "use": True})
+        _emit({"type": "LAYER", "id": "L18"}, {"layerId": 18, "layerType": "INNER", "use": True})
     _emit({"type": "LAYER", "id": "L11"}, {"layerId": 11, "layerType": "OUTLINE", "use": True})
     _emit({"type": "LAYER", "id": "L12"}, {"layerId": 12, "layerType": "MULTI", "use": True})
 
@@ -288,7 +294,7 @@ def export_lceda_epcb2(board: BoardIR, out_dir: Path) -> Path:
     _emit({"type": "POLY", "id": "OUTLINE_1"}, {"layerId": 11, "path": out_path})
 
     # 3) 焊盘 PAD (mil) — 严格对齐真实 .epcb2 独立焊盘字段（centerX/centerY/defaultPad）
-    layer_id_map = {"TOP": 1, "BOTTOM": 2, "MULTI": 12}
+    layer_id_map = {"TOP": 1, "BOTTOM": 2, "MULTI": 12, "INNER1": 15, "INNER2": 16, "INNER3": 17, "INNER4": 18, "IN1": 15, "IN2": 16, "IN3": 17, "IN4": 18}
     for p in board.pads:
         lid = layer_id_map.get(p.layer.upper(), 1)
         ptype = "ELLIPSE" if p.shape == "circle" else "RECT"

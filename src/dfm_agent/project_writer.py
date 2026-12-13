@@ -60,6 +60,8 @@ class WritebackResult:
     epcb2_files: list[Path] = field(default_factory=list)
     written: list[Fix] = field(default_factory=list)
     deferred: list[DeferredFix] = field(default_factory=list)
+    target_epcb2: Path | None = None
+    orig_epcb2: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -107,10 +109,14 @@ def patch_epcb2_fixes(
         else:
             by_target.setdefault(f.target, []).append(f)
 
+    if not actionable:
+        return [], deferred
+
     text = epcb2_path.read_text(encoding="utf-8", errors="replace")
     lines = text.split("\n")
     out_lines: list[str] = []
     applied_ids: set[int] = set()
+    in_pcb_section = True
 
     for ln in lines:
         parsed = _split_record(ln)
@@ -126,6 +132,16 @@ def patch_epcb2_fixes(
             continue
 
         rtype = head.get("type")
+        if rtype == "DOCHEAD":
+            dt = str(body.get("docType") or "").upper()
+            in_pcb_section = dt in ("", "PCB")
+            out_lines.append(ln)
+            continue
+
+        if not in_pcb_section:
+            out_lines.append(ln)
+            continue
+
         rid = str(head.get("id") or "")
         changed = False
         new_body = dict(body)
@@ -200,8 +216,9 @@ def patch_epcb2_fixes(
         else:
             out_lines.append(ln)
 
-    with epcb2_path.open("w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(out_lines))
+    if applied_ids:
+        with epcb2_path.open("w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(out_lines))
 
     written: list[Fix] = []
     for f in actionable:
@@ -243,25 +260,29 @@ def write_fixes_to_project(
     if not epcb2s:
         raise ProjectWriteError(f"工程副本中未找到 .epcb2 文件: {out}")
 
-    # 目前对主 PCB 文件应用（若存在多个 .epcb2，按文件逐一尝试尚未命中的修复项）
-    remaining = list(fixes)
-    all_written: list[Fix] = []
-    final_deferred: list[DeferredFix] = []
+    # 仅作用于主 PCB 文件（若源路径指定了单个 .epcb2 则精确匹配该文件，避免多板工程误写到其他板子）
+    orig_epcb2s = sorted(src_root.rglob("*.epcb2"))
+    if src.is_file() and src.suffix.lower() == ".epcb2":
+        rel = src.relative_to(src_root)
+        target_epcb = out / rel
+        orig_target = src
+        if not target_epcb.exists():
+            target_epcb = epcb2s[0]
+            orig_target = orig_epcb2s[0] if orig_epcb2s else src
+    else:
+        target_epcb = epcb2s[0]
+        orig_target = orig_epcb2s[0] if orig_epcb2s else None
 
-    for idx, epcb in enumerate(epcb2s):
-        w, d = patch_epcb2_fixes(epcb, remaining)
-        all_written.extend(w)
-        written_set = {id(x) for x in w}
-        if idx == len(epcb2s) - 1:
-            final_deferred = d
-        else:
-            remaining = [x for x in remaining if id(x) not in written_set]
+    all_written, final_deferred = patch_epcb2_fixes(target_epcb, list(fixes))
+    ordered_epcb2s = [target_epcb] + [e for e in epcb2s if e != target_epcb]
 
     eprj_files = list(out.glob("*.eprj3"))
     proj_entry = eprj_files[0] if eprj_files else out
     return WritebackResult(
         project_path=proj_entry,
-        epcb2_files=epcb2s,
+        epcb2_files=ordered_epcb2s,
         written=all_written,
         deferred=final_deferred,
+        target_epcb2=target_epcb,
+        orig_epcb2=orig_target,
     )
