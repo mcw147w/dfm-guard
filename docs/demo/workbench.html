@@ -89,10 +89,10 @@
     <div class="pane-head">
       <h2>违例清单与修复建议</h2>
       <div class="filters">
-        <button class="flt active" data-sev="all" onclick="setSev('all')">全部</button>
-        <button class="flt" data-sev="fatal" onclick="setSev('fatal')">Fatal</button>
-        <button class="flt" data-sev="cost" onclick="setSev('cost')">Cost</button>
-        <button class="flt" data-sev="delay" onclick="setSev('delay')">Delay</button>
+        <button class="flt active" data-sev="all" onclick="setSev('all')">全部 (<span id="cnt-all">0</span>)</button>
+        <button class="flt" data-sev="fatal" onclick="setSev('fatal')">Fatal (<span id="cnt-fatal">0</span>)</button>
+        <button class="flt" data-sev="cost" onclick="setSev('cost')">Cost (<span id="cnt-cost">0</span>)</button>
+        <button class="flt" data-sev="delay" onclick="setSev('delay')">Delay (<span id="cnt-delay">0</span>)</button>
       </div>
     </div>
     <div id="vlist" class="vlist"></div>
@@ -160,17 +160,28 @@ function sevColor(sev) {
   return '#60a5fa';
 }
 
+function defaultSevFor(st) {
+  const s = st.summary || {};
+  return (s.fatal === 0 && ((s.cost || 0) + (s.delay || 0)) > 10) ? 'fatal' : 'all';
+}
+
+let SEV_USER_LOCKED = false;
+SEV_FILTER = defaultSevFor(DATA[MODE]);
+
 function setMode(m) {
   MODE = m;
   SELECTED_IDX = null;
+  if (!SEV_USER_LOCKED) {
+    SEV_FILTER = defaultSevFor(DATA[MODE]);
+  }
   document.getElementById('btn-before').classList.toggle('active', m === 'before');
   document.getElementById('btn-after').classList.toggle('active', m === 'after');
   render();
 }
 
 function setSev(sev) {
+  SEV_USER_LOCKED = true;
   SEV_FILTER = sev;
-  document.querySelectorAll('.flt').forEach(b => b.classList.toggle('active', b.dataset.sev === sev));
   render();
 }
 
@@ -184,6 +195,11 @@ function selectViolation(idx) {
 function render() {
   const st = DATA[MODE];
   const s = st.summary;
+  document.getElementById('cnt-all').textContent = s.total || 0;
+  document.getElementById('cnt-fatal').textContent = s.fatal || 0;
+  document.getElementById('cnt-cost').textContent = s.cost || 0;
+  document.getElementById('cnt-delay').textContent = s.delay || 0;
+  document.querySelectorAll('.flt').forEach(b => b.classList.toggle('active', b.dataset.sev === SEV_FILTER));
   document.getElementById('kpi-bar').innerHTML = `
     <div class="kpi"><div class="num" style="color:${s.fatal ? '#ef4444' : '#10b981'}">${s.fatal}</div><div class="lbl">Fatal 阻断项</div></div>
     <div class="kpi"><div class="num" style="color:#f59e0b">${s.cost}</div><div class="lbl">Cost 加价项</div></div>
@@ -246,7 +262,12 @@ function renderSvg(st, visible) {
 
 function renderList(visible) {
   const box = document.getElementById('vlist');
+  const s = DATA[MODE].summary || {};
   if (!visible.length) {
+    if (SEV_FILTER === 'fatal' && (s.cost || 0) + (s.delay || 0) > 0) {
+      box.innerHTML = `<div class="empty">✅ 当前视图下 <strong>0 项致命违例（Fatal）</strong>。<br><span style="font-size:12px;color:var(--muted)">另有 ${s.cost || 0} 项 Cost 加价提醒 / ${s.delay || 0} 项 Delay 确认项（已默认折叠以免噪声干扰，点击上方按钮按需展开）。</span></div>`;
+      return;
+    }
     box.innerHTML = '<div class="empty">当前视图下 0 项违例，符合所选嘉立创工艺边界。</div>';
     return;
   }
