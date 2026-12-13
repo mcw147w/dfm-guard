@@ -30,6 +30,44 @@ from .models import (
 )
 
 
+
+_PROTECTED_NET_TOKENS = (
+    "USB", "D+", "D-", "DP", "DM", "DIFF", "HDMI", "ETH", "PCIE",
+    "MIPI", "LVDS", "RF", "ANT", "50R", "90R", "100R", "CLK",
+    "VCC", "VDD", "VBAT", "VBUS", "PWR", "POWER", "GND",
+    "3V3", "3.3V", "5V", "12V", "24V",
+)
+
+
+def _is_protected_trace(tr: Any) -> bool:
+    """判断走线是否疑似电源/大电流/阻抗/差分线，避免自动收窄破坏电气性能。"""
+    if float(getattr(tr, "width", 0.0)) >= 0.50:
+        return True
+    net = str(getattr(tr, "net", "") or "").upper()
+    if not net:
+        return False
+    for tok in _PROTECTED_NET_TOKENS:
+        if tok in net:
+            return True
+    return False
+
+
+def _via_has_connected_tracks(via: Any, tracks: dict[str, Any]) -> bool:
+    """检查过孔是否直接连接了走线端点；若已连线，单独平移过孔会造成开路断网。"""
+    radius = float(getattr(via, "pad", 0.0)) * 0.5 + 0.05
+    vx, vy = float(via.x), float(via.y)
+    vnet = str(getattr(via, "net", "") or "")
+    for tr in tracks.values():
+        tnet = str(getattr(tr, "net", "") or "")
+        if vnet and tnet and vnet != tnet:
+            continue
+        pts = getattr(tr, "pts", None) or getattr(tr, "points", None) or []
+        for pt in pts:
+            if math.hypot(float(pt.x) - vx, float(pt.y) - vy) <= radius:
+                return True
+    return False
+
+
 def generate_fixes(
     violations: list[Violation],
     geo: Geometry,
@@ -97,10 +135,17 @@ def _fix_one(
         )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
         cand_tracks = [tracks[oid] for oid in v.objects if oid in tracks]
-        # 选择线宽大于工艺下限且最宽的走线进行收窄
+        # 选择线宽大于工艺下限且非电源/阻抗/差分线的最宽走线进行收窄
         cand_tracks = [t for t in cand_tracks if t.width > min_w + 1e-4]
-        if cand_tracks:
-            tr = max(cand_tracks, key=lambda t: t.width)
+        safe_tracks = [t for t in cand_tracks if not _is_protected_trace(t)]
+        if cand_tracks and not safe_tracks:
+            tr0 = max(cand_tracks, key=lambda t: t.width)
+            return _manual(
+                v,
+                f"走线 {tr0.id}（网络 {tr0.net or '未命名'}，宽 {tr0.width:.3f}mm）疑似电源/阻抗/差分线，禁止自动收窄，请人工调整布线",
+            )
+        if safe_tracks:
+            tr = max(safe_tracks, key=lambda t: t.width)
             new_w = max(min_w, round(tr.width - 2.0 * need, 4))
             if new_w < tr.width - 1e-4:
                 return Fix(
@@ -168,6 +213,11 @@ def _fix_one(
             if rid == "via_to_pad"
             else cfg["min_drill_to_copper_mm"]
         )
+        if _via_has_connected_tracks(via, tracks):
+            return _manual(
+                v,
+                f"过孔 {via.id} 已连接走线，单独平移过孔会导致断网开路，已安全降级为人工微调",
+            )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
         dx, dy = via.x - pad.x, via.y - pad.y
         dist = (dx * dx + dy * dy) ** 0.5

@@ -1,0 +1,84 @@
+case_id: "BM-SYNTH-001"
+profile: "jlc_4layer"
+board:
+  width_mm: 100.0
+  height_mm: 80.0
+  layers: 4
+  origin_offset_mm: [0.0, 0.0]
+
+# 自动展开 ±ε 边界扫描，生成 4 份变体用例
+sweeps:
+  - param_path: "zones.0.params.target_gap_mm"
+    values: [0.085, 0.090, 0.095, 0.127]
+
+zones:
+  # 1. 45° 旋转焊盘对（正例/边界扫描：异网真实间距）
+  - name: "rot_pad_violation"
+    builder: "rotated_pad_pair"
+    origin_mm: [18.0, 20.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.0, 1.0]
+      corner_radius_mm: 0.15
+      angle_a_deg: 45.0
+      angle_b_deg: 45.0
+      target_gap_mm: 0.085          # 精确控制边到边真实距离
+      same_net: false
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090          # jlc_4layer min_pad_to_pad_mm = 0.090
+      severity: "ERROR"
+
+  # 2. 45° 旋转焊盘对（反例：AABB 重叠但真实间距合规）
+  - name: "rot_pad_clean_aabb_overlap"
+    builder: "rotated_pad_pair"
+    origin_mm: [42.0, 20.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.4, 0.9]
+      corner_radius_mm: 0.10
+      angle_a_deg: 45.0
+      angle_b_deg: 45.0
+      target_gap_mm: 0.160
+      same_net: false
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+      severity: "ERROR"
+
+  # 3. 带内挖空孤岛的铺铜 + 异网过孔间距测试（合规反例）
+  - name: "pour_with_cutout_via"
+    builder: "copper_pour_via"
+    origin_mm: [70.0, 22.0]
+    params:
+      layer: "TOP"
+      pour_size_mm: [16.0, 14.0]
+      cutout_radius_mm: 0.42
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+
+  # 4. 板边半孔阵列（特征识别 + 豁免 board_edge_margin）
+  - name: "top_edge_castellated"
+    builder: "castellated_array"
+    origin_mm: [25.0, 80.0]
+    params:
+      count: 6
+      pitch_mm: 2.0
+      drill_mm: 0.60
+      pad_mm: 1.10
+      edge_axis: "X"
+      isolated_trap: false
+
+  # 5. 违规 Mark 点对抗陷阱（本体合法，但铺铜侵入 3 mm 禁布区）
+  - name: "fiducial_keepout_trap"
+    builder: "fiducial_mark"
+    origin_mm: [85.0, 65.0]
+    params:
+      layer: "TOP"
+      copper_d_mm: 1.0
+      mask_d_mm: 2.2
+      intruder_clearance_mm: 0.60
+      keepout_req_mm: 3.0

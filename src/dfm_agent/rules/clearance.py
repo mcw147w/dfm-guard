@@ -15,6 +15,7 @@ from ..geometry_engine import (
     pad_shape,
     shape_aabb,
     shape_distance,
+    shape_to_segment,
     track_shapes,
     pad_hole_shape,
     via_drill_shape,
@@ -22,6 +23,9 @@ from ..geometry_engine import (
 )
 from ..models import Geometry, Point, Severity, Violation, is_copper_layer, is_through_pad, net_relation
 from .base import Rule, register
+
+# 0.1 μm 制造级边界容差：吸收 mil <-> mm 四位小数舍入抖动（约 0.000025 mm），避免精确等于阈值 T 时误报
+_CLEARANCE_EPS = 1e-4
 
 
 def _point_in_polygon(pt: Point, poly: list[Point]) -> bool:
@@ -131,7 +135,7 @@ class ClearancePadPad(Rule):
                 if net_relation(pa.net, pb.net) != "diff":
                     continue
                 d = shape_distance(shapes[id_a], shapes[id_b])
-                if d >= limit - 1e-12:
+                if d >= limit - _CLEARANCE_EPS:
                     continue
                 seen_pairs.add(pk)
                 if d <= 1e-9:
@@ -166,17 +170,36 @@ class ClearancePadPad(Rule):
                     continue
                 zpoly = Polygon(tuple(zone.pts))
                 zbox = shape_aabb(zpoly)
+                hole_entries: list[tuple[tuple[float, float, float, float], list[Point], Polygon]] = []
+                for h in (getattr(zone, "holes", None) or []):
+                    if len(h) >= 3:
+                        xs = [p.x for p in h]
+                        ys = [p.y for p in h]
+                        hole_entries.append(((min(xs), min(ys), max(xs), max(ys)), h, Polygon(tuple(h))))
+
+                def _find_containing_hole(pt: Point) -> Polygon | None:
+                    px, py = pt.x, pt.y
+                    for (hx0, hy0, hx1, hy1), hpts, hpoly in hole_entries:
+                        if hx0 <= px <= hx1 and hy0 <= py <= hy1 and _point_in_polygon(pt, hpts):
+                            return hpoly
+                    return None
+
+                def _shape_to_hole_wall(shape: Any, hpoly: Polygon) -> float:
+                    return min(shape_to_segment(shape, a, b) for a, b in hpoly.edges())
+
                 # 1) 铺铜 <-> 同层异网焊盘
                 for pad in geo.pads:
                     if (pad.layer != zone.layer and not _is_through(pad)) or net_relation(pad.net, zone.net) != "diff":
                         continue
-                    if _in_zone_hole(zone, Point(pad.x, pad.y)):
-                        continue
                     ps = pad_shape(pad)
                     if not _aabb_within(zbox, shape_aabb(ps), limit + 1e-6):
                         continue
-                    d = shape_distance(zpoly, ps)
-                    if d >= limit - 1e-12:
+                    hole_poly = _find_containing_hole(Point(pad.x, pad.y))
+                    if hole_poly is not None:
+                        d = _shape_to_hole_wall(ps, hole_poly)
+                    else:
+                        d = shape_distance(zpoly, ps)
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -194,13 +217,15 @@ class ClearancePadPad(Rule):
                 for via in geo.vias:
                     if net_relation(via.net, zone.net) != "diff":
                         continue
-                    if _in_zone_hole(zone, Point(via.x, via.y)):
-                        continue
                     vs = via_pad_shape(via)
                     if not _aabb_within(zbox, shape_aabb(vs), limit + 1e-6):
                         continue
-                    d = shape_distance(zpoly, vs)
-                    if d >= limit - 1e-12:
+                    hole_poly = _find_containing_hole(Point(via.x, via.y))
+                    if hole_poly is not None:
+                        d = _shape_to_hole_wall(vs, hole_poly)
+                    else:
+                        d = shape_distance(zpoly, vs)
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -220,13 +245,30 @@ class ClearancePadPad(Rule):
                         continue
                     if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
                         continue
-                    if tr.pts and all(_in_zone_hole(zone, pt) for pt in (tr.pts[0], tr.pts[-1])):
-                        continue
+                    if tr.pts:
+                        txs = [p.x for p in tr.pts]
+                        tys = [p.y for p in tr.pts]
+                        hw = tr.width * 0.5
+                        if not _aabb_within(zbox, (min(txs) - hw, min(tys) - hw, max(txs) + hw, max(tys) + hw), limit + 1e-6):
+                            continue
                     caps = track_shapes(tr)
                     if not caps:
                         continue
-                    d = min((shape_distance(zpoly, cap) for cap in caps), default=float("inf"))
-                    if d >= limit - 1e-12:
+                    d = float("inf")
+                    for cap in caps:
+                        if not _aabb_within(zbox, shape_aabb(cap), limit + 1e-6):
+                            continue
+                        mid_pt = Point((cap.p1.x + cap.p2.x) * 0.5, (cap.p1.y + cap.p2.y) * 0.5)
+                        hole_poly = _find_containing_hole(mid_pt)
+                        if hole_poly is not None and _find_containing_hole(cap.p1) is hole_poly and _find_containing_hole(cap.p2) is hole_poly:
+                            cd = _shape_to_hole_wall(cap, hole_poly)
+                        else:
+                            cd = shape_distance(zpoly, cap)
+                        if cd < d:
+                            d = cd
+                            if d <= 1e-9:
+                                break
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -279,7 +321,7 @@ class ViaToPad(Rule):
                 if not _aabb_within(vbox, pad_boxes[pi], margin):
                     continue
                 d = shape_distance(vshape, pad_shapes[pi])
-                if d >= limit - 1e-12:
+                if d >= limit - _CLEARANCE_EPS:
                     continue
                 out.append(
                     self.violate(
@@ -358,7 +400,7 @@ class DrillToCopper(Rule):
                     if not _aabb_within(dbox, pad_boxes[pi], margin):
                         continue
                     d = shape_distance(drill, pad_shapes[pi])
-                    if d >= limit - 1e-12:
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -384,7 +426,7 @@ class DrillToCopper(Rule):
                         (shape_distance(drill, cap) for cap in track_caps[gi]),
                         default=float("inf"),
                     )
-                    if d >= limit - 1e-12:
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -410,7 +452,7 @@ class DrillToCopper(Rule):
                     if not _aabb_within(hbox, pad_boxes[pi], margin):
                         continue
                     d = shape_distance(hshape, pad_shapes[pi])
-                    if d >= limit - 1e-12:
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(
@@ -435,7 +477,7 @@ class DrillToCopper(Rule):
                         (shape_distance(hshape, cap) for cap in track_caps[gi]),
                         default=float("inf"),
                     )
-                    if d >= limit - 1e-12:
+                    if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
                         self.violate(

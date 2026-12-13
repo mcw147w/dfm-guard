@@ -117,14 +117,19 @@ class BoardEdgeMargin(Rule):
         return f"嘉立创官方工艺：锣边处铜/孔到板框最小 {lim:.2f} mm"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
+        from ..feature_recognizer import recognize_features
+
         route_lim = float(cfg["min_board_edge_margin_mm"])
         vcut_lim = float(cfg.get("vcut_clearance_mm", 0.40))
         out: list[Violation] = []
+        exempt_ids = recognize_features(geo).exempt_ids_for("board_edge_margin")
 
         def _note(is_vcut: bool) -> str:
             return "（V-CUT 边）" if is_vcut else ""
 
         for pad in geo.pads:
+            if pad.id in exempt_ids:
+                continue
             d, limit, is_vcut = _edge_limit(pad_shape(pad), geo.board, route_lim, vcut_lim)
             if d >= limit - 1e-12:
                 continue
@@ -141,6 +146,8 @@ class BoardEdgeMargin(Rule):
             )
 
         for via in geo.vias:
+            if via.id in exempt_ids:
+                continue
             d, limit, is_vcut = _edge_limit(via_pad_shape(via), geo.board, route_lim, vcut_lim)
             if d >= limit - 1e-12:
                 continue

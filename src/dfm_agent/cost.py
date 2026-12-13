@@ -103,6 +103,14 @@ def estimate(
     else:
         notes.append(f"无铅喷锡 +{finish_fee:.0f} 元/㎡")
 
+    fab_spec = load_fab_spec()
+    special_box = fab_spec.get("special_tier_box_mm") or [100.0, 100.0]
+    if width_mm <= float(special_box[0]) + 1e-6 and height_mm <= float(special_box[1]) + 1e-6 and qty == 5 and layers <= 4:
+        special_cny = 5.0 if layers <= 2 else 20.0
+        notes.append(
+            f"命中 ≤{float(special_box[0]):.0f}×{float(special_box[1]):.0f}mm 特价框：国内站单款常规 5 片打样可关注 ¥{special_cny:.0f} 特价档（多款混拼/特殊工艺除外），上表按面积单价估算"
+        )
+
     # 返工成本：每有致命项，估计一次改版 + 重新打样
     rework = REWORK_BASE_CNY * qty if fatal_count > 0 else 0.0
     if fatal_count:
@@ -337,6 +345,7 @@ def compare_fab_matrix(
     copper_oz: float = 1.0,
     soldermask: str = "green",
     quantities: tuple[int, ...] = (5, 10, 30, 50, 100),
+    region: str = "cn",
 ) -> dict[str, Any]:
     """生成嘉立创打样/小批量多工艺全景比价矩阵（表面处理 × 阶梯批量 × 铜厚 × 阻焊色）。"""
     if width_mm <= 0 or height_mm <= 0:
@@ -374,11 +383,18 @@ def compare_fab_matrix(
     oversize = fab_spec.get("oversize_surcharge") or {}
     oversize_threshold = float(oversize.get("area_threshold_cm2", 650.0))
     oversize_fee = 0.0
+    oversize_fee_cny = 0.0
     if area_cm2 > oversize_threshold + 1e-9:
         oversize_fee = float(oversize.get("fee_usd", 57.46))
-        process_warnings.append(
-            f"整板面积 {area_cm2:.1f} cm² > {oversize_threshold:.0f} cm²，触发超大板附加费 ${oversize_fee:.2f}"
-        )
+        oversize_fee_cny = float(oversize.get("fee_cny", 400.0))
+        if region == "intl":
+            process_warnings.append(
+                f"整板面积 {area_cm2:.1f} cm² > {oversize_threshold:.0f} cm²，触发超大板附加费 ${oversize_fee:.2f}"
+            )
+        else:
+            process_warnings.append(
+                f"整板面积 {area_cm2:.1f} cm² > {oversize_threshold:.0f} cm²，触发超大板附加费约 ¥{oversize_fee_cny:.0f}（海外站参考 ${oversize_fee:.2f}）"
+            )
 
     finish_spec = fab_spec.get("finishes_cny_surcharge") or {}
     finishes: list[dict[str, Any]] = []
@@ -422,6 +438,8 @@ def compare_fab_matrix(
             "within_100x100": in_100,
             "special_tier_box_mm": [special_w, special_h],
             "oversize_threshold_cm2": oversize_threshold,
+            "region": region,
+            "oversize_surcharge_cny": oversize_fee_cny,
             "oversize_surcharge_usd": oversize_fee,
         },
         "finishes": finishes,

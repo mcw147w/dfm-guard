@@ -470,11 +470,13 @@ def _copper_bbox_mm(res: StaticResult) -> tuple[float, float, float, float] | No
 
 
 def _axis_origin_shift(lo: float, hi: float, size: float) -> float:
-    """把整体落在板框外的坐标轴平移回 [0, size]；几何比板大时不动，避免掩盖真违例。"""
+    """把整体落在板框外的坐标轴平移回 [0, size]；板边半孔/小幅伸出（<=2mm）与超板几何不动，避免掩盖真违例。"""
     eps = 1e-6
     if size <= 0 or hi - lo > size + eps:
         return 0.0
-    if lo >= -eps and hi <= size + eps:
+    # 若铜几何已基本落在 [0, size] 内（仅板边半孔/越界焊盘伸出 <= 2.0mm），不得强行平移掩盖板边特征
+    overhang_tol = min(2.0, size * 0.05)
+    if lo >= -overhang_tol and hi <= size + overhang_tol:
         return 0.0
     if hi <= eps and lo >= -size - eps:
         return size
@@ -585,11 +587,22 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         cx, cy = b.get("centerX"), b.get("centerY")
         if None in (w, hh, cx, cy):
             continue
-        is_tht = isinstance(b.get("hole"), dict) and bool(b.get("hole"))
         lid = b.get("layerId")
+        hole_d, hole_l = _extract_pad_hole_mm(b)
+        is_tht = (hole_d is not None) or (isinstance(b.get("hole"), dict) and bool(b.get("hole"))) or (lid == 12)
+        is_plated = (
+            b.get("plated") is not False
+            and str(b.get("padType") or "").upper() != "NPTH"
+            and str(dp.get("padType") or "").upper() != "NPTH"
+        )
         w_mm = round(mil(w), 4)
         h_mm = round(mil(hh), 4)
-        res.pads.append({
+        paste_exp = _pad_expansion_mm(b, "topPasteExpansion")
+        has_paste = (not is_tht) and not (
+            paste_exp is not None and paste_exp <= -min(w_mm, h_mm) * 0.5 + 1e-4
+        )
+        pad_layer = "through" if is_tht else ("top" if lid == top_id else "bottom")
+        pad_rec = {
             "id": str(h.get("id")),
             "net": b.get("netName") or "",
             "x": round(mil(cx) - res.x0_mm, 4),
@@ -598,12 +611,18 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             "h": h_mm,
             "shape": _pad_shape_from_epcb2(dp.get("padType"), w_mm, h_mm),
             "rot": float(b.get("padAngle") or 0),
-            "layer": "top" if lid == top_id else "bottom",
+            "layer": pad_layer,
             "is_smd": not is_tht,
-            "paste": not is_tht,
+            "paste": has_paste,
+            "hole_diameter": hole_d,
+            "hole_length": hole_l,
+            "plated": is_plated,
             "solder_expansion_mm": _pad_expansion_mm(b, "topSolderExpansion"),
-            "paste_expansion_mm": _pad_expansion_mm(b, "topPasteExpansion"),
-        })
+            "paste_expansion_mm": paste_exp,
+        }
+        if not has_paste:
+            pad_rec["paste_ratio"] = 0.0
+        res.pads.append(pad_rec)
 
     # ---- 过孔 ----
     # 字段名实际是 centerX/centerY + holeDiameter + viaDiameter（不是 x/y/diameter）

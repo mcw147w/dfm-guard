@@ -3,7 +3,7 @@
   "unit_system": { "length": "mm", "copper": "oz", "currency_cn": "CNY", "currency_intl": "USD" },
   "pcb_fabrication": {
     "special_tier_box_mm": [100.0, 100.0],
-    "oversize_surcharge": { "area_threshold_cm2": 650.0, "fee_usd": 57.46 },
+    "oversize_surcharge": { "area_threshold_cm2": 650.0, "fee_cny": 400.0, "fee_usd": 57.46 },
     "thickness_max_panel_mm": {
       "0.4": 100.0,
       "0.6": 100.0,
@@ -14,7 +14,9 @@
     "process_rules": {
       "2oz_min_trace_space_mm": [0.15, 0.20],
       "green_soldermask_bridge_min_mm": 0.10,
-      "black_mask_profile": "jlc_black_mask"
+      "black_mask_profile": "jlc_black_mask",
+      "free_min_via_drill_mm": 0.30,
+      "free_via_in_pad_min_layers": 6
     },
     "finishes_cny_surcharge": {
       "hasl_leaded": { "surcharge_cny": 0.0, "extra_days": 0, "tier_5pcs_2l_100x100_cny": 5.0 },
@@ -47,6 +49,11 @@
     }
   },
   "smt_pcba": {
+    "standard_setup_single_cny": 50.0,
+    "standard_setup_double_cny": 100.0,
+    "yinyang_saving_cny": 50.0,
+    "extended_part_fee_cny": 20.0,
+    "min_assembly_fee_per_board_cny": 3.5,
     "standard_setup_single_usd": 33.77,
     "standard_setup_double_usd": 67.54,
     "yinyang_saving_usd": 33.77,

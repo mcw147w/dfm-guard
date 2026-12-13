@@ -181,7 +181,7 @@ def patch_epcb2_fixes(
                         applied_ids.add(id(tf))
                         changed = True
 
-                elif rtype in ("STRING", "TEXT") and tf.action == FixAction.SHIFT_SILK:
+                elif rtype in ("STRING", "TEXT", "ATTR") and tf.action == FixAction.SHIFT_SILK:
                     dx_mil = float(tf.params.get("dx", 0.0)) * MIL_PER_MM
                     dy_mil = float(tf.params.get("dy", 0.0)) * MIL_PER_MM
                     kx = "x" if "x" in new_body else ("centerX" if "centerX" in new_body else None)

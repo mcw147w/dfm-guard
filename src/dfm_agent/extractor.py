@@ -790,14 +790,66 @@ def load_board_size(
     raise ExtractError("必须提供 --project 或 --geometry 之一")
 
 
+def _load_geometry_offline_epcb2(project: str | Path) -> tuple[Geometry, Path] | None:
+    """无客户端时自动从 .epcb2 或 .eprj3 工程目录离线解析完整几何。"""
+    from .epcb2 import parse_epcb2, to_geometry_dict
+
+    p = Path(project)
+    if not p.exists():
+        return None
+
+    candidates: list[Path] = []
+    if p.is_file() and p.suffix.lower() == ".epcb2":
+        candidates = [p]
+    else:
+        root = p.parent if p.is_file() else p
+        pcb_dir = root / "pcb"
+        if pcb_dir.is_dir():
+            candidates.extend(sorted(pcb_dir.rglob("*.epcb2")))
+        for f in sorted(root.rglob("*.epcb2")):
+            if f not in candidates:
+                candidates.append(f)
+
+    fallback_geo: tuple[Geometry, Path] | None = None
+    for f in candidates:
+        try:
+            res = parse_epcb2(f)
+            geo = from_dict(to_geometry_dict(res))
+        except Exception:
+            continue
+        if res.board_ok and res.width_mm > 0 and res.height_mm > 0:
+            return geo, f
+        if fallback_geo is None:
+            fallback_geo = (geo, f)
+    return fallback_geo
+
+
 def load_geometry(
     project: str | Path | None = None,
     snapshot: str | Path | None = None,
     exe: str | None = None,
 ) -> Geometry:
-    """统一入口：优先离线快照，其次 CLI。"""
+    """统一入口：优先离线快照；--project 在无客户端时自动降级离线解析 .epcb2。"""
     if snapshot:
         return from_json_file(snapshot)
     if project:
-        return from_project(project, LcedaCli(exe=exe) if exe else None)
+        p = Path(project)
+        if p.is_file() and p.suffix.lower() == ".epcb2":
+            offline = _load_geometry_offline_epcb2(p)
+            if offline is not None:
+                return offline[0]
+            raise ExtractError(f"离线解析 .epcb2 失败: {p}")
+        try:
+            return from_project(project, LcedaCli(exe=exe) if exe else None)
+        except ExtractError as cli_exc:
+            offline = _load_geometry_offline_epcb2(project)
+            if offline is not None:
+                import sys
+                geo, epcb_file = offline
+                print(
+                    f"[离线回退] 未检测到可用 lceda-pro 客户端，已自动离线解析 {epcb_file.name}",
+                    file=sys.stderr,
+                )
+                return geo
+            raise cli_exc
     raise ExtractError("必须提供 --project 或 --geometry 之一")

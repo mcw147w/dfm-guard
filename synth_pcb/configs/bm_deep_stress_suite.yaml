@@ -1,0 +1,198 @@
+case_id: "BM-DEEP-STRESS"
+profile: "jlc_4layer"
+board:
+  width_mm: 140.0
+  height_mm: 100.0
+  layers: 4
+  origin_offset_mm: [0.0, 0.0]
+
+# ±0.001mm / ±0.005mm 极细边界扫描：覆盖 T-0.005 / T-0.001 / T / T+0.001 / T+0.005 (jlc_4layer = 0.090)
+sweeps:
+  - param_path: "zones.0.params.target_gap_mm"
+    values: [0.085, 0.089, 0.090, 0.091, 0.095]
+
+zones:
+  # 1. 45° 旋转矩形焊盘（无圆角，±ε 极细扫描）
+  - name: "rot_rect_sweep"
+    builder: "rotated_pad_pair"
+    origin_mm: [14.0, 22.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.0, 1.0]
+      corner_radius_mm: 0.0
+      angle_a_deg: 45.0
+      angle_b_deg: 45.0
+      target_gap_mm: 0.085
+      same_net: false
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+      severity: "ERROR"
+
+  # 2. 45° 圆角旋转焊盘（验证多边形离散 vs 矩形近似误差）
+  - name: "rot_rounded_pad_violation"
+    builder: "rotated_pad_pair"
+    origin_mm: [34.0, 22.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.2, 1.0]
+      corner_radius_mm: 0.20
+      angle_a_deg: 30.0
+      angle_b_deg: 60.0
+      target_gap_mm: 0.075
+      same_net: false
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+      severity: "ERROR"
+
+  # 3. 45° 旋转焊盘（反例：AABB 重叠但真实间距合规）
+  - name: "rot_pad_aabb_clean"
+    builder: "rotated_pad_pair"
+    origin_mm: [54.0, 22.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.4, 0.9]
+      corner_radius_mm: 0.0
+      angle_a_deg: 45.0
+      angle_b_deg: 45.0
+      target_gap_mm: 0.160
+      same_net: false
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+      severity: "ERROR"
+
+  # 4. 铺铜内挖空 + 异网过孔（正例陷阱：挖空半径仅 0.30，焊盘半径 0.25，真实间距 0.050mm < 0.090mm）
+  - name: "pour_cutout_via_violation"
+    builder: "copper_pour_via"
+    origin_mm: [80.0, 22.0]
+    params:
+      layer: "TOP"
+      pour_size_mm: [14.0, 12.0]
+      cutout_radius_mm: 0.30
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+
+  # 5. 铺铜内挖空 + 异网焊盘（正例陷阱：挖空距焊盘仅 0.050mm < 0.090mm）
+  - name: "pour_cutout_pad_violation"
+    builder: "copper_pour_pad"
+    origin_mm: [106.0, 22.0]
+    params:
+      layer: "TOP"
+      pour_size_mm: [14.0, 12.0]
+      pad_size_mm: [1.6, 1.0]
+      cutout_gap_mm: 0.050
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+
+  # 6. 铺铜内挖空 + 异网过孔（合规反例：真实间距 0.170mm）
+  - name: "pour_cutout_via_clean"
+    builder: "copper_pour_via"
+    origin_mm: [128.0, 22.0]
+    params:
+      layer: "TOP"
+      pour_size_mm: [12.0, 12.0]
+      cutout_radius_mm: 0.42
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      rule_id: "JLC-CU-002"
+      dfm_rule_id: "clearance_pad_pad"
+      threshold_mm: 0.090
+
+  # 7. 45° 平行走线对（正例：间距 0.080mm < 0.090mm）
+  - name: "diag_track_violation"
+    builder: "diagonal_track_pair"
+    origin_mm: [14.0, 52.0]
+    params:
+      layer: "TOP"
+      length_mm: 8.0
+      width_mm: 0.15
+      angle_deg: 45.0
+      target_gap_mm: 0.080
+      threshold_mm: 0.090
+
+  # 8. 45° 平行走线对（反例：间距 0.140mm >= 0.090mm）
+  - name: "diag_track_clean"
+    builder: "diagonal_track_pair"
+    origin_mm: [36.0, 52.0]
+    params:
+      layer: "TOP"
+      length_mm: 8.0
+      width_mm: 0.15
+      angle_deg: 45.0
+      target_gap_mm: 0.140
+      threshold_mm: 0.090
+
+  # 9. 45° 旋转焊盘到异网过孔（正例：间距 0.075mm < 0.090mm）
+  - name: "rot_pad_via_violation"
+    builder: "rotated_pad_to_via"
+    origin_mm: [62.0, 55.0]
+    params:
+      layer: "TOP"
+      pad_size_mm: [2.0, 1.0]
+      angle_deg: 45.0
+      via_drill_mm: 0.30
+      via_pad_mm: 0.50
+      target_gap_mm: 0.075
+      threshold_mm: 0.090
+
+  # 10. 违规 Mark 点对抗陷阱（0.60mm 处铜皮侵入）
+  - name: "fiducial_keepout_trap"
+    builder: "fiducial_mark"
+    origin_mm: [115.0, 65.0]
+    params:
+      layer: "TOP"
+      copper_d_mm: 1.0
+      mask_d_mm: 2.2
+      intruder_clearance_mm: 0.60
+      keepout_req_mm: 3.0
+
+  # 11. 上板边半孔阵列（应识别 CASTELLATED 并豁免 board_edge_margin）
+  - name: "top_edge_castellated"
+    builder: "castellated_array"
+    origin_mm: [20.0, 100.0]
+    params:
+      count: 6
+      pitch_mm: 2.0
+      drill_mm: 0.60
+      pad_mm: 1.10
+      edge_axis: "X"
+      isolated_trap: false
+
+  # 12. 上板边孤立单孔越界陷阱（必须检出 board_edge_margin）
+  - name: "top_edge_isolated_trap"
+    builder: "castellated_array"
+    origin_mm: [95.0, 100.0]
+    params:
+      drill_mm: 0.60
+      pad_mm: 1.10
+      isolated_trap: true
+
+  # 13. 下板边带防呆缺口分段金手指（应识别 GOLD_FINGER 并豁免 board_edge_margin）
+  - name: "bottom_edge_gold_fingers"
+    builder: "gold_finger_array"
+    origin_mm: [18.0, 2.2]
+    params:
+      layer: "TOP"
+      left_count: 6
+      right_count: 6
+      pitch_mm: 1.0
+      notch_gap_mm: 3.5
+      finger_w_mm: 0.6
+      finger_h_mm: 4.0
+
+  # 14. 下板边邮票孔簇 + 紧邻异网走线（簇内豁免，簇外异网线检出）
+  - name: "bottom_edge_mouse_bite"
+    builder: "mouse_bite_with_alien_trace"
+    origin_mm: [75.0, 0.30]
+    params:
+      count: 5
+      pitch_mm: 0.80
+      drill_mm: 0.50
+      alien_trace_y_mm: 0.12
+      alien_trace_w_mm: 0.15

@@ -17,3 +17,4 @@ tmp_*
 data/raw_extracted/
 data/regression/
 data/cleaned/samples/
+synth_pcb/benchmarks/

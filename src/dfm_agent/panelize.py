@@ -436,6 +436,8 @@ def panel_cost(result: PackingResult, board_w: float, board_h: float,
         price_per_m2 = default_price_per_m2(layers)
     if not result.ok or result.total <= 0:
         return {"ok": False, "reason": result.reason}
+    if need_qty <= 0:
+        return {"ok": False, "reason": f"需求片数 need_qty 必须 >= 1（收到 {need_qty}）"}
 
     per_panel = result.total
     panels_needed = math.ceil(need_qty / per_panel)
@@ -1236,6 +1238,7 @@ def recommend_panel_plans(
         )
 
     selected = unique_opts[:top_k]
+    min_total_cost = min(o.total_cost_cny for o in selected) if selected else 0.0
     for idx, opt in enumerate(selected):
         reasons: list[str] = []
         if idx == 0:
@@ -1245,9 +1248,14 @@ def recommend_panel_plans(
             elif opt.within_100x100:
                 reasons.append("卡入 100×100mm 特价打样尺寸框")
             if need_qty > 0:
-                reasons.append(
-                    f"满足 {need_qty} 片需求且总料费最低（¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片）"
-                )
+                if opt.total_cost_cny <= min_total_cost + 1e-6:
+                    reasons.append(
+                        f"满足 {need_qty} 片需求且总料费最低（¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片）"
+                    )
+                else:
+                    reasons.append(
+                        f"满足 {need_qty} 片需求（面积料费估算 ¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片；实际可享 100×100 特价档，注意多子板拼板费规则）"
+                    )
             else:
                 reasons.append(f"材料利用率 {opt.utilization * 100:.1f}%")
             if not opt.dfm_safe and opt.dfm_issues:

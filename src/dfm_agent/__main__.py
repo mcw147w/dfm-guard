@@ -181,6 +181,12 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="表面处理（默认 osp）")
     cst.add_argument("--matrix", action="store_true", help="输出嘉立创全表面处理 × 5/10/30/50/100 片阶梯全景比价矩阵")
     cst.add_argument("--copper", type=float, default=1.0, help="铜厚 oz（默认 1.0，支持 2.0）")
+    cst.add_argument(
+        "--region",
+        choices=("cn", "intl"),
+        default="cn",
+        help="计价口径：cn（嘉立创国内站 RMB，默认）或 intl（海外站 USD）",
+    )
     cst.add_argument("--soldermask", default="green", help="阻焊色：green/black/white/matte_black/blue/red")
     cst.add_argument("--thickness", type=float, default=1.6, help="板厚 mm（默认 1.6）")
     cst.add_argument("--json", action="store_true")
@@ -718,6 +724,7 @@ def cmd_cost(args: argparse.Namespace) -> int:
             thickness_mm=getattr(args, "thickness", 1.6),
             copper_oz=getattr(args, "copper", 1.0),
             soldermask=getattr(args, "soldermask", "green"),
+            region=getattr(args, "region", "cn"),
         )
         if args.json:
             print(json.dumps(mx, ensure_ascii=False, indent=2))
@@ -1174,7 +1181,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         thickness_mm=thickness_mm,
     )
 
-    cost = panel_cost(result, bw, bh, args.qty or 1, spec, price) if result.ok else None
+    cost = panel_cost(result, bw, bh, max(1, args.qty or 1), spec, price) if result.ok else None
     qty_cmp = None
     if args.qty and args.qty > 0 and result.ok:
         qty_cmp = compare_max_vs_qty(bw, bh, args.qty, spec, price)
@@ -1479,6 +1486,8 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         print(f"  - {p.name}#{p.instance}: ({p.x:.1f}, {p.y:.1f})  {p.w:.1f}×{p.h:.1f} mm{rot}")
     for w in res.warnings:
         print(f"  ⚠ {w}")
+    if len({pl.name for pl in res.placements}) >= 2:
+        print("  ⚠ 嘉立创国内站提示：多款不同设计混拼通常触发多款拼板工程费，不享受 100×100mm 5元/免费单款特价，实际以下单系统报价为准。")
     if gen_res is not None:
         print(f"  ✅ 多板混拼实体工程已生成: {gen_res.project_path}")
         print(f"     合并子板 {gen_res.merged_boards} 块 | 去重内嵌封装/符号文档 {gen_res.embedded_docs_count} 个")
