@@ -49,12 +49,16 @@ def main() -> None:
     print(f"\n[2/4] 合规基准板防误报 (case3_baseline)")
     print(f"      检出数: 共 {len(r3.violations)} 条（零误报，CI 退出码 0）")
 
-    # 3. 真实 .eprj3 离线直读
+    # 3. 真实 .eprj3 离线直读（静默离线回退 stderr，录屏更清爽）
     blink = ROOT / "third_party" / "aidileide" / "case1-blink-baseline" / "blink.eprj3"
     if blink.exists():
-        geo_real = load_geometry(project=blink, exe="/nonexistent/offline-demo")
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()):
+            geo_real = load_geometry(project=blink, exe="/nonexistent/offline-demo")
         r_real = scan(geo_real, cfg=cfg)
         print(f"\n[3/4] 真实 .eprj3 工程离线直读 ({blink.name})")
+        print(f"      解析方式: 离线 .epcb2 内嵌封装全展开（零桌面客户端依赖）")
         print(f"      板尺寸: {geo_real.board.width:.1f} × {geo_real.board.height:.1f} mm | 图元: {geo_real.stats()}")
         print(f"      扫描结果: 共 {len(r_real.violations)} 条（致命 {r_real.fatal_count}）")
     else:

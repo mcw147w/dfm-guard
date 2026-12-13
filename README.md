@@ -100,7 +100,7 @@ dfm-guard mcp
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
 | 单元 / 集成测试 | 全绿 | **393 collected**（**386 passed** / 7 skipped 需本机桌面端 / 0 failed） | `pytest tests/ -q` |
-| 连续开发记录 | 真实连续 Commit | **70+ commits**（按功能切分演进） | `git rev-list --count HEAD` |
+| 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **13 条**（+ 4 套嘉立创工艺预设） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
 | 案例 2 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 1 / 加价 2）→ 致命 0**（2/3 自动，1 转人工，0 回归） | `dfm-guard run case2_mask --apply` |
