@@ -125,11 +125,38 @@ class SilkOnPad(Rule):
     description = "丝印图元与焊盘开窗相交。"
 
     def check(self, geo: Geometry, cfg: dict[str, Any]) -> list[Violation]:
+        import math
+
         out: list[Violation] = []
         if not geo.silks:
             return out
         text_dims = bool(cfg.get("check_silk_text_dims", False))
-        pad_info = [(p, pad_shape(p), shape_aabb(pad_shape(p))) for p in geo.pads]
+        min_text_h = float(cfg.get("min_silk_text_height_mm", 1.0))
+
+        # 为焊盘按面建空间网格，避免 O(丝印数 × 焊盘数) 全量扫描
+        cell = 4.0
+        pad_info: list[tuple[Any, Any, tuple[float, float, float, float]]] = []
+        side_grids: dict[str, dict[tuple[int, int], list[int]]] = {"top": {}, "bottom": {}}
+        for idx, p in enumerate(geo.pads):
+            psh = pad_shape(p)
+            pbox = shape_aabb(psh)
+            pad_info.append((p, psh, pbox))
+            pl = str(p.layer or "top").lower()
+            is_th = pl in ("through", "multi", "all", "12", "99") or p.hole_diameter is not None
+            sides = ("top", "bottom") if is_th else ((pl,) if pl in ("top", "bottom") else ())
+            if not sides:
+                continue
+            cx0 = math.floor(pbox[0] / cell)
+            cx1 = math.floor(pbox[2] / cell)
+            cy0 = math.floor(pbox[1] / cell)
+            cy1 = math.floor(pbox[3] / cell)
+            for sname in sides:
+                g = side_grids[sname]
+                for cx in range(cx0, cx1 + 1):
+                    for cy in range(cy0, cy1 + 1):
+                        g.setdefault((cx, cy), []).append(idx)
+
+        margin = 0.15
         for silk in geo.silks:
             sl = str(silk.layer or "top_silk").lower()
             target_side = "bottom" if "bottom" in sl else "top"
@@ -149,26 +176,36 @@ class SilkOnPad(Rule):
                         fix_hint=f"加粗 {silk.id} 丝印线宽至 ≥0.10 mm",
                     )
                 )
-            if (getattr(silk, "is_text", False) or text_dims) and getattr(silk, "pts", None) is None and 0 < silk.h < 1.0 - 1e-12:
+            if (getattr(silk, "is_text", False) or text_dims) and getattr(silk, "pts", None) is None and 0 < silk.h < min_text_h - 1e-12:
                 out.append(
                     self.violate(
-                        f"丝印 {silk.id} 字高 {silk.h:.3f} mm < 下限 1.000 mm",
+                        f"丝印 {silk.id} 字高 {silk.h:.3f} mm < 下限 {min_text_h:.3f} mm",
                         [silk.id],
                         cfg,
                         location=Point(silk.x, silk.y),
                         measured=silk.h,
-                        limit=1.0,
-                        fix_hint=f"增高 {silk.id} 字符至 ≥1.00 mm，或改用矢量字体",
+                        limit=min_text_h,
+                        fix_hint=f"增高 {silk.id} 字符至 ≥{min_text_h:.2f} mm，或改用矢量字体",
                     )
                 )
+            grid = side_grids[target_side]
             for sshape in silk_shapes(silk):
                 sbox = shape_aabb(sshape)
-                for pad, pshape, pbox in pad_info:
-                    pl = str(pad.layer or "top").lower()
-                    is_th = pl in ("through", "multi", "all", "12", "99") or pad.hole_diameter is not None
-                    if not is_th and pl != target_side:
-                        continue
-                    margin = 0.15
+                seen_pad_idx: set[int] = set()
+                cx0 = math.floor((sbox[0] - margin) / cell)
+                cx1 = math.floor((sbox[2] + margin) / cell)
+                cy0 = math.floor((sbox[1] - margin) / cell)
+                cy1 = math.floor((sbox[3] + margin) / cell)
+                cand_idxs: list[int] = []
+                for cx in range(cx0, cx1 + 1):
+                    for cy in range(cy0, cy1 + 1):
+                        for pidx in grid.get((cx, cy), ()):
+                            if pidx not in seen_pad_idx:
+                                seen_pad_idx.add(pidx)
+                                cand_idxs.append(pidx)
+                cand_idxs.sort()
+                for pidx in cand_idxs:
+                    pad, pshape, pbox = pad_info[pidx]
                     if (sbox[2] < pbox[0] - margin or pbox[2] < sbox[0] - margin
                             or sbox[3] < pbox[1] - margin or pbox[3] < sbox[1] - margin):
                         continue

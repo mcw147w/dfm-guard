@@ -28,6 +28,101 @@ from .base import Rule, register
 _CLEARANCE_EPS = 1e-4
 
 
+class _IndexedPolygon:
+    """为高顶点铺铜多边形（常见 300~600+ 顶点）构建边空间网格与 Y 射线桶索引。
+
+    使每次点内判定与边距离查询从 O(V) 降至 O(1) 局部边数，消除 O(铺铜 × 图元 × 顶点数) 悬崖。
+    """
+
+    def __init__(self, pts: list[Point], cell: float = 2.0) -> None:
+        self.pts = pts
+        self.cell = cell
+        inv = 1.0 / cell
+        xs = [p.x for p in pts]
+        ys = [p.y for p in pts]
+        self.bbox = (min(xs), min(ys), max(xs), max(ys))
+        self.edges: list[tuple[Point, Point, float, float, float, float]] = []
+        self.edge_grid: dict[tuple[int, int], list[int]] = {}
+        self.y_bands: dict[int, list[int]] = {}
+
+        n = len(pts)
+        for i in range(n):
+            a = pts[i]
+            b = pts[(i + 1) % n]
+            ex0, ex1 = (a.x, b.x) if a.x <= b.x else (b.x, a.x)
+            ey0, ey1 = (a.y, b.y) if a.y <= b.y else (b.y, a.y)
+            eidx = len(self.edges)
+            self.edges.append((a, b, ex0, ey0, ex1, ey1))
+
+            cx0, cx1 = math.floor(ex0 * inv), math.floor(ex1 * inv)
+            cy0, cy1 = math.floor(ey0 * inv), math.floor(ey1 * inv)
+            for cx in range(cx0, cx1 + 1):
+                for cy in range(cy0, cy1 + 1):
+                    self.edge_grid.setdefault((cx, cy), []).append(eidx)
+            for cy in range(cy0, cy1 + 1):
+                self.y_bands.setdefault(cy, []).append(eidx)
+
+    def contains(self, pt: Point) -> bool:
+        px, py = pt.x, pt.y
+        bx0, by0, bx1, by1 = self.bbox
+        if px < bx0 or px > bx1 or py < by0 or py > by1:
+            return False
+        inside = False
+        for eidx in self.y_bands.get(math.floor(py / self.cell), ()):
+            pi, pj, _, _, _, _ = self.edges[eidx]
+            if (pi.y > py) != (pj.y > py):
+                x = (pj.x - pi.x) * (py - pi.y) / (pj.y - pi.y) + pi.x
+                if px < x:
+                    inside = not inside
+        return inside
+
+    def min_edge_distance(
+        self,
+        shape: Any,
+        sbox: tuple[float, float, float, float],
+        reach: float,
+    ) -> float:
+        inv = 1.0 / self.cell
+        sx0, sy0, sx1, sy1 = sbox
+        cx0 = math.floor((sx0 - reach) * inv)
+        cx1 = math.floor((sx1 + reach) * inv)
+        cy0 = math.floor((sy0 - reach) * inv)
+        cy1 = math.floor((sy1 + reach) * inv)
+        seen: set[int] = set()
+        best = reach + 1.0
+        for cx in range(cx0, cx1 + 1):
+            for cy in range(cy0, cy1 + 1):
+                for eidx in self.edge_grid.get((cx, cy), ()):
+                    if eidx in seen:
+                        continue
+                    seen.add(eidx)
+                    a, b, ex0, ey0, ex1, ey1 = self.edges[eidx]
+                    if (
+                        sx1 + reach < ex0
+                        or ex1 + reach < sx0
+                        or sy1 + reach < ey0
+                        or ey1 + reach < sy0
+                    ):
+                        continue
+                    d = shape_to_segment(shape, a, b)
+                    if d < best:
+                        best = d
+                        if best <= 1e-9:
+                            return 0.0
+        return best
+
+    def distance_to_shape(
+        self,
+        shape: Any,
+        sbox: tuple[float, float, float, float],
+        center: Point,
+        reach: float,
+    ) -> float:
+        if self.contains(center):
+            return 0.0
+        return self.min_edge_distance(shape, sbox, reach)
+
+
 def _point_in_polygon(pt: Point, poly: list[Point]) -> bool:
     """射线法判断点是否在多边形内部（铺铜孔洞判定用）。"""
     if len(poly) < 3:
@@ -162,43 +257,66 @@ class ClearancePadPad(Rule):
                         ),
                     )
                 )
-        # 铺铜（POUR / FILL / Zone）到同层异网焊盘 / 过孔 / 走线的铜间距检查
+        # 铺铜（POUR / FILL / Zone）到同层异网焊盘 / 过孔 / 走线的铜间距检查（边索引 + 图元网格加速）
         zones = getattr(geo, "zones", None) or []
         if zones:
+            prim_cell = 4.0
+            pad_entries = [(p, pad_shape(p)) for p in geo.pads]
+            pad_boxes = [shape_aabb(sh) for _, sh in pad_entries]
+            pad_grid = _build_grid(pad_boxes, prim_cell)
+
+            via_entries = [(v, via_pad_shape(v)) for v in geo.vias]
+            via_boxes = [shape_aabb(sh) for _, sh in via_entries]
+            via_grid = _build_grid(via_boxes, prim_cell)
+
+            track_entries: list[tuple[Any, list[Any], tuple[float, float, float, float]]] = []
+            track_boxes: list[tuple[float, float, float, float]] = []
+            for tr in geo.tracks:
+                if not is_copper_layer(tr.layer) or not tr.pts:
+                    continue
+                caps = track_shapes(tr)
+                if not caps:
+                    continue
+                txs = [p.x for p in tr.pts]
+                tys = [p.y for p in tr.pts]
+                hw = tr.width * 0.5
+                tbox = (min(txs) - hw, min(tys) - hw, max(txs) + hw, max(tys) + hw)
+                track_entries.append((tr, caps, tbox))
+                track_boxes.append(tbox)
+            track_grid = _build_grid(track_boxes, prim_cell)
+
+            reach = limit + 1e-5
             for zone in zones:
                 if len(zone.pts) < 3:
                     continue
-                zpoly = Polygon(tuple(zone.pts))
-                zbox = shape_aabb(zpoly)
-                hole_entries: list[tuple[tuple[float, float, float, float], list[Point], Polygon]] = []
-                for h in (getattr(zone, "holes", None) or []):
-                    if len(h) >= 3:
-                        xs = [p.x for p in h]
-                        ys = [p.y for p in h]
-                        hole_entries.append(((min(xs), min(ys), max(xs), max(ys)), h, Polygon(tuple(h))))
+                z_idx = _IndexedPolygon(list(zone.pts), cell=2.0)
+                zbox = z_idx.bbox
+                hole_polys: list[_IndexedPolygon] = [
+                    _IndexedPolygon(list(h), cell=2.0)
+                    for h in (getattr(zone, "holes", None) or [])
+                    if len(h) >= 3
+                ]
 
-                def _find_containing_hole(pt: Point) -> Polygon | None:
-                    px, py = pt.x, pt.y
-                    for (hx0, hy0, hx1, hy1), hpts, hpoly in hole_entries:
-                        if hx0 <= px <= hx1 and hy0 <= py <= hy1 and _point_in_polygon(pt, hpts):
-                            return hpoly
+                def _find_containing_hole(pt: Point) -> _IndexedPolygon | None:
+                    for hp in hole_polys:
+                        if hp.contains(pt):
+                            return hp
                     return None
 
-                def _shape_to_hole_wall(shape: Any, hpoly: Polygon) -> float:
-                    return min(shape_to_segment(shape, a, b) for a, b in hpoly.edges())
-
                 # 1) 铺铜 <-> 同层异网焊盘
-                for pad in geo.pads:
+                for pidx in _query_grid(pad_grid, zbox, reach, prim_cell):
+                    pad, ps = pad_entries[pidx]
                     if (pad.layer != zone.layer and not _is_through(pad)) or net_relation(pad.net, zone.net) != "diff":
                         continue
-                    ps = pad_shape(pad)
-                    if not _aabb_within(zbox, shape_aabb(ps), limit + 1e-6):
+                    pbox = pad_boxes[pidx]
+                    if not _aabb_within(zbox, pbox, reach):
                         continue
-                    hole_poly = _find_containing_hole(Point(pad.x, pad.y))
+                    ctr = Point(pad.x, pad.y)
+                    hole_poly = _find_containing_hole(ctr)
                     if hole_poly is not None:
-                        d = _shape_to_hole_wall(ps, hole_poly)
+                        d = hole_poly.min_edge_distance(ps, pbox, reach)
                     else:
-                        d = shape_distance(zpoly, ps)
+                        d = z_idx.distance_to_shape(ps, pbox, ctr, reach)
                     if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
@@ -207,24 +325,26 @@ class ClearancePadPad(Rule):
                             f"（网络 {zone.net}/{pad.net}，层 {zone.layer}）",
                             [zone.id, pad.id],
                             cfg,
-                            location=Point(pad.x, pad.y),
+                            location=ctr,
                             measured=d,
                             limit=limit,
                             fix_hint=f"增大铺铜 {zone.id} 避让间距或重铺铜，确保距异网焊盘 ≥{limit:.2f} mm",
                         )
                     )
                 # 2) 铺铜 <-> 异网过孔外径
-                for via in geo.vias:
+                for vidx in _query_grid(via_grid, zbox, reach, prim_cell):
+                    via, vs = via_entries[vidx]
                     if net_relation(via.net, zone.net) != "diff":
                         continue
-                    vs = via_pad_shape(via)
-                    if not _aabb_within(zbox, shape_aabb(vs), limit + 1e-6):
+                    vbox = via_boxes[vidx]
+                    if not _aabb_within(zbox, vbox, reach):
                         continue
-                    hole_poly = _find_containing_hole(Point(via.x, via.y))
+                    ctr = Point(via.x, via.y)
+                    hole_poly = _find_containing_hole(ctr)
                     if hole_poly is not None:
-                        d = _shape_to_hole_wall(vs, hole_poly)
+                        d = hole_poly.min_edge_distance(vs, vbox, reach)
                     else:
-                        d = shape_distance(zpoly, vs)
+                        d = z_idx.distance_to_shape(vs, vbox, ctr, reach)
                     if d >= limit - _CLEARANCE_EPS:
                         continue
                     out.append(
@@ -233,37 +353,30 @@ class ClearancePadPad(Rule):
                             f"（网络 {zone.net}/{via.net}，层 {zone.layer}）",
                             [zone.id, via.id],
                             cfg,
-                            location=Point(via.x, via.y),
+                            location=ctr,
                             measured=d,
                             limit=limit,
                             fix_hint=f"增大铺铜 {zone.id} 对过孔 {via.id} 的反焊盘/避让间隙",
                         )
                     )
                 # 3) 铺铜 <-> 同层异网走线
-                for tr in geo.tracks:
-                    if not is_copper_layer(tr.layer):
-                        continue
+                for tidx in _query_grid(track_grid, zbox, reach, prim_cell):
+                    tr, caps, tbox = track_entries[tidx]
                     if tr.layer != zone.layer or net_relation(tr.net, zone.net) != "diff":
                         continue
-                    if tr.pts:
-                        txs = [p.x for p in tr.pts]
-                        tys = [p.y for p in tr.pts]
-                        hw = tr.width * 0.5
-                        if not _aabb_within(zbox, (min(txs) - hw, min(tys) - hw, max(txs) + hw, max(tys) + hw), limit + 1e-6):
-                            continue
-                    caps = track_shapes(tr)
-                    if not caps:
+                    if not _aabb_within(zbox, tbox, reach):
                         continue
                     d = float("inf")
                     for cap in caps:
-                        if not _aabb_within(zbox, shape_aabb(cap), limit + 1e-6):
+                        cbox = shape_aabb(cap)
+                        if not _aabb_within(zbox, cbox, reach):
                             continue
                         mid_pt = Point((cap.p1.x + cap.p2.x) * 0.5, (cap.p1.y + cap.p2.y) * 0.5)
                         hole_poly = _find_containing_hole(mid_pt)
                         if hole_poly is not None and _find_containing_hole(cap.p1) is hole_poly and _find_containing_hole(cap.p2) is hole_poly:
-                            cd = _shape_to_hole_wall(cap, hole_poly)
+                            cd = hole_poly.min_edge_distance(cap, cbox, reach)
                         else:
-                            cd = shape_distance(zpoly, cap)
+                            cd = z_idx.distance_to_shape(cap, cbox, mid_pt, reach)
                         if cd < d:
                             d = cd
                             if d <= 1e-9:

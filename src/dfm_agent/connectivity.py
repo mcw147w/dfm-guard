@@ -14,6 +14,7 @@ from typing import Iterable
 
 from .geometry_engine import (
     Polygon,
+    candidate_pairs,
     pad_shape,
     shape_aabb,
     shape_distance,
@@ -99,31 +100,31 @@ def _count_components(
         if ra != rb:
             parent[ra] = rb
 
-    for i in range(n):
+    items = [(i, entries[i][2]) for i in range(n)]
+    for i, j in candidate_pairs(items, reach=tol):
+        if find(i) == find(j):
+            continue
         all_i, lyr_i, box_i, shapes_i = entries[i]
-        for j in range(i + 1, n):
-            if find(i) == find(j):
-                continue
-            all_j, lyr_j, box_j, shapes_j = entries[j]
-            if not (all_i or all_j or lyr_i == lyr_j):
-                continue
-            if (
-                box_i[2] + tol < box_j[0]
-                or box_j[2] + tol < box_i[0]
-                or box_i[3] + tol < box_j[1]
-                or box_j[3] + tol < box_i[1]
-            ):
-                continue
-            connected = False
-            for sa in shapes_i:
-                for sb in shapes_j:
-                    if shape_distance(sa, sb) <= tol:
-                        connected = True
-                        break
-                if connected:
+        all_j, lyr_j, box_j, shapes_j = entries[j]
+        if not (all_i or all_j or lyr_i == lyr_j):
+            continue
+        if (
+            box_i[2] + tol < box_j[0]
+            or box_j[2] + tol < box_i[0]
+            or box_i[3] + tol < box_j[1]
+            or box_j[3] + tol < box_i[1]
+        ):
+            continue
+        connected = False
+        for sa in shapes_i:
+            for sb in shapes_j:
+                if shape_distance(sa, sb) <= tol:
+                    connected = True
                     break
             if connected:
-                union(i, j)
+                break
+        if connected:
+            union(i, j)
 
     return len({find(i) for i in range(n)})
 

@@ -14,6 +14,7 @@ from typing import Any
 
 from .geometry_engine import (
     pad_shape,
+    shape_aabb,
     shape_distance,
     shape_to_board_edge,
     via_pad_shape,
@@ -52,12 +53,96 @@ def _is_protected_trace(tr: Any) -> bool:
     return False
 
 
-def _via_has_connected_tracks(via: Any, tracks: dict[str, Any]) -> bool:
+class _FixerSpatialIndex:
+    """为 generate_fixes 构建一次性局部空间网格，消除 O(违例数 × 全板图元数) 悬崖。"""
+
+    def __init__(self, geo: Geometry, cell: float = 4.0) -> None:
+        self.cell = cell
+        self.pad_shapes: dict[str, tuple[Any, tuple[float, float, float, float]]] = {}
+        self.via_shapes: dict[str, tuple[Any, tuple[float, float, float, float]]] = {}
+        self.pad_grid: dict[tuple[str, int, int], list[Pad]] = {}
+        self.via_grid: dict[tuple[int, int], list[Via]] = {}
+        self.pads_by_comp: dict[str, list[Pad]] = {}
+        self.tracks_by_net: dict[str, list[Any]] = {}
+        self.unlabeled_tracks: list[Any] = []
+
+        inv = 1.0 / cell
+        for p in geo.pads:
+            sh = pad_shape(p)
+            bx = shape_aabb(sh)
+            self.pad_shapes[p.id] = (sh, bx)
+            if p.component:
+                self.pads_by_comp.setdefault(p.component, []).append(p)
+            cx0, cx1 = math.floor(bx[0] * inv), math.floor(bx[2] * inv)
+            cy0, cy1 = math.floor(bx[1] * inv), math.floor(bx[3] * inv)
+            for cx in range(cx0, cx1 + 1):
+                for cy in range(cy0, cy1 + 1):
+                    self.pad_grid.setdefault((p.layer, cx, cy), []).append(p)
+
+        for v in geo.vias:
+            sh = via_pad_shape(v)
+            bx = shape_aabb(sh)
+            self.via_shapes[v.id] = (sh, bx)
+            cx0, cx1 = math.floor(bx[0] * inv), math.floor(bx[2] * inv)
+            cy0, cy1 = math.floor(bx[1] * inv), math.floor(bx[3] * inv)
+            for cx in range(cx0, cx1 + 1):
+                for cy in range(cy0, cy1 + 1):
+                    self.via_grid.setdefault((cx, cy), []).append(v)
+
+        for tr in geo.tracks:
+            tnet = str(getattr(tr, "net", "") or "")
+            if tnet:
+                self.tracks_by_net.setdefault(tnet, []).append(tr)
+            else:
+                self.unlabeled_tracks.append(tr)
+
+    def query_pads(self, layer: str, box: tuple[float, float, float, float], margin: float) -> list[Pad]:
+        inv = 1.0 / self.cell
+        cx0 = math.floor((box[0] - margin) * inv)
+        cx1 = math.floor((box[2] + margin) * inv)
+        cy0 = math.floor((box[1] - margin) * inv)
+        cy1 = math.floor((box[3] + margin) * inv)
+        seen: set[str] = set()
+        out: list[Pad] = []
+        for cx in range(cx0, cx1 + 1):
+            for cy in range(cy0, cy1 + 1):
+                for p in self.pad_grid.get((layer, cx, cy), ()):
+                    if p.id not in seen:
+                        seen.add(p.id)
+                        out.append(p)
+        return out
+
+    def query_vias(self, box: tuple[float, float, float, float], margin: float) -> list[Via]:
+        inv = 1.0 / self.cell
+        cx0 = math.floor((box[0] - margin) * inv)
+        cx1 = math.floor((box[2] + margin) * inv)
+        cy0 = math.floor((box[1] - margin) * inv)
+        cy1 = math.floor((box[3] + margin) * inv)
+        seen: set[str] = set()
+        out: list[Via] = []
+        for cx in range(cx0, cx1 + 1):
+            for cy in range(cy0, cy1 + 1):
+                for v in self.via_grid.get((cx, cy), ()):
+                    if v.id not in seen:
+                        seen.add(v.id)
+                        out.append(v)
+        return out
+
+
+def _via_has_connected_tracks(
+    via: Any,
+    tracks: dict[str, Any],
+    spatial_idx: _FixerSpatialIndex | None = None,
+) -> bool:
     """检查过孔是否直接连接了走线端点；若已连线，单独平移过孔会造成开路断网。"""
     radius = float(getattr(via, "pad", 0.0)) * 0.5 + 0.05
     vx, vy = float(via.x), float(via.y)
     vnet = str(getattr(via, "net", "") or "")
-    for tr in tracks.values():
+    if spatial_idx is not None and vnet:
+        cand_tracks = spatial_idx.tracks_by_net.get(vnet, []) + spatial_idx.unlabeled_tracks
+    else:
+        cand_tracks = tracks.values()
+    for tr in cand_tracks:
         tnet = str(getattr(tr, "net", "") or "")
         if vnet and tnet and vnet != tnet:
             continue
@@ -78,10 +163,11 @@ def generate_fixes(
     vias = {v.id: v for v in geo.vias}
     tracks = {t.id: t for t in geo.tracks}
     silks = {s.id: s for s in geo.silks}
+    spatial_idx = _FixerSpatialIndex(geo) if violations else None
 
     fixes: list[Fix] = []
     for v in violations:
-        fix = _fix_one(v, pads, vias, tracks, silks, cfg, geo.board)
+        fix = _fix_one(v, pads, vias, tracks, silks, cfg, geo.board, spatial_idx=spatial_idx)
         if fix is not None:
             fixes.append(fix)
     return fixes
@@ -95,6 +181,7 @@ def _fix_one(
     silks: dict,
     cfg: dict[str, Any],
     board: Any = None,
+    spatial_idx: _FixerSpatialIndex | None = None,
 ) -> Fix | None:
     rid = v.rule_id
 
@@ -177,9 +264,13 @@ def _fix_one(
         )
         need = max(0.0, limit - (v.measured or 0.0)) + 0.01
         if p2.component:
-            comp_pads = [p for p in pads.values() if p.component == p2.component]
+            comp_pads = (
+                spatial_idx.pads_by_comp.get(p2.component, [p2])
+                if spatial_idx is not None
+                else [p for p in pads.values() if p.component == p2.component]
+            )
             shift_dx, shift_dy, sector_note = _choose_feasible_pad_shift(
-                p2, p1, need, limit, pads, vias, board, cfg, group_pads=comp_pads
+                p2, p1, need, limit, pads, vias, board, cfg, group_pads=comp_pads, spatial_idx=spatial_idx
             )
             return Fix(
                 violation_id=v.vid,
@@ -190,7 +281,7 @@ def _fix_one(
                 confidence=0.92,
             )
         shift_dx, shift_dy, sector_note = _choose_feasible_pad_shift(
-            p2, p1, need, limit, pads, vias, board, cfg
+            p2, p1, need, limit, pads, vias, board, cfg, spatial_idx=spatial_idx
         )
         return Fix(
             violation_id=v.vid,
@@ -213,7 +304,7 @@ def _fix_one(
             if rid == "via_to_pad"
             else cfg["min_drill_to_copper_mm"]
         )
-        if _via_has_connected_tracks(via, tracks):
+        if _via_has_connected_tracks(via, tracks, spatial_idx=spatial_idx):
             return _manual(
                 v,
                 f"过孔 {via.id} 已连接走线，单独平移过孔会导致断网开路，已安全降级为人工微调",
@@ -465,6 +556,7 @@ def _choose_feasible_pad_shift(
     board: Any,
     cfg: dict[str, Any],
     group_pads: list[Pad] | None = None,
+    spatial_idx: _FixerSpatialIndex | None = None,
 ) -> tuple[float, float, str]:
     """可行方向扇区预检：优先沿连线外移；若该方向会撞邻近异网焊盘/过孔或越板边，
     则在 12 个候选扇区方向中以「板内 > 无碰撞 > 位移最小 > 净空更大」排序挑选方向。
@@ -473,6 +565,8 @@ def _choose_feasible_pad_shift(
     from dataclasses import replace as _dc_replace
 
     moving_group = group_pads if group_pads else [moving]
+    if moving_group[0].id != moving.id:
+        moving_group = [moving] + [p for p in moving_group if p.id != moving.id]
     group_ids = {p.id for p in moving_group}
 
     dx0, dy0 = moving.x - other.x, moving.y - other.y
@@ -482,30 +576,61 @@ def _choose_feasible_pad_shift(
 
     edge_limit = float(cfg.get("min_board_edge_margin_mm", 0.20))
     via_limit = float(cfg.get("min_via_to_pad_mm", limit))
+    base_span = max(moving.w, moving.h, other.w, other.h) + limit
+    max_step = max(need * 5.0, base_span) + max(limit, via_limit) + 1.0
 
-    neighbor_pads = [
-        p for p in pads.values()
-        if p.id not in group_ids and p.id != other.id
-        and any(
-            p.layer == mp.layer
-            and (not mp.net or not p.net or p.net != mp.net)
-            and math.hypot(p.x - mp.x, p.y - mp.y) <= max(p.w, p.h) + max(mp.w, mp.h) + need * 5.0 + 2.0
-            for mp in moving_group
+    if spatial_idx is not None:
+        mboxes = [spatial_idx.pad_shapes[mp.id][1] for mp in moving_group]
+        gbox = (
+            min(b[0] for b in mboxes),
+            min(b[1] for b in mboxes),
+            max(b[2] for b in mboxes),
+            max(b[3] for b in mboxes),
         )
-    ]
-    neighbor_vias = [
-        vi for vi in vias.values()
-        if any(
-            (not mp.net or not vi.net or vi.net != mp.net)
-            and math.hypot(vi.x - mp.x, vi.y - mp.y) <= vi.pad + max(mp.w, mp.h) + need * 5.0 + 2.0
-            for mp in moving_group
-        )
-    ]
+        layers_needed = {mp.layer for mp in moving_group}
+        cand_pads: list[Pad] = []
+        for lyr in layers_needed:
+            cand_pads.extend(spatial_idx.query_pads(lyr, gbox, max_step))
+        neighbor_pad_entries: list[tuple[Pad, Any, tuple[float, float, float, float]]] = [
+            (p, *spatial_idx.pad_shapes[p.id])
+            for p in cand_pads
+            if p.id not in group_ids and p.id != other.id
+        ]
+        cand_vias = spatial_idx.query_vias(gbox, max_step)
+        neighbor_via_entries: list[tuple[Via, Any, tuple[float, float, float, float]]] = [
+            (vi, *spatial_idx.via_shapes[vi.id])
+            for vi in cand_vias
+        ]
+        other_sh = spatial_idx.pad_shapes[other.id][0]
+    else:
+        neighbor_pad_entries = []
+        for p in pads.values():
+            if p.id in group_ids or p.id == other.id:
+                continue
+            if any(
+                p.layer == mp.layer
+                and (not mp.net or not p.net or p.net != mp.net)
+                and math.hypot(p.x - mp.x, p.y - mp.y) <= max(p.w, p.h) + max(mp.w, mp.h) + need * 5.0 + 2.0
+                for mp in moving_group
+            ):
+                sh = pad_shape(p)
+                neighbor_pad_entries.append((p, sh, shape_aabb(sh)))
+        neighbor_via_entries = []
+        for vi in vias.values():
+            if any(
+                (not mp.net or not vi.net or vi.net != mp.net)
+                and math.hypot(vi.x - mp.x, vi.y - mp.y) <= vi.pad + max(mp.w, mp.h) + need * 5.0 + 2.0
+                for mp in moving_group
+            ):
+                sh = via_pad_shape(vi)
+                neighbor_via_entries.append((vi, sh, shape_aabb(sh)))
+        other_sh = pad_shape(other)
 
-    other_sh = pad_shape(other)
     has_board = board is not None and getattr(board, "width", 0.0) > 0 and getattr(board, "height", 0.0) > 0
+    pad_prune_r = limit + 0.501
+    via_prune_r = via_limit + 0.501
 
-    def _eval(cand_dx: float, cand_dy: float) -> tuple[bool, bool, float]:
+    def _eval(cand_dx: float, cand_dy: float, fast_reject: bool = False) -> tuple[bool, bool, float]:
         in_board = True
         min_clr = float("inf")
         solves_target = False
@@ -515,20 +640,37 @@ def _choose_feasible_pad_shift(
             sh = pad_shape(cand)
             if mp.id == moving.id:
                 solves_target = shape_distance(sh, other_sh) >= limit - 1e-4
+                if fast_reject and not solves_target:
+                    return False, False, -1e9
             if has_board and shape_to_board_edge(sh, board) < edge_limit - 1e-4:
                 in_board = False
-            for np in neighbor_pads:
+            sx0, sy0, sx1, sy1 = shape_aabb(sh)
+            for np, np_sh, np_box in neighbor_pad_entries:
                 if np.layer != mp.layer:
                     continue
                 if mp.net and np.net and np.net == mp.net:
                     continue
-                d = shape_distance(sh, pad_shape(np)) - limit
+                if (
+                    sx1 + pad_prune_r < np_box[0]
+                    or np_box[2] + pad_prune_r < sx0
+                    or sy1 + pad_prune_r < np_box[1]
+                    or np_box[3] + pad_prune_r < sy0
+                ):
+                    continue
+                d = shape_distance(sh, np_sh) - limit
                 if d < min_clr:
                     min_clr = d
-            for nv in neighbor_vias:
+            for nv, nv_sh, nv_box in neighbor_via_entries:
                 if mp.net and nv.net and nv.net == mp.net:
                     continue
-                d = shape_distance(sh, via_pad_shape(nv)) - via_limit
+                if (
+                    sx1 + via_prune_r < nv_box[0]
+                    or nv_box[2] + via_prune_r < sx0
+                    or sy1 + via_prune_r < nv_box[1]
+                    or nv_box[3] + via_prune_r < sy0
+                ):
+                    continue
+                d = shape_distance(sh, nv_sh) - via_limit
                 if d < min_clr:
                     min_clr = d
         return solves_target, in_board, min_clr
@@ -541,7 +683,7 @@ def _choose_feasible_pad_shift(
 
     # 1. 快速路径：原始 0° 方向对齐 0.05mm 栅格后无碰撞且不越板边，直接沿用
     g0_dx, g0_dy = _snap_grid(ux * need), _snap_grid(uy * need)
-    ok_t, ok_b, clr0 = _eval(g0_dx, g0_dy)
+    ok_t, ok_b, clr0 = _eval(g0_dx, g0_dy, fast_reject=True)
     if ok_t and ok_b and clr0 >= -1e-4:
         return (g0_dx, g0_dy, "")
 
@@ -551,7 +693,6 @@ def _choose_feasible_pad_shift(
     best_ang = 0
 
     angles = (0, 90, -90, 180, 30, -30, 60, -60, 120, -120, 150, -150)
-    base_span = max(moving.w, moving.h, other.w, other.h) + limit
     steps = (need, need * 1.5, need * 2.5, max(need * 4.0, base_span * 0.55), base_span)
 
     for deg in angles:
@@ -561,7 +702,7 @@ def _choose_feasible_pad_shift(
         for st in steps:
             cdx, cdy = _snap_grid(ca * st), _snap_grid(sa * st)
             disp = math.hypot(cdx, cdy)
-            ok_t, ok_b, mclr = _eval(cdx, cdy)
+            ok_t, ok_b, mclr = _eval(cdx, cdy, fast_reject=True)
             if not ok_t:
                 continue
             clr_ok = 1 if mclr >= -1e-4 else 0

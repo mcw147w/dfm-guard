@@ -205,6 +205,15 @@ def segment_polygon(a: Point, b: Point, poly: Polygon) -> float:
 
 
 def rect_rect(a: Rect, b: Rect) -> float:
+    # 95%+ PCB 焊盘为 0°/90°/180°/270° 轴对齐矩形：解析 O(1) 精确欧氏距离，免去 64 次 point_segment
+    ra = abs(a.rot) % 90.0
+    rb = abs(b.rot) % 90.0
+    if (ra < 1e-6 or abs(ra - 90.0) < 1e-6) and (rb < 1e-6 or abs(rb - 90.0) < 1e-6):
+        aw, ah = (a.h, a.w) if (round(abs(a.rot) / 90.0) % 2 == 1) else (a.w, a.h)
+        bw, bh = (b.h, b.w) if (round(abs(b.rot) / 90.0) % 2 == 1) else (b.w, b.h)
+        dx = max(0.0, abs(a.cx - b.cx) - (aw + bw) * 0.5)
+        dy = max(0.0, abs(a.cy - b.cy) - (ah + bh) * 0.5)
+        return math.hypot(dx, dy)
     if _rect_overlap_sat(a, b):
         return 0.0
     ca, cb = a.corners(), b.corners()
