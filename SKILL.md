@@ -300,7 +300,7 @@ dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --panel-w 100 --p
 
 ```
 工艺源：JLC v2026.12 · https://www.jlc.com/portal/vtechnology.html
-规则数：13 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
+规则数：15 条 · 扫描对象：pads=6 vias=3 tracks=4 silks=2
 ```
 
 这样用户知道结论建立在什么阈值上。

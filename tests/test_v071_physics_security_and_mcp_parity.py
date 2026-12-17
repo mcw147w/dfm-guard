@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -15,8 +16,9 @@ import pytest
 
 from dfm_agent.config import ConfigError, apply_physics_overrides, load_config, parse_net_value_pairs
 from dfm_agent.extractor import from_json_file
+from dfm_agent.fixer import apply_fixes, generate_fixes
 from dfm_agent.mcp_server import _call_dfm_scan, _tool_definitions
-from dfm_agent.models import Board, Geometry, Pad, Point, Track, Via, Zone
+from dfm_agent.models import Board, FixAction, Geometry, Pad, Point, Track, Via, Zone
 from dfm_agent.rules.physics import (
     ipc2221_required_width_mm,
     ipc2221b_required_clearance_mm,
@@ -315,6 +317,47 @@ def test_server_panel_ui_boards_discovery_and_workbench_context() -> None:
     v0 = wb["before"]["violations"][0]
     assert v0["local_context"] is not None
     assert v0["local_context"]["headroom"]  # 非空四向净空字典
+
+
+def test_fixer_physics_routes_and_extension_manifest_contract() -> None:
+    # 1. trace_current -> 带精确目标线宽的 WIDEN_TRACE（由 pipeline 单步事务回滚门禁复验）
+    geo = from_json_file(REPO_ROOT / "cases/case4_physics_current/extracted.json")
+    cfg = {**load_config(), "net_currents": {"VBAT": 2.0}, "current_temp_rise_c": 20.0}
+    hits = [v for v in scan(geo, cfg=cfg).violations if v.rule_id == "trace_current"]
+    assert hits
+    fix = generate_fixes([hits[0]], geo, cfg)[0]
+    assert fix.action == FixAction.WIDEN_TRACE
+    assert fix.params["new_width"] == pytest.approx(hits[0].limit)
+    assert fix.confidence >= 0.80
+    new_geo, applied, skipped = apply_fixes(geo, [fix])
+    assert applied and not skipped
+    assert {t.id: t.width for t in new_geo.tracks}[fix.target] == pytest.approx(hits[0].limit)
+
+    # 2. creepage_clearance -> MANUAL，并给出精确拉距与开槽阈值（不瞎改高压网络）
+    geo5 = from_json_file(REPO_ROOT / "cases/case5_physics_creepage/extracted.json")
+    cfg5 = {
+        **load_config(),
+        "net_voltages": {"HV_48V": 48.0, "GND": 0.0},
+        "voltage_clearance_standard": "ipc2221b",
+        "voltage_surface_class": "B2",
+    }
+    v5 = [v for v in scan(geo5, cfg=cfg5).violations if v.rule_id == "creepage_clearance"][0]
+    fix5 = generate_fixes([v5], geo5, cfg5)[0]
+    assert fix5.action == FixAction.MANUAL
+    assert fix5.confidence == 0.0
+    assert f"{v5.limit:.3f}" in fix5.expect
+    assert f"{v5.limit - v5.measured:.3f}" in fix5.expect
+    assert "拉距" in fix5.expect and "开槽" in fix5.expect
+
+    # 3. 扩展清单：合法 32 位 uuid + 图标资产真实存在 + 面板地址仅在本地宿主复用同源
+    ext = REPO_ROOT / "extensions/lceda-dfm-guard"
+    manifest = json.loads((ext / "extension.json").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"[0-9a-f]{32}", str(manifest["uuid"]))
+    logo = ext / manifest["images"]["logo"]
+    assert logo.is_file() and logo.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    panel = (ext / "iframe/panel.html").read_text(encoding="utf-8")
+    assert "window.location.protocol === 'http:'" not in panel
+    assert "localHosts" in panel and "'::1'" in panel
 
 
 def test_real_board_mcp_demo_script_runs_clean() -> None:

@@ -195,6 +195,27 @@ def _fix_one(
             expect=f"线宽 {tr.width:.3f} → {limit:.3f} mm",
         )
 
+    if rid == "trace_current":
+        tr = tracks.get(v.objects[0]) if v.objects else None
+        if tr is None:
+            return _manual(v, "走线对象缺失，无法计算载流目标线宽")
+        if v.limit is None or float(v.limit) <= 0:
+            return _manual(v, "载流查表目标线宽缺失，请核对 net_currents / current_temp_rise_c 配置")
+        target_w = round(float(v.limit), 4)
+        if tr.width + 1e-4 >= target_w:
+            return _manual(v, "当前线宽已满足 IPC-2221 载流查表需求，请复核电流声明")
+        return Fix(
+            violation_id=v.vid,
+            action=FixAction.WIDEN_TRACE,
+            target=tr.id,
+            params={"new_width": target_w, "old_width": tr.width},
+            expect=(
+                f"线宽 {tr.width:.3f} → {target_w:.3f} mm"
+                "（IPC-2221 载流查表；加宽后由事务回滚门禁复验线距/短路）"
+            ),
+            confidence=0.86,
+        )
+
     if rid == "clearance_track":
         min_w = float(cfg.get("min_trace_width_mm", 0.10))
         both_tracks = len(v.objects) >= 2 and all(oid in tracks for oid in v.objects[:2])
@@ -391,6 +412,20 @@ def _fix_one(
 
     if rid == "vcut_margin":
         return _manual(v, "V-CUT 需结合拼板方式人工确认")
+
+    if rid == "creepage_clearance":
+        if v.limit is None or float(v.limit) <= 0:
+            return _manual(v, "电压差间距阈值缺失，请核对 net_voltages / voltage_clearance_* 配置")
+        limit = float(v.limit)
+        measured = float(v.measured or 0.0)
+        need = max(0.0, limit - measured)
+        pair = " / ".join(v.objects) if v.objects else "涉事对象"
+        return _manual(
+            v,
+            f"{pair} 实测 {measured:.3f} mm < 电压差间距下限 {limit:.3f} mm："
+            f"需沿连线方向拉距 ≥{need:.3f} mm，或在高压侧开槽（槽宽 ≥1.0 mm 且槽深覆盖两侧铜皮）；"
+            "禁止以收窄高压网络载流线宽的方式塞进间距",
+        )
 
     return _manual(v, "无自动修复策略")
 

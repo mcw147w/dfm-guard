@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.1] - 2026-12-17
+
+### Added
+- **本地轻桥 Web 工作台 `/panel` 与真板自动发现**：`dfm-guard serve` 新增 `GET /panel`（零 CDN 交互面板）与 `GET /api/boards`（自动列出 `third_party/` 真板与 `cases/` 案例），面板支持下拉切换工程、四向净空查看、单板/多板混拼与 SMT 预审；`POST /api/scan` 新增 `apply_fixes` 选项，可基于修复后状态返回局部拓扑上下文。
+- **立创 EDA 扩展离线 `.eext` 一键打包**：`extensions/lceda-dfm-guard/scripts/build_eext.mjs` 新增 `validateManifest()` 与零依赖 ZIP writer，`npm run build:offline` 一条命令完成「面板 JS 语法校验 → 编译 `dist/index.js` → 宿主 API 冒烟 → 清单校验 → 打包 `.eext`」。
+- **扩展图标资产 `extensions/lceda-dfm-guard/images/logo.png`**（256×256，深色 PCB 走线 + 绿色对勾），修复导入 `.eext` 时 `images.logo` 缺失报错。
+- **`scripts/check_links.py` 死链自动检查**：扫描第一方 Markdown 相对链接与 `extension.json` 的 `images.*` 资产，并拦截 `docs/` 内再写 `docs/...` 前缀；已接入 `scripts/doc_consistency_audit.py` 第 J 节与 GitHub Actions。
+- **物理查表规则接入修复路由（`src/dfm_agent/fixer.py`）**：`trace_current` 输出带 IPC-2221 精确目标线宽的 `WIDEN_TRACE`（由 `pipeline.py` 单步事务回滚门禁复验线距/短路后再落盘）；`creepage_clearance` 明确转 `MANUAL` 并附「拉距 ≥X mm 或高压侧开槽 ≥1.0 mm」精确阈值，禁止以收窄载流线宽规避。
+- **工作台违例卡片新增 3 mm 四向净空徽章**：`±X / ±Y` 净空按 `≥0.30 / ≥0.15 / <0.15 mm` 三色直观展示。
+- **真板 MCP 端到端演练脚本**：`scripts/demo_real_board_mcp.py` 演示离线直读 RA6E2 `.epcb2` 拦截 18 处 0.051 mm 致命短路、`dfm_local_context` 四向净空指引与 100×100 特价框拼板闭环。
+- **回归测试**：新增物理查表修复路由与扩展清单契约测试（`tests/test_v071_physics_security_and_mcp_parity.py`），全量 **557 collected**（干净 `.[dev]` 实测 **549 passed / 8 skipped**）。
+
+### Fixed
+- **立创 EDA 网页版面板请求 404**：`iframe/panel.html` 的轻桥地址改为仅当宿主为 `127.0.0.1` / `localhost` / `::1` 时复用同源，其余宿主（含 `https://pro.lceda.cn`）一律回落 `http://127.0.0.1:18765`，不再把 `/api/scan` 打到远端站点。
+- **`extension.json` 空 `uuid`** 补为合法 32 位十六进制 `f8427e0874b450ef9bfdd3e588d401e6`。
+- **`docs/CLI_REFERENCE.md` 8 处 404 死链**（`docs/docs/...` 与根目录 `LICENSE`）全部改为相对 `docs/` 的正确路径，并把文中过期数字（393 项 / 13 条规则 / v0.1.0）同步至 557 项 / 15 条规则 / v0.7.1。
+- **预生成演示页过时**：用当前代码重新生成 `docs/demo/workbench.html`（case1：3 fatal → 0）与 `docs/demo/ra6e2_real_board_workbench.html`（RA6E2：18 fatal），内嵌 3 / 28 处 `"headroom": {}` 全部替换为真实四向净空。
+
+### Changed
+- 版本统一升级至 **v0.7.1**（`pyproject.toml` / `dfm_agent.__version__` / 扩展 `extension.json` / `package.json` / 文档）。
+- `docs/CLI_REFERENCE.md` 规则章节升级为 15 条（新增 `trace_current` / `creepage_clearance` 两行与依赖字段说明），并补充物理查表静默口径。
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

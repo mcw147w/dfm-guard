@@ -538,6 +538,26 @@ function renderSvg(st, visible) {{
   svg.innerHTML = parts.join('');
 }}
 
+function renderHeadroom(v) {{
+  const hr = v.local_context && v.local_context.headroom;
+  if (!hr || typeof hr !== 'object') return '';
+  const order = ['右 (+X)', '左 (-X)', '上 (+Y)', '下 (-Y)'];
+  const items = Object.entries(hr)
+    .filter(([, val]) => val != null && isFinite(Number(val)))
+    .sort((a, b) => {{
+      const ia = order.indexOf(a[0]);
+      const ib = order.indexOf(b[0]);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    }});
+  if (!items.length) return '';
+  const chips = items.map(([k, val]) => {{
+    const num = Number(val);
+    const col = num >= 0.30 ? '#34d399' : (num >= 0.15 ? '#fbbf24' : '#f87171');
+    return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 7px;border-radius:999px;border:1px solid ${{col}};color:${{col}};font-size:11px">${{esc(k)}} ${{num.toFixed(2)}}mm</span>`;
+  }}).join('');
+  return `<div class="kv" style="margin-top:6px">3mm 四向净空：${{chips}}</div>`;
+}}
+
 function renderList(visible) {{
   const box = document.getElementById('vlist');
   if (!visible.length) {{
@@ -554,6 +574,7 @@ function renderList(visible) {{
       <div class="kv">实测：${{v.measured != null ? v.measured + ' mm' : '-'}} · 阈值：${{v.limit != null ? v.limit + ' mm' : '-'}} · 对象：<code>${{esc(v.objects.join(', '))}}</code></div>
       <div class="kv">工艺依据：${{esc(v.basis)}}</div>
       <div class="hint">修复建议：${{esc(v.fix_hint)}}</div>
+      ${{renderHeadroom(v)}}
       ${{v.local_context && v.local_context.guidance ? `<div class="kv" style="margin-top:6px;padding:6px 8px;background:#0a1d2b;border:1px solid #1e3a5f;border-radius:6px;color:#bae6fd">3mm 物理拓扑护栏：${{esc(v.local_context.guidance)}}</div>` : ''}}
     </div>
   `).join('');

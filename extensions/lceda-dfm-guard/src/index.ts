@@ -1,5 +1,5 @@
 /**
- * dfm-guard 嘉立创 EDA 专业版（.eext）伴侣扩展入口（v0.7.0）。
+ * dfm-guard 嘉立创 EDA 专业版（.eext）伴侣扩展入口（v0.7.1）。
  *
  * 设计原则：
  * 1. 通过本地零依赖轻桥 `dfm-guard serve`（仅监听 127.0.0.1:18765）在立创 EDA 内嵌 IFrame 面板中
@@ -8,7 +8,7 @@
  */
 
 const BRIDGE_URL = 'http://127.0.0.1:18765';
-const EXT_VERSION = '0.7.0';
+const EXT_VERSION = '0.7.1';
 
 declare const eda: {
   sys_Message?: {

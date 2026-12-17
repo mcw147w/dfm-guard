@@ -60,10 +60,10 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 # 2. 确认环境
 $env:PYTHONPATH = "$PWD\src"
 python --version                # 3.10+
-dfm-guard version               # dfm-guard 0.7.0
+dfm-guard version               # dfm-guard 0.7.1
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 548 passed, 8 skipped (clean .[dev]) / 549 passed, 7 skipped (with .[dev,bench]) — 556 collected
+python -m pytest tests/ -q      # 549 passed, 8 skipped (clean .[dev]) / 550 passed, 7 skipped (with .[dev,bench]) — 557 collected
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -82,7 +82,7 @@ $env:PYTHONUTF8 = "1"
 | 2:45–3:15 | **案例 2**：3 条（致命 1 / 加价 2），演示「安全降级转人工」 | `dfm-guard run case2_mask --apply` |
 | 3:15–3:35 | **案例 3**：合规板 0 条，证明不误报 | `dfm-guard run case3_baseline` |
 | 3:35–4:00 | **CI 门禁 & 离线 `.eprj3`**：有 fatal 返回 1 + 真实工程离线直读 | `dfm-guard scan --project third_party/aidileide/case1-blink-baseline/blink.eprj3 --out out/blink` |
-| 4:00–4:30 | **测试**：干净 .[dev] 548 passed, 8 skipped / 含 bench 549 passed, 7 skipped（共 556 项） | `python -m pytest tests/ -q` |
+| 4:00–4:30 | **测试**：干净 .[dev] 549 passed, 8 skipped / 含 bench 550 passed, 7 skipped（共 557 项） | `python -m pytest tests/ -q` |
 | 4:30–5:00 | **收尾**：15 条规则（13 工艺几何 + 2 物理查表）、3 个案例、话题标签 | `dfm-guard rules` |
 
 ### 2.3 录制要点
@@ -221,7 +221,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 556 项（干净 `.[dev]` 548 passed / 8 skipped，含 `.[dev,bench]` 549 passed / 7 skipped），含异形多边形板框、6 套官方工艺预设（含 `jlc_6layer` 免费盘中孔与 `jlc_hdi`）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 伴侣扩展零依赖构建、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、14 工具 MCP Server 与写回 |
+| 测试覆盖 | ✅ | 557 项（干净 `.[dev]` 549 passed / 8 skipped，含 `.[dev,bench]` 550 passed / 7 skipped），含异形多边形板框、6 套官方工艺预设（含 `jlc_6layer` 免费盘中孔与 `jlc_hdi`）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 伴侣扩展零依赖构建、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、14 工具 MCP Server 与写回 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -253,7 +253,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 548 passed, 8 skipped (clean .[dev]) / 549 passed, 7 skipped (with .[dev,bench]) — 556 collected
+# 549 passed, 8 skipped (clean .[dev]) / 550 passed, 7 skipped (with .[dev,bench]) — 557 collected
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -326,7 +326,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 556 collected | 0 failed
+#    - 徽章显示 557 collected | 0 failed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。

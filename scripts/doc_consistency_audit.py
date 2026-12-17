@@ -195,6 +195,17 @@ if gt_path.exists():
                     bad_gt.append(item["id"])
     check("真板队列 DOCHEAD client != eprj3lens", len(bad_gt) == 0, f"发现合成夹具: {bad_gt}")
 
+print("\n=== J. 相对链接与扩展资产死链 ===")
+link_proc = subprocess.run(
+    [sys.executable, str(ROOT / "scripts" / "check_links.py")],
+    cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+)
+check(
+    "Markdown 相对链接与扩展图标资产全部可达",
+    link_proc.returncode == 0,
+    ((link_proc.stdout or "") + (link_proc.stderr or "")).strip()[:500],
+)
+
 print("\n" + "=" * 50)
 if FAILS:
     print(f"发现 {len(FAILS)} 项不一致:")

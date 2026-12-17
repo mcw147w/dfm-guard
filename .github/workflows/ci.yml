@@ -42,6 +42,21 @@ jobs:
           PYTHONUTF8: "1"
         run: python scripts/doc_consistency_audit.py
 
+      - name: Check markdown links & extension assets (dead-link gate)
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/check_links.py
+
+      - name: Set up Node 24 for .eext packaging
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build & pack .eext extension (zero-dependency)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        run: node extensions/lceda-dfm-guard/scripts/build_eext.mjs
+
       - name: Run 5-act judge demo
         env:
           PYTHONUTF8: "1"

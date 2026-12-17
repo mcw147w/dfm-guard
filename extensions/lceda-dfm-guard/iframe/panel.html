@@ -43,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1>dfm-guard 伴侣工作台 v0.7.0</h1>
+  <h1>dfm-guard 伴侣工作台 v0.7.1</h1>
   <div id="status" class="muted"><span class="dot" id="sdot"></span>检测本地轻桥...</div>
 </header>
 <main>
@@ -139,9 +139,13 @@ KEY:30x18:2</textarea>
 </main>
 
 <script>
-const BRIDGE = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
-  ? window.location.origin
-  : 'http://127.0.0.1:18765';
+const BRIDGE = (function () {
+  // 仅当面板本身由本地轻桥（127.0.0.1 / localhost）托管时才复用同源地址；
+  // 立创 EDA 网页版（https://pro.lceda.cn）等远端宿主必须回落到本机轻桥，避免请求打到远端 /api/*。
+  const host = String(window.location.hostname || '').toLowerCase();
+  const localHosts = ['127.0.0.1', 'localhost', '::1', '[::1]'];
+  return localHosts.indexOf(host) >= 0 ? window.location.origin : 'http://127.0.0.1:18765';
+})();
 
 let presetBoards = [];
 
