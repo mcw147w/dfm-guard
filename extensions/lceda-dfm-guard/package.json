@@ -5,7 +5,8 @@
   "license": "Apache-2.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/index.ts --bundle --format=iife --global-name=edaExtension --outfile=dist/index.js"
+    "build": "esbuild src/index.ts --bundle --format=iife --global-name=edaExtension --outfile=dist/index.js",
+    "build:offline": "node scripts/build_eext.mjs"
   },
   "devDependencies": {
     "@jlceda/pro-api-types": "^2.2.0",

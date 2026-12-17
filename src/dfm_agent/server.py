@@ -37,10 +37,49 @@ from .workbench import _board_bounds, build_workbench_data, render_workbench_htm
 
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MiB 请求体上限，防止本地 OOM/DoS
 _ALLOWED_GEO_SUFFIXES = frozenset({".json", ".epcb2", ".eprj3"})
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_PANEL_HTML_PATH = _REPO_ROOT / "extensions" / "lceda-dfm-guard" / "iframe" / "panel.html"
+
+_FEATURED_BOARDS: tuple[tuple[str, str, str], ...] = (
+    ("RA6E2 真板改版（18 处 0.051mm 致命短路）", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2", "jlc_default"),
+    ("RA6E2 真板正式版（含 45° LQFP-48，0 fatal）", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1.epcb2", "jlc_default"),
+    ("294 器件 4 层开源板（1×2 卡进特价框）", "third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2", "jlc_4layer"),
+    ("555 呼吸灯开源板（1×3 卡进特价框）", "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2", "jlc_default"),
+    ("案例 1：间距/线宽坏板（3 fatal → 自动修复归零）", "cases/case1_clearance/extracted.json", "jlc_default"),
+    ("案例 2：阻焊与装配混合板（防断网转人工演示）", "cases/case2_mask/extracted.json", "jlc_default"),
+    ("案例 3：合规基准板（0 误报）", "cases/case3_baseline/extracted.json", "jlc_default"),
+    ("案例 4：IPC-2221 载流查表（声明 VBAT=2.0）", "cases/case4_physics_current/extracted.json", "jlc_default"),
+    ("案例 5：IPC-2221B 电压间距（声明 HV_48V=48,GND=0）", "cases/case5_physics_creepage/extracted.json", "jlc_default"),
+)
+
+
+def _discover_boards(base_dir: Path | None = None) -> list[dict[str, str]]:
+    """列出本地工作区中可直接一键扫描的真板与标准案例。"""
+    root = base_dir or _REPO_ROOT
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for label, rel, profile in _FEATURED_BOARDS:
+        p = root / rel
+        if p.exists():
+            items.append({"label": label, "path": rel, "profile": profile})
+            seen.add(rel)
+    # 补充发现工作目录 cwd 下用户自己的 .eprj3 / .epcb2
+    cwd = Path.cwd()
+    for ext in ("*.eprj3", "*.epcb2"):
+        for p in sorted(cwd.glob(ext))[:10]:
+            rel = p.name
+            if rel not in seen:
+                items.append({"label": f"当前目录：{p.name}", "path": str(p), "profile": "jlc_default"})
+                seen.add(rel)
+    return items
 
 
 def _load_any_geometry(path_str: str):
     p = Path(path_str)
+    if not p.exists() and not p.is_absolute():
+        alt = _REPO_ROOT / p
+        if alt.exists():
+            p = alt
     if not p.exists():
         raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
     if p.is_dir():
@@ -75,6 +114,8 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 "profiles": sorted(available_profiles()),
                 "endpoints": [
                     "GET /api/health",
+                    "GET /api/boards",
+                    "GET /panel",
                     "POST /api/scan",
                     "POST /api/local-context",
                     "POST /api/panelize",
@@ -85,6 +126,14 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 ],
             },
         )
+
+    if method == "GET" and clean_path == "/api/boards":
+        return _json_resp(HTTPStatus.OK, {"ok": True, "boards": _discover_boards()})
+
+    if method == "GET" and clean_path in ("/panel", "/ui"):
+        if _PANEL_HTML_PATH.exists():
+            return HTTPStatus.OK, "text/html; charset=utf-8", _PANEL_HTML_PATH.read_bytes()
+        return _json_resp(HTTPStatus.NOT_FOUND, {"ok": False, "error": "未找到 panel.html"})
 
     if method != "POST":
         return _json_resp(HTTPStatus.METHOD_NOT_ALLOWED, {"ok": False, "error": f"不支持的方法: {method}"})
@@ -428,9 +477,10 @@ def run_server(host: str = "127.0.0.1", port: int = 18765) -> int:
     srv = create_server(host, port)
     actual_port = srv.server_address[1]
     print(f"dfm-guard 本地轻桥已启动: http://{host}:{actual_port}")
+    print(f"浏览器直开伴侣工作台: http://{host}:{actual_port}/panel")
     print(
-        "接口: GET /api/health | POST /api/scan | POST /api/local-context | "
-        "POST /api/panelize | POST /api/multi-panel | POST /api/smt-audit | POST /api/workbench"
+        "接口: GET /api/health | GET /api/boards | GET /panel | POST /api/scan | "
+        "POST /api/local-context | POST /api/panelize | POST /api/multi-panel | POST /api/smt-audit | POST /api/workbench"
     )
     print("按 Ctrl+C 停止服务。")
     try:

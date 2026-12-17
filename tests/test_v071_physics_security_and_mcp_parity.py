@@ -294,3 +294,35 @@ def test_extension_panel_xss_safe_and_chinese_punctuation() -> None:
     assert "Number.isFinite" in panel_html
     assert "，；" in panel_html
     assert "15 条" in index_ts
+
+
+def test_server_panel_ui_boards_discovery_and_workbench_context() -> None:
+    st_b, _, raw_b = handle_api_request("GET", "/api/boards")
+    assert st_b == 200
+    boards = json.loads(raw_b)["boards"]
+    assert len(boards) >= 5
+    assert any("PCB1_1.epcb2" in b["path"] for b in boards)
+
+    st_p, ctype_p, raw_p = handle_api_request("GET", "/panel")
+    assert st_p == 200
+    assert "text/html" in ctype_p
+    assert "boardPreset" in raw_p.decode("utf-8")
+
+    # workbench 内嵌 local_context 的四向净空 headroom 应正确映射到 directions
+    from dfm_agent.workbench import build_workbench_data
+
+    wb = build_workbench_data(REPO_ROOT / "cases/case1_clearance/extracted.json")
+    v0 = wb["before"]["violations"][0]
+    assert v0["local_context"] is not None
+    assert v0["local_context"]["headroom"]  # 非空四向净空字典
+
+
+def test_real_board_mcp_demo_script_runs_clean() -> None:
+    env = {**__import__("os").environ, "PYTHONPATH": str(REPO_ROOT / "src"), "PYTHONUTF8": "1"}
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts/demo_real_board_mcp.py")],
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", env=env, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "RA6E2 真板改版" in proc.stdout
+    assert "100×100 特价框=True" in proc.stdout

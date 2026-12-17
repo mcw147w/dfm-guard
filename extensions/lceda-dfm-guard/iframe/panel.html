@@ -48,7 +48,11 @@
 </header>
 <main>
   <section class="box">
-    <label for="geoPath">工程 / 快照路径（支持 .eprj3 / .epcb2 / .json）</label>
+    <label for="boardPreset">快捷选择真板 / 内置案例（自动发现，零手填路径）</label>
+    <select id="boardPreset" onchange="applyPreset()">
+      <option value="">-- 正在加载可用工程列表... --</option>
+    </select>
+    <label for="geoPath" style="margin-top:8px">工程 / 快照路径（支持 .eprj3 / .epcb2 / .json）</label>
     <input id="geoPath" value="cases/case1_clearance/extracted.json" placeholder="输入本地工程绝对路径或相对路径">
     <div class="row">
       <div>
@@ -135,7 +139,50 @@ KEY:30x18:2</textarea>
 </main>
 
 <script>
-const BRIDGE = 'http://127.0.0.1:18765';
+const BRIDGE = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+  ? window.location.origin
+  : 'http://127.0.0.1:18765';
+
+let presetBoards = [];
+
+async function loadBoards() {
+  const sel = document.getElementById('boardPreset');
+  if (!sel) return;
+  try {
+    const r = await fetch(BRIDGE + '/api/boards');
+    const d = await r.json();
+    if (d.ok && Array.isArray(d.boards) && d.boards.length) {
+      presetBoards = d.boards;
+      sel.innerHTML = '<option value="">-- 选择真板或案例一键填入 --</option>' +
+        d.boards.map((b, i) => `<option value="${i}">${esc(b.label)}</option>`).join('');
+      return;
+    }
+  } catch (e) {}
+  sel.innerHTML = '<option value="">（本地轻桥未连接，请手动填写路径）</option>';
+}
+
+function applyPreset() {
+  const sel = document.getElementById('boardPreset');
+  const idx = Number(sel.value);
+  if (sel.value === '' || !presetBoards[idx]) return;
+  const b = presetBoards[idx];
+  document.getElementById('geoPath').value = b.path;
+  if (b.profile) document.getElementById('profile').value = b.profile;
+  if (b.path.includes('case4_physics_current')) {
+    document.getElementById('netCurrents').value = 'VBAT=2.0';
+    document.getElementById('netVoltages').value = '';
+  } else if (b.path.includes('case5_physics_creepage')) {
+    document.getElementById('netCurrents').value = '';
+    document.getElementById('netVoltages').value = 'HV_48V=48, GND=0';
+    document.getElementById('surfaceClass').value = 'B2';
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  if (ev && ev.data && ev.data.type === 'dfm-guard:set-board' && typeof ev.data.path === 'string') {
+    document.getElementById('geoPath').value = ev.data.path;
+  }
+});
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -351,7 +398,7 @@ async function runSmtAudit() {
   }
 }
 
-checkHealth();
+checkHealth().then(ok => { if (ok) loadBoards(); });
 </script>
 </body>
 </html>

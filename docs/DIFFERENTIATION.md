@@ -14,4 +14,4 @@
 | **拼板求解与成本量化** | 官方 DFM 客户端已提供成熟的 GUI 阵列/阴阳拼与一键下单 | 聚焦 **多板混拼 Guillotine 求解 + ≤100×100mm 特价框优化 + 阶梯成本量化 + DFM 联动**（检测到板边 `<0.40mm` 自动切换邮票孔并规划 5mm SMT 工艺边与避铜区），面向脚本化/CI 批量评估 | `dfm-guard mix-panel --board MCU:50x40:1 --board Key:35x20:2` |
 | **工艺参考包导出（透明边界）** | 官方客户端可直接输出全层生产 Gerber 并一键下单 | 离线打包 **工艺参考包 ZIP**（AutoCAD R12 `.DXF` + RS-274X `.GKO` 机械边框 + Excellon `.DRL` 钻孔 + 交互 HTML + 中英工艺单 + SHA-256 `manifest.json`；明确标注不含全层铜/阻焊 Gerber，投板需配合源工程导出铜层） | `dfm-guard panelize ... --pack-zip out/craft_ref.zip` |
 | **GitHub CI & Code Scanning** | 无原生 GitHub Action / SARIF | 原生 **SARIF v2.1.0（含基线 suppression）** + `action.yml` + 3 OS × 3 Python CI 矩阵 + 确定性输出 | `action.yml` / `.github/workflows/ci.yml` |
-| **AI Agent 协议** | 无 | **13 工具零依赖 stdio MCP Server**（JSON-RPC 2.0）+ 契约测试守住的 `SKILL.md` | `dfm-guard mcp` / `pytest tests/test_mcp_server.py` |
+| **AI Agent 协议** | 无 | **14 工具零依赖 stdio MCP Server**（JSON-RPC 2.0，含 `dfm_local_context` 局部拓扑上下文）+ 契约测试守住的 `SKILL.md` | `dfm-guard mcp` / `pytest tests/test_mcp_server.py` |

@@ -894,7 +894,7 @@ jlc-dfm-agent/
 │   ├── panel_project.py               # **单板拼板工程生成**（copy-first 写 PANELIZE）
 │   ├── multi_panel.py                 # **多板混拼 Guillotine 求解**（V-CUT 贯通判定 + 交互式 SVG）
 │   ├── multi_panel_project.py         # **多板实体合并导出**（81 库去重 + 定位孔/Mark点/邮票孔）
-│   ├── mcp_server.py                  # **零依赖 stdio MCP Server**（13 工具，NDJSON / Content-Length）
+│   ├── mcp_server.py                  # **零依赖 stdio MCP Server**（14 工具，NDJSON / Content-Length）
 │   ├── validate.py                    # **官方 format validate 封装**（对比原始 vs 生成）
 │   └── rules/
 │       ├── __init__.py                # 导入即注册（顺序决定报告顺序）
@@ -940,7 +940,7 @@ jlc-dfm-agent/
 ├── docs/
 │   ├── PLAN.md                        # 立项方案（定位、赛道、时间表、风险）
 │   ├── DESIGN.md                      # 技术设计（数据模型、规则接口、稳定性）
-│   ├── RULES.md                       # 13 条规则逐条详解（公式/边界/依据 URL）
+│   ├── RULES.md                       # 15 条内置规则逐条详解（13 工艺几何 + 2 物理查表）
 │   ├── SUBMIT.md                      # 提交清单 + 评审四维度自检
 │   ├── COMPETITOR-REPORT.md           # **竞品调研**（71 仓库方向分布 + 空白分析）
 │   └── VIDEO-SCRIPT.md                # **演示视频脚本**（8 拍旁白 + 必录画面）

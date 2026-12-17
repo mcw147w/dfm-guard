@@ -242,7 +242,7 @@ dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --panel-w 100 --p
 
 ### MCP 直连模式（可选，零第三方依赖）
 
-支持 MCP 协议的宿主（Claude Code / Antigravity / Cursor / DSH）可直接挂载内置 13 工具 stdio MCP Server：
+支持 MCP 协议的宿主（Claude Code / Antigravity / Cursor / DSH）可直接挂载内置 14 工具 stdio MCP Server：
 
 ```json
 {

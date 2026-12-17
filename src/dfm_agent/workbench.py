@@ -145,10 +145,17 @@ def _serialize_state(geo: Geometry, scan_res: ScanResult, fix_map: dict[str, str
         if ctx_budget > 0 and (v.severity == Severity.MORTAL or idx < 10):
             try:
                 c = extract_violation_context(geo, v, radius_mm=3.0)
+                raw_dirs = c.get("directions") or c.get("clearance_headroom_mm") or {}
+                headroom_map = (
+                    {d.get("direction", d.get("key", "?")): d.get("clearance_mm") for d in raw_dirs if isinstance(d, dict)}
+                    if isinstance(raw_dirs, list)
+                    else raw_dirs
+                )
                 local_ctx = {
-                    "net_sensitivities": c.get("net_sensitivities", {}),
-                    "refdes": c.get("involved_refdes", []),
-                    "headroom": c.get("clearance_headroom_mm", {}),
+                    "net_sensitivities": c.get("net_sensitivity") or c.get("net_sensitivities") or {},
+                    "refdes": c.get("involved_components") or c.get("involved_refdes") or [],
+                    "headroom": headroom_map,
+                    "open_directions": c.get("open_directions") or [],
                     "guidance": c.get("agent_guidance_summary", ""),
                 }
                 ctx_budget -= 1
