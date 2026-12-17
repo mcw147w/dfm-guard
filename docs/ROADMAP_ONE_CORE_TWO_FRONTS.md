@@ -18,7 +18,7 @@
 | 核心资产 | 当前状态 | 交付物与门禁 |
 |---|---|---|
 | **规则对账表（13 条 + SMT + 拼板）** | ✅ 已建表 | `docs/RULE-TO-JLC-SPEC.md`：每条规则映射嘉立创官方工艺页原文、URL 与生效日期；4 项待官方核实口径透明单列，不靠猜测上线 |
-| **标注语料库与混淆矩阵门禁** | 🚧 基线已通，待扩至 50–100 板 | `data/jlcdfm_ground_truth_template.yaml` + `scripts/confusion_matrix.py --strict` + `docs/CONFUSION_MATRIX.md`；**验收红线：致命漏报 FN = 0，致命误报 FP < 5%** |
+| **标注语料库与混淆矩阵门禁** | ✅ 47 块已标注（39 块官方开源 DFM 扩展实测 + 人工复核 / 合成基线），继续向 50–100 板扩充 | `data/jlcdfm_ground_truth_template.yaml` + `scripts/confusion_matrix.py --strict` + `docs/CONFUSION_MATRIX.md`；**验收红线：致命漏报 FN = 0，致命误报 FP < 5%** |
 | **确定性 CI / IDE 交付** | ✅ 已落地 | `--deterministic` 逐字节稳定输出、SARIF v2.1.0、JUnit XML（`--junit`）、`.pre-commit-hooks.yaml`、3 OS × Python 3.10–3.12 矩阵 CI |
 | **修复动作分级与事务回滚** | ✅ 已落地 | `safe`（走线加宽/过孔环宽等，copy-first 写回 + 事务回滚 + 官方 `format validate` 校验）vs `review`（移动贴片焊盘/丝印改写，降级转人工）；`FixRun.action_breakdown` 透明披露自动/人工占比 |
 
@@ -36,9 +36,9 @@
 ### 战线 A · 生产端（拿信任）
 
 - **Phase 0 · 清零跨平台阻塞（已完成）**：全仓库 `subprocess` UTF-8 显式解码与 `PYTHONUTF8=1`，消除 Windows GBK/cp1252 测试乱码；`shapely` 严格归入可选 `[bench]` 依赖，保证运行时零重依赖。
-- **Phase 1 · 规则对账与混淆矩阵（已完成基线，持续扩充实板）**：
-  - 将 `data/jlcdfm_ground_truth_template.yaml` 中已扫描的 7 块真实开源板补齐官方 JLCDFM 人工/工具终判结论；
-  - 扩充至 50–100 块真实双面/四层/六层板，每次发版在 CI 中自动执行 `python scripts/confusion_matrix.py --strict` 并刷新 `docs/CONFUSION_MATRIX.md`。
+- **Phase 1 · 规则对账与混淆矩阵（基线 + 40 板官方开源扩展实测已完成，持续扩充）**：
+  - 已用官方开源 DFM 规则扩展（`eext-jlc-order-dfm-checker`）在 LCEDA Pro 无头命令空间内跑完 40 块真实/开源板，39 条有效真值写入 `data/jlcdfm_ground_truth_template.yaml`（证据 `data/official_dfm/results/`）；
+  - 继续扩充至 50–100 块真实双面/四层/六层板，每次发版在 CI 中自动执行 `python scripts/confusion_matrix.py --strict` 并刷新 `docs/CONFUSION_MATRIX.md`。
 - **Phase 2 · 生产门禁 MVP（已落地）**：
   - CLI 支持 `--sarif`、`--junit`、`--baseline`、`--fail-on fatal|new|new-fatal|all`、`--deterministic`；
   - 提供 `.pre-commit-hooks.yaml`（`dfm-guard-precommit`）开箱即用提交前拦截；

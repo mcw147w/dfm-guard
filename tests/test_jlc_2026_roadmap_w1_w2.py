@@ -517,7 +517,9 @@ class TestReviewRegressionFixes:
         spec.loader.exec_module(mod)
         res = mod.evaluate_manifest(root / "data" / "jlcdfm_ground_truth_template.yaml")
         assert res["labeled_boards"] >= 5
-        assert res["pending_label_boards"] >= 1
+        # 待标注队列已清零：原 pending 空文档已移入 excluded_samples
+        assert res["pending_label_boards"] == 0
+        assert res["excluded_boards"] >= 4
         assert res["board_level_mortal"]["fn"] == 0
         assert res["board_level_mortal"]["fp_rate"] < 0.05
         assert res["acceptance_targets"]["gate_pass"] is True

@@ -45,3 +45,60 @@
 - `docs/assets/parity/prompt-badge-4layer_official_dfm.png` — 官方 4 层参考板在嘉立创 EDA 专业版运行下单 DFM 检查结果面板截图（对照 `0` 致命违例）
 - `docs/assets/parity/ra6e2_official_dfm.png` — 立创·地奇星 `RA6E2` 开发板 (`PCB1`) 下单 DFM 检查结果面板截图（对照铜层 `0` 致命违例与丝印提示）
 - `docs/assets/parity/h610_official_dfm.png` — 6 层 `Intel H610` 主板在 `0.09mm` 常规多层工艺参数下的下单 DFM 线宽/线距检出面板截图
+
+## 五、官方开源 DFM 规则扩展 40 板实跑对账（2026-12）
+
+### 5.1 为什么用开源规则扩展，而不是 JLCDFM 客户端或 `pcb_Dfm` API
+
+| 通道 | 实测结论 | 证据 |
+|---|---|---|
+| 独立「嘉立创 DFM 客户端 4.3.8」 | 仅 GUI（Gerber 导入 → 分析 → 导出 PDF），无可脚本化 CLI，无法批量复算 | 桌面端逐次人工点击，无法落盘机器可读证据 |
+| LCEDA Pro 公共版 `eda.pcb_Dfm.getDfmAvailability()` | `{"available": false, "reason": "NOT_PRIVATE"}`，官方文档明确 DFM 仅在私有化构建可用 | 无头命令空间内直接调用返回 |
+| 官方开源扩展 `eext-jlc-order-dfm-checker`（Apache-2.0，commit `a384a0f`） | 可在无头命令空间内执行 18 项板级 DFM 标准并拿到结构化 `result.results[]` | `third_party/eext-jlc-order-dfm-checker/dfm-ext.js` + `scripts/official_open_source_dfm.py` |
+
+因此本文所有「官方」结论均标注来源 `official_open_source_dfm_extension`，**不冒充** `official_jlcdfm` 客户端终判。
+
+### 5.2 复算方法（可一键重放）
+
+```bash
+# 1. 批量跑板（需本机安装嘉立创 EDA 专业版桌面端，lceda-pro 在 PATH 或用 --cli 指定）
+python scripts/official_open_source_dfm.py run --manifest data/official_dfm_manifest.yaml
+
+# 2. 汇总为结构化摘要（写入 data/official_dfm/summary.json）
+python scripts/official_open_source_dfm.py summarize
+
+# 3. 单板映射复核
+python scripts/official_open_source_dfm.py map --result data/official_dfm/results/ra6e2_pcb1_1.json
+```
+
+### 5.3 18 项 → dfm-guard 规则映射口径
+
+| 官方检查项 | 映射 | 说明 |
+|---|---|---|
+| 最小线宽 | `trace_width` | 阈值按铜厚/层数分档，同源 |
+| 最小线距 | `clearance_track` | 官方按「线对线中心距 − 半线宽之和」计算；铜距 ≤0 时**显式跳过** |
+| 焊盘/过孔到线间距 | `clearance_track` | 只判焊盘/过孔 ↔ 走线；铜距 ≤0 同样跳过；无「过孔 ↔ 焊盘」项，故 `via_to_pad` 不纳入 |
+| 有铜/无铜插件焊盘焊环 | `via_annular_ring` | 近似映射；无铜孔环宽实测 `0.000mm` 视为纯 NPTH 机械孔（官方标准本身只是「建议 ≥0.45mm」），不计 fatal |
+| 丝印字符 | `silk_on_pad`（cost） | dfm-guard 判 cost，不参与 fatal 真值 |
+
+### 5.4 40 板实跑结果（`data/official_dfm/results/*.json`，39 份有效 + 1 份隔离）
+
+| 结果 | 板数 | 板 ID |
+|---|---:|---|
+| 官方判 fatal 且 dfm-guard 同报（TP） | 6 | `agent_emc_faulty`、`agent_rev_a`、`agent_signoff_after`、`agent_signoff_before`、`ra6e2_pcb1_1`、`realpasskeyband` |
+| 双方在 4 条可映射规则上均判合格（TN） | 33 | 其余 39 块有效板中的另外 33 块（含 3 块见下行的范围外检出板） |
+| ↳ 其中：dfm-guard 检出重叠（≤0）短路，官方该项显式跳过 | 2 | `agent_rev_b`（走线直穿异网焊盘，−0.381/−0.127/−0.102mm）、`phys_case2`（走线压过孔环，−0.102mm） |
+| ↳ 其中：dfm-guard 检出官方 18 项无对应项 | 1 | `gatepilot_case02`（`via_to_pad` 0.091mm < 0.10mm） |
+| 官方无可分析图元，已隔离（不计入 39） | 1 | `ra6e2_pcb2`（见 5.5） |
+
+关键结论：
+
+- 4 条可映射规则上 **板级 FN = 0、FP = 0**（`docs/CONFUSION_MATRIX.md`）；
+- 官方 `无铜插件焊盘焊环` 在 `specguard_dualldo / heldout / mosfet` 三块板上报 `0.000mm`，属纯 NPTH 孔，**不构成 fatal**（若误当 fatal 会凭空制造 3 条假 FN）；
+- `realpasskeyband` 的无铜孔环宽 `0.050mm` 与 dfm-guard `via_annular_ring` 判定一致（TP）。
+
+### 5.5 反例与隔离记录（不采信的结果也留证）
+
+- `ra6e2_pcb2`：LCEDA 工程内该 PCB 文档为**空文档**（无头编辑器实测 `0` 焊盘 / `0` 走线），文件侧 175 焊盘未被工程引用；实跑输出与上一块 `PCB1_1` 的 18 处 `0.036mm` 线距**逐字相同**，判定为编辑器图元残留污染。原始 JSON 已移入 `data/official_dfm/quarantine/ra6e2_pcb2.json`，清单中标记 `quarantined: true`，混淆矩阵回退到人工几何复核。
+- 3 块原 `pending_jlcdfm_label` 样本（`pending_7vlll_pcb1/pcb2`、`pending_kicad_cbb1`）实测为仅 `DOCHEAD+META` 的 301–304 B 空文档（0 焊盘 / 0 走线），任何官方通道都无法分析，已移入 `data/jlcdfm_ground_truth_template.yaml` 的 `excluded_samples`，不再占用待标注队列。
+

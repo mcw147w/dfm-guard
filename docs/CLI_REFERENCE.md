@@ -5,7 +5,7 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
-**当前版本：** v0.7.1
+**当前版本：** v0.7.2
 
 [![tests](https://img.shields.io/badge/tests-560%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
@@ -160,7 +160,7 @@ macOS / Linux 把 `python` 换成 `python3`、`pip` 换成 `pip3`。
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.1
+# dfm-guard 0.7.2
 ```
 
 若提示 `dfm-guard` 不是内部或外部命令，说明 Scripts 目录不在 PATH。三个替代方案：
@@ -342,7 +342,7 @@ dfm-guard doctor
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.1
+# dfm-guard 0.7.2
 ```
 
 ### 常用组合

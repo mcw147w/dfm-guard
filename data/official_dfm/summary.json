@@ -1,0 +1,5890 @@
+[
+  {
+    "id": "agent_emc_faulty",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case2-4layer-mcu-emc-audit/faulty_board/mcu_4layer_emc_faulty.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1835,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "clearance_track"
+    ],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "焊盘/过孔到线间距",
+        "fatal_rules": [
+          "clearance_track"
+        ],
+        "cost_rules": [],
+        "actual_value": "最小0.051mm",
+        "standard_value": "最小0.1mm",
+        "npth_ring_mm": null,
+        "violations": 1
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "3层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "56.13x35.81mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 2",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.203-0.203mm",
+        "standard": "0.15-6.3mm (3层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.457mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.965mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "error",
+        "actual": "最小0.051mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_emc_fixed",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case2-4layer-mcu-emc-audit/fixed_board/mcu_4layer_emc_fixed.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 2056,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "4层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "56.13x35.81mm",
+        "standard": "3x3 - 663x593mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 10",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.310-0.310mm",
+        "standard": "0.15-6.3mm (4层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.615mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.697mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.336mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_rev_a",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case3-industrial-io-spice-handoff/rev_a/open_io_module_rev_a.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1785,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "clearance_track"
+    ],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "焊盘/过孔到线间距",
+        "fatal_rules": [
+          "clearance_track"
+        ],
+        "cost_rules": [],
+        "actual_value": "最小0.077mm",
+        "standard_value": "最小0.1mm",
+        "npth_ring_mm": null,
+        "violations": 1
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "1层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "40.89x23.11mm",
+        "standard": "3x3 - 606x510mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.3-6.3mm (单面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.5mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线1.118mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "error",
+        "actual": "最小0.077mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查6个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_rev_b",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case3-industrial-io-spice-handoff/rev_b/open_io_module_rev_b.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1918,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "1层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "40.89x23.11mm",
+        "standard": "3x3 - 606x510mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.3-6.3mm (单面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.5mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线1.041mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.617mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查7个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_signoff_after",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case4-4layer-industrial-signoff/after_signoff/open_4layer_iot_signoff_after.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1640,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "clearance_track"
+    ],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "焊盘/过孔到线间距",
+        "fatal_rules": [
+          "clearance_track"
+        ],
+        "cost_rules": [],
+        "actual_value": "最小0.081mm",
+        "standard_value": "最小0.1mm",
+        "npth_ring_mm": null,
+        "violations": 1
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "4层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "61.21x38.35mm",
+        "standard": "3x3 - 663x593mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 2",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.310-0.310mm",
+        "standard": "0.15-6.3mm (4层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.615mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线1.422mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "error",
+        "actual": "最小0.081mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查9个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_signoff_before",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case4-4layer-industrial-signoff/before_signoff/open_4layer_iot_signoff_before.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1870,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "clearance_track"
+    ],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "焊盘/过孔到线间距",
+        "fatal_rules": [
+          "clearance_track"
+        ],
+        "cost_rules": [],
+        "actual_value": "最小0.081mm",
+        "standard_value": "最小0.1mm",
+        "npth_ring_mm": null,
+        "violations": 1
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "3层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "61.21x38.35mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 1",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.203-0.203mm",
+        "standard": "0.15-6.3mm (3层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.406mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.254mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "error",
+        "actual": "最小0.081mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查9个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "agent_typec_555",
+    "project": "zips2/agent-eda-flow/agent-eda-flow-main/examples/case1-555-typec-breath-led/board_eprj3/typec_555_breath_led.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1664,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "40.89x25.65mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "无线段",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "无走线",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查10个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "blink_baseline",
+    "project": "third_party/aidileide/case1-blink-baseline/blink.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1351,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "11.43x7.87mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 2",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.305mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.660mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.997mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.644mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查3个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "breath555_clean",
+    "project": "third_party/aidileide/_fixtures/breath555-clean/breath555.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 2895,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查42个字符,最小高度0.813/粗细0.127mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 1
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "68.25x32.26mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 16",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.360mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.800/槽长1.200mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.200mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.104mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.155mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.500mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查42个字符,最小高度0.813/粗细0.127mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "doctor_case2",
+    "project": "zips2/jlc-eprj3-doctor/jlc-eprj3-doctor-main/cases/case2_defect_demo/eprj3-example.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1747,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "doctor_case3",
+    "project": "zips2/jlc-eprj3-doctor/jlc-eprj3-doctor-main/cases/case3_diff_pair/eprj3-example.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1899,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "easyeco_case1",
+    "project": "zips2/easyeco/easyeco-main/cases/case1_ldo_replace/project/input.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1924,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "25.65x15.49mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 6",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.305mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.544mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.452mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查5个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "easyeco_case2",
+    "project": "zips2/easyeco/easyeco-main/cases/case2_i2c_remap/project/input.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 2187,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "45.97x28.19mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 9",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.305mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.508mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.207mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.154mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "easyeco_case3",
+    "project": "zips2/easyeco/easyeco-main/cases/case3_dfm_strict/project/uart_dfm_case3.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1710,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "30.73x20.57mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 1",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.813mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.406mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.223mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.154mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.356mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查6个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "edgesense_s3_4l",
+    "project": "zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/examples/case7-edgesense-s3-4layer-pd/board/edgesense-s3-4l.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 8165,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "4层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "80.26x55.12mm",
+        "standard": "3x3 - 663x593mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 117",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-3.200mm",
+        "standard": "0.15-6.3mm (4层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.559mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.800/槽长1.200mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.200mm)",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.152mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.194mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.330mm",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查45个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "forge_e1",
+    "project": "zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e1-defective-board/case_e1_defective_board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 2241,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "60.25x40.25mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 27",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.100mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.000mm, 槽宽0.600/槽长1.000mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.203mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.196mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查20个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "forge_e2",
+    "project": "zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e2-collision-board/case_e2_collision_board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1831,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "40.25x25.25mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 19",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.100mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.000mm, 槽宽0.600/槽长1.000mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.244mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.160mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查11个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "forge_e3",
+    "project": "zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e3-placeholder-board/case_e3_placeholder_board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 2016,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "40.25x25.25mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 19",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.100mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.000mm, 槽宽0.600/槽长1.000mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.244mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.219mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查11个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "gatepilot_case01",
+    "project": "zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case01_typec_ldo_power/muse s31 asuka zerocarrier.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 2580,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "48.15x75.15mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-1.100mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小1.001mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.200mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.250mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.272mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度0.910/粗细0.150mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "gatepilot_case02",
+    "project": "zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case02_buggy_mcu_benchmark/muse s31 asuka zerocarrier.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 7016,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "48.15x75.15mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 174",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-3.000mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.610mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.200mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.214mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.219mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查67个字符,最小高度0.910/粗细0.150mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "gatepilot_case03",
+    "project": "zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case03_s31_voice_carrier_4layer/muse s31 asuka zerocarrier.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 6835,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "48.15x75.15mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 173",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.350-3.000mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.701mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.200mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.214mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.219mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查66个字符,最小高度0.910/粗细0.150mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "gatepilot_wish",
+    "project": "zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/examples/wish_demo/stage_s3/project/WishVoiceDemo.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 2606,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "54.15x82.15mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-2.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小1.001mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.200mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.250mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.272mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度0.910/粗细0.150mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "indusdrive_4l",
+    "project": "zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/examples/case6-indusdrive-4layer-power/board/indusdrive-4l.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 9928,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "4层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "90.17x60.20mm",
+        "standard": "3x3 - 663x593mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 131",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-3.200mm",
+        "standard": "0.15-6.3mm (4层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.559mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.800/槽长1.200mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.500mm, 槽宽0.800/槽长1.200mm)",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.152mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.203mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.183mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.330mm",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查66个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "kicad_migrated",
+    "project": "third_party/aidileide/case3-kicad-migrated-audit/board/easyeda-eprj3-project.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1575,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "1层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "17.27x14.22mm",
+        "standard": "3x3 - 606x510mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.3-6.3mm (单面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.5mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.497mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.192mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查6个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "loadtap_checked",
+    "project": "zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/eval/LoadTap-checked/loadtap.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 2224,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "1层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "17.53x10.92mm",
+        "standard": "3x3 - 606x510mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.3-6.3mm (单面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.5mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线1.202mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.940mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查5个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "loadtap_verified",
+    "project": "zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/eval/LoadTap-verified/loadtap.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 2365,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "1层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "17.53x10.92mm",
+        "standard": "3x3 - 606x510mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "无孔",
+        "standard": "0.3-6.3mm (单面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.864mm",
+        "standard": "最小0.5mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线1.202mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.940mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无插件焊盘",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查5个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "official_example",
+    "project": "third_party/aidileide/case2-official-eprj3-rollback/board/eprj3-example.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1947,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "phys_case1",
+    "project": "zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case1_power_pour_neck/project/project.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1826,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线12.734mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小1.586mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "phys_case2",
+    "project": "zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case2_highspeed_impedance_astar/project/project.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1959,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 1",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.114mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.292mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.723mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "phys_case3",
+    "project": "zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case3_narrow_corridor_rollback/project/project.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1643,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.152mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小1.180mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查13个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "phys_case4",
+    "project": "zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case4_infeasible_lock/project/project.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1807,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.72x24.13mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.914-0.914mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.325mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线12.734mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小1.586mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查12个字符,最小高度1.143/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "prompt_badge_4layer",
+    "project": "third_party/aidileide/case4-4layer-294part-audit/board/prompt-badge-4layer.eprj3",
+    "pcb": "pcb/pcb1.epcb2",
+    "board_name": "pcb1",
+    "elapsed_ms": 70810,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "4层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "96.77x49.78mm",
+        "standard": "3x3 - 663x593mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 380",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.100mm",
+        "standard": "0.15-6.3mm (4层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.500mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.000mm, 槽宽0.600/槽长1.000mm)",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.127mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.158mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.164mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查356个字符,最小高度0.813/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "ra6e2_pcb1",
+    "project": "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 4765,
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "53.59x23.11mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 113",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.508mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.200mm, 槽宽0.600/槽长1.200mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.178mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.102mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.151mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查127个字符,最小高度1.016/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "ra6e2_pcb1_1",
+    "project": "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3",
+    "pcb": "pcb/PCB1_1.epcb2",
+    "board_name": "PCB1_1",
+    "elapsed_ms": 5044,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "clearance_track"
+    ],
+    "mapped_cost_rules": [],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "最小线距",
+        "fatal_rules": [
+          "clearance_track"
+        ],
+        "cost_rules": [],
+        "actual_value": "线对线0.036mm",
+        "standard_value": "最小0.1mm (单双面板)",
+        "npth_ring_mm": null,
+        "violations": 18
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "53.59x23.11mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 113",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-1.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.508mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.200mm, 槽宽0.600/槽长1.200mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.254mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "error",
+        "actual": "线对线0.036mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.113mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "success",
+        "actual": "检查128个字符,最小高度1.016/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "ra6e2_pcb3",
+    "project": "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3",
+    "pcb": "pcb/PCB3.epcb2",
+    "board_name": "PCB3",
+    "elapsed_ms": 3319,
+    "passed": false,
+    "error_count": 1,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查35个字符,最小高度0.381/粗细0.152mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 35
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "56.77x27.30mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "无过孔",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "1.100-1.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.566mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.200mm, 槽宽0.600/槽长1.200mm)",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "无线段",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "符合要求",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "无走线",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.300mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "success",
+        "actual": "无无铜插件焊盘",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查35个字符,最小高度0.381/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "realpasskeyband",
+    "project": "zips/RealPassKeyBand/RealPassKeyBand-main/RealPassKeyBand.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 7429,
+    "passed": false,
+    "error_count": 2,
+    "warning_count": 0,
+    "mapped_fatal_rules": [
+      "via_annular_ring"
+    ],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "无铜插件焊盘焊环",
+        "fatal_rules": [
+          "via_annular_ring"
+        ],
+        "cost_rules": [],
+        "actual_value": "最小0.050mm",
+        "standard_value": "建议≥0.45mm",
+        "npth_ring_mm": 0.05,
+        "violations": 6
+      },
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查50个字符,最小高度0.610/粗细0.152mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 15
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "6层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "30.25x45.25mm",
+        "standard": "3x3 - 656x586mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "0.5oz",
+        "standard": "0.5oz / 1oz / 2oz"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 111",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.300-0.900mm",
+        "standard": "0.15-6.3mm (6层板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.498mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "4个(槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.300mm, 槽宽0.600/槽长1.000mm, 槽宽0.600/槽长1.000mm)",
+        "standard": "最小槽宽0.35mm, 槽长0.7mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.150mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.102mm",
+        "standard": "最小0.09mm (多层板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.151mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.500mm",
+        "standard": "建议≥0.2 / 极限0.15mm(多层板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "error",
+        "actual": "最小0.050mm",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.09mm(多层板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查50个字符,最小高度0.610/粗细0.152mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "specguard_dualldo",
+    "project": "zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case1_Industrial_DualLDO_Board/Case1_Industrial_DualLDO_Board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1995,
+    "passed": false,
+    "error_count": 2,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "无铜插件焊盘焊环",
+        "fatal_rules": [],
+        "cost_rules": [],
+        "actual_value": "最小0.000mm",
+        "standard_value": "建议≥0.45mm",
+        "npth_ring_mm": 0.0,
+        "violations": 4
+      },
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查30个字符,最小高度0.686/粗细0.127mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 30
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.29x28.65mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 4",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-2.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.711mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.467mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.218mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.250mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "error",
+        "actual": "最小0.000mm",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查30个字符,最小高度0.686/粗细0.127mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "specguard_heldout",
+    "project": "zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case3_HeldOut_Domestic_LDO_Board/Case3_HeldOut_Domestic_LDO_Board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1956,
+    "passed": false,
+    "error_count": 2,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "无铜插件焊盘焊环",
+        "fatal_rules": [],
+        "cost_rules": [],
+        "actual_value": "最小0.000mm",
+        "standard_value": "建议≥0.45mm",
+        "npth_ring_mm": 0.0,
+        "violations": 4
+      },
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查14个字符,最小高度0.686/粗细0.127mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 14
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.29x16.71mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 2",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-2.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.711mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.467mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.218mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.250mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "error",
+        "actual": "最小0.000mm",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查14个字符,最小高度0.686/粗细0.127mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  },
+  {
+    "id": "specguard_mosfet",
+    "project": "zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case2_Dual_MOSFET_LoadSwitch_Board/Case2_Dual_MOSFET_LoadSwitch_Board.eprj3",
+    "pcb": "pcb/PCB1.epcb2",
+    "board_name": "PCB1",
+    "elapsed_ms": 1910,
+    "passed": false,
+    "error_count": 2,
+    "warning_count": 0,
+    "mapped_fatal_rules": [],
+    "mapped_cost_rules": [
+      "silk_on_pad"
+    ],
+    "covered_fatal_rules": [
+      "trace_width",
+      "clearance_track",
+      "via_annular_ring"
+    ],
+    "mapped_details": [
+      {
+        "item": "无铜插件焊盘焊环",
+        "fatal_rules": [],
+        "cost_rules": [],
+        "actual_value": "最小0.000mm",
+        "standard_value": "建议≥0.45mm",
+        "npth_ring_mm": 0.0,
+        "violations": 4
+      },
+      {
+        "item": "丝印字符",
+        "fatal_rules": [],
+        "cost_rules": [
+          "silk_on_pad"
+        ],
+        "actual_value": "检查26个字符,最小高度0.686/粗细0.127mm",
+        "standard_value": "高度≥0.8mm, 粗细≥0.15mm",
+        "npth_ring_mm": null,
+        "violations": 26
+      }
+    ],
+    "items": [
+      {
+        "number": 1,
+        "item": "板材类型",
+        "result": "success",
+        "actual": "FR4",
+        "standard": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板"
+      },
+      {
+        "number": 2,
+        "item": "层数",
+        "result": "success",
+        "actual": "2层",
+        "standard": "1-64层"
+      },
+      {
+        "number": 3,
+        "item": "纵横尺寸",
+        "result": "success",
+        "actual": "37.29x28.65mm",
+        "standard": "3x3 - 670x600mm"
+      },
+      {
+        "number": 4,
+        "item": "板厚",
+        "result": "success",
+        "actual": "1.6mm",
+        "standard": "0.4-4.8mm"
+      },
+      {
+        "number": 5,
+        "item": "外层铜厚",
+        "result": "success",
+        "actual": "1oz",
+        "standard": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）"
+      },
+      {
+        "number": 6,
+        "item": "内层铜厚",
+        "result": "success",
+        "actual": "无内层",
+        "standard": "无内层"
+      },
+      {
+        "number": 7,
+        "item": "过孔类型",
+        "result": "success",
+        "actual": "通孔 2",
+        "standard": "仅通孔"
+      },
+      {
+        "number": 8,
+        "item": "钻孔直径",
+        "result": "success",
+        "actual": "0.305-2.200mm",
+        "standard": "0.15-6.3mm (双面板)"
+      },
+      {
+        "number": 9,
+        "item": "过孔/焊盘外径",
+        "result": "success",
+        "actual": "最小0.711mm",
+        "standard": "最小0.25mm"
+      },
+      {
+        "number": 10,
+        "item": "有铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽0.5mm, 槽长1mm"
+      },
+      {
+        "number": 11,
+        "item": "无铜槽孔",
+        "result": "success",
+        "actual": "无槽孔",
+        "standard": "最小槽宽1mm"
+      },
+      {
+        "number": 12,
+        "item": "最小线宽",
+        "result": "success",
+        "actual": "最小0.305mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 13,
+        "item": "最小线距",
+        "result": "success",
+        "actual": "线对线0.665mm",
+        "standard": "最小0.1mm (单双面板)"
+      },
+      {
+        "number": 14,
+        "item": "焊盘/过孔到线间距",
+        "result": "success",
+        "actual": "最小0.350mm",
+        "standard": "最小0.1mm"
+      },
+      {
+        "number": 15,
+        "item": "有铜插件焊盘焊环",
+        "result": "success",
+        "actual": "最小0.250mm",
+        "standard": "建议≥0.25 / 极限0.18mm(双面板)"
+      },
+      {
+        "number": 16,
+        "item": "无铜插件焊盘焊环",
+        "result": "error",
+        "actual": "最小0.000mm",
+        "standard": "建议≥0.45mm"
+      },
+      {
+        "number": 17,
+        "item": "BGA焊盘",
+        "result": "success",
+        "actual": "无BGA焊盘",
+        "standard": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)"
+      },
+      {
+        "number": 18,
+        "item": "丝印字符",
+        "result": "error",
+        "actual": "检查26个字符,最小高度0.686/粗细0.127mm",
+        "standard": "高度≥0.8mm, 粗细≥0.15mm"
+      }
+    ]
+  }
+]

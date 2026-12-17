@@ -64,98 +64,533 @@ boards:
     expected_fatal_rules: []
     notes: "正向合规对照板：0 致命违例"
 
-  # ---- 二、真实开源 LCEDA 导出板人工几何复核集（10 块，MD5 去重，排除 eprj3lens 合成语料） ----
-  # 注：ground_truth_source=manual_senior_review 表示资深工程师按嘉立创公开工艺规范逐条几何复核，
-  #     不冒充官方 JLCDFM 客户端终判；在 docs/CONFUSION_MATRIX.md 中与内置合成基线分栏统计。
+  # ---- 二、真实开源 LCEDA 导出板（10 块；8 块升级为官方开源 DFM 规则扩展实测，2 块保留人工几何复核） ----
+  # 注：ground_truth_source=official_open_source_dfm_extension 表示该板已在 LCEDA Pro 无头命令空间内
+  #     跑完官方开源扩展的 18 项板级 DFM 标准，真值取官方 error 项（原始证据见 official_dfm_evidence）；
+  #     manual_senior_review 表示资深工程师按嘉立创公开工艺规范逐条几何复核，保留原口径。
+  #     两类都如实标注来源，不冒充官方 JLCDFM 客户端终判。
+
   - id: ra6e2_pcb1_1_clearance_fail
     path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules:
       - clearance_track
-    notes: "真实 LCEDA 导出（2L RA6E2 MCU 开发板改版，175 焊盘 / 485 走线）：人工复核确认为异网走线 P112/P111 等铜距 0.051–0.076mm < 0.10mm 致命违例"
+    official_dfm_evidence: data/official_dfm/results/ra6e2_pcb1_1.json
+    notes: "官方 18 项：1 error：最小线距 线对线0.036mm（18 处，fatal clearance_track）；官方判 fatal：clearance_track｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: ra6e2_pcb1
     path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（2L MCU 开发板，175 焊盘 / 485 走线）：人工复核 13 条规则范围内 0 fatal（含 64 项 cost 提醒）"
+    official_dfm_evidence: data/official_dfm/results/ra6e2_pcb1.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: ra6e2_pcb2
     path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB2.epcb2
     profile: auto
     ground_truth_source: manual_senior_review
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（2L MCU 开发板未布线布局版，175 焊盘）：人工复核 0 fatal"
+    notes: "真实 LCEDA 导出布局版（175 焊盘 / 0 铜走线）：文件侧无走线，线距类规则不适用，人工复核 0 fatal。官方扩展实跑结果已隔离——编辑器内该文档为空（0 焊盘 / 0 走线），输出与 PCB1_1 的 18 处 0.036mm 线距逐字相同，属上一块板图元残留，见 data/official_dfm/quarantine/ra6e2_pcb2.json"
 
   - id: ra6e2_pcb3
     path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB3.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（2L MCU 开发板变体，175 焊盘）：人工复核 0 fatal"
+    official_dfm_evidence: data/official_dfm/results/ra6e2_pcb3.json
+    notes: "官方 18 项：1 error：丝印字符 检查35个字符,最小高度0.381/粗细0.152mm（35 处，cost silk_on_pad）；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: prompt_badge_4layer
     path: third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（294 器件 4 层板，719 焊盘 / 2475 走线）：人工复核 0 fatal（52 项 cost）"
+    official_dfm_evidence: data/official_dfm/results/prompt_badge_4layer.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: breath555_clean
     path: third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（2L 555 呼吸灯板，121 焊盘 / 299 走线）：人工复核 0 fatal（17 项 cost）"
+    official_dfm_evidence: data/official_dfm/results/breath555_clean.json
+    notes: "官方 18 项：1 error：丝印字符 检查42个字符,最小高度0.813/粗细0.127mm（1 处，cost silk_on_pad）；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: blink_baseline
     path: third_party/aidileide/case1-blink-baseline/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（2L 最小闪烁板，6 焊盘 / 9 走线）：人工复核 0 fatal（3 项 cost）"
+    official_dfm_evidence: data/official_dfm/results/blink_baseline.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: kicad_migrated_audit
     path: third_party/aidileide/case3-kicad-migrated-audit/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（KiCad 迁移审主板，12 焊盘 / 18 走线）：人工复核 0 fatal"
+    official_dfm_evidence: data/official_dfm/results/kicad_migrated.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: official_eprj3_rollback
     path: third_party/aidileide/case2-official-eprj3-rollback/board/pcb/PCB1.epcb2
     profile: auto
-    ground_truth_source: manual_senior_review
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（25 焊盘 / 2 走线）：人工复核 0 fatal"
+    official_dfm_evidence: data/official_dfm/results/official_example.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库内板，随仓库可复现（https://github.com/aidileide/eprj3-eco-pilot）"
 
   - id: silk_over_pad_real
     path: third_party/eprj3-doctor/silk-over-pad/project/pcb/PCB1.epcb2
     profile: auto
     ground_truth_source: manual_senior_review
     expected_fatal_rules: []
-    notes: "真实 LCEDA 导出（丝印压盘对照板，25 焊盘 / 2 走线）：人工复核 0 fatal（2 项 cost：silk_on_pad）"
+    notes: "真实 LCEDA 导出（丝印压盘对照板，25 焊盘 / 2 走线）：人工复核 0 fatal（2 项 cost：silk_on_pad）；该工程未纳入官方扩展实测清单"
 
-  # ---- 三、待补充官方 JLCDFM 实单标注的真实 EDA 导出板（不计入混淆矩阵指标） ----
+  # ---- 三、官方开源规则扩展实测的仓库外真实板（31 块，见「四」节） ----
+  # 原 3 块 pending_jlcdfm_label 样本经核查为「仅 DOCHEAD+META 的空文档」（301–304 B，0 焊盘 / 0 走线），
+  # 官方任何 DFM 通道都无法分析，已移入文件末尾 excluded_samples，不再占用待标注队列。
+
+  # ---- 四、官方开源 DFM 规则扩展实测（easyeda/eext-jlc-order-dfm-checker, Apache-2.0） ----
+  # 说明：
+  #   * 官方独立 JLCDFM 4.3.8 仅 GUI；LCEDA Pro 公共版 pcb_Dfm.getDfmAvailability() = NOT_PRIVATE。
+  #     因此使用官方开源规则扩展，在 LCEDA Pro 无头命令空间内执行 18 项板级 DFM 标准，
+  #     来源如实标注为 official_open_source_dfm_extension，不冒充 official_jlcdfm。
+  #   * 18 项中只有 4 项可语义映射到 dfm-guard 规则：最小线宽→trace_width、最小线距→clearance_track、
+  #     焊盘/过孔到线间距→clearance_track、插件焊盘焊环→via_annular_ring（过孔焊环的近似映射，已在文档标注）。
+  #     「丝印字符」在 dfm-guard 中归 cost（silk_on_pad），不计 fatal；「无铜插件焊盘焊环」实测环宽 0.000mm
+  #     视为纯 NPTH 机械孔（官方标准本身只是「建议≥0.45mm」），不计 fatal。
+  #   * covered_fatal_rules 声明本板参与 fatal 对比的规则子集，未覆盖规则不参与 FP/FN 统计。
+  #   * 仓库外板：path 以 @cache/ 开头，指向本地缓存根目录（环境变量 DFM_CACHE，默认 ~/.cache/dfm-guard-boards），
+  #     按 notes 中 source 仓库可重新获取；缓存缺失时混淆矩阵标记 skipped_missing，不计入任何指标。
+  #   * 原始 18 项证据：data/official_dfm/results/<id>.json；实测清单：data/official_dfm_manifest.yaml。
+
+  - id: official_agent_emc_faulty
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case2-4layer-mcu-emc-audit/faulty_board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules:
+      - clearance_track
+    official_dfm_evidence: data/official_dfm/results/agent_emc_faulty.json
+    notes: "官方 18 项：1 error：焊盘/过孔到线间距 最小0.051mm（1 处，fatal clearance_track）；官方判 fatal：clearance_track｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_emc_fixed
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case2-4layer-mcu-emc-audit/fixed_board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/agent_emc_fixed.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_rev_a
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case3-industrial-io-spice-handoff/rev_a/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules:
+      - clearance_track
+    official_dfm_evidence: data/official_dfm/results/agent_rev_a.json
+    notes: "官方 18 项：1 error：焊盘/过孔到线间距 最小0.077mm（1 处，fatal clearance_track）；官方判 fatal：clearance_track｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_rev_b
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case3-industrial-io-spice-handoff/rev_b/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/agent_rev_b.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_signoff_after
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case4-4layer-industrial-signoff/after_signoff/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules:
+      - clearance_track
+    official_dfm_evidence: data/official_dfm/results/agent_signoff_after.json
+    notes: "官方 18 项：1 error：焊盘/过孔到线间距 最小0.081mm（1 处，fatal clearance_track）；官方判 fatal：clearance_track｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_signoff_before
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case4-4layer-industrial-signoff/before_signoff/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules:
+      - clearance_track
+    official_dfm_evidence: data/official_dfm/results/agent_signoff_before.json
+    notes: "官方 18 项：1 error：焊盘/过孔到线间距 最小0.081mm（1 处，fatal clearance_track）；官方判 fatal：clearance_track｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_agent_typec_555
+    path: "@cache/zips2/agent-eda-flow/agent-eda-flow-main/examples/case1-555-typec-breath-led/board_eprj3/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/agent_typec_555.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/linxi27667/agent-eda-flow）"
+
+  - id: official_doctor_case2
+    path: "@cache/zips2/jlc-eprj3-doctor/jlc-eprj3-doctor-main/cases/case2_defect_demo/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/doctor_case2.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/682012/jlc-eprj3-doctor）"
+
+  - id: official_doctor_case3
+    path: "@cache/zips2/jlc-eprj3-doctor/jlc-eprj3-doctor-main/cases/case3_diff_pair/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/doctor_case3.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/682012/jlc-eprj3-doctor）"
+
+  - id: official_easyeco_case1
+    path: "@cache/zips2/easyeco/easyeco-main/cases/case1_ldo_replace/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/easyeco_case1.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/xu2007yj/easyeco）"
+
+  - id: official_easyeco_case2
+    path: "@cache/zips2/easyeco/easyeco-main/cases/case2_i2c_remap/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/easyeco_case2.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/xu2007yj/easyeco）"
+
+  - id: official_easyeco_case3
+    path: "@cache/zips2/easyeco/easyeco-main/cases/case3_dfm_strict/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/easyeco_case3.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/xu2007yj/easyeco）"
+
+  - id: official_edgesense_s3_4l
+    path: "@cache/zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/examples/case7-edgesense-s3-4layer-pd/board/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/edgesense_s3_4l.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/aidileide/eprj3-eco-pilot）"
+
+  - id: official_forge_e1
+    path: "@cache/zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e1-defective-board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/forge_e1.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/c123178/jlc-forge-agent）"
+
+  - id: official_forge_e2
+    path: "@cache/zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e2-collision-board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/forge_e2.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/c123178/jlc-forge-agent）"
+
+  - id: official_forge_e3
+    path: "@cache/zips2/jlc-forge-agent/jlc-forge-agent-main/examples/fixtures/case-e3-placeholder-board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/forge_e3.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/c123178/jlc-forge-agent）"
+
+  - id: official_gatepilot_case01
+    path: "@cache/zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case01_typec_ldo_power/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/gatepilot_case01.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/magnetpackk/LCEDA-GatePilot）"
+
+  - id: official_gatepilot_case02
+    path: "@cache/zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case02_buggy_mcu_benchmark/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/gatepilot_case02.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/magnetpackk/LCEDA-GatePilot）"
+
+  - id: official_gatepilot_case03
+    path: "@cache/zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/cases/case03_s31_voice_carrier_4layer/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/gatepilot_case03.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/magnetpackk/LCEDA-GatePilot）"
+
+  - id: official_gatepilot_wish
+    path: "@cache/zips2/LCEDA-GatePilot/LCEDA-GatePilot-main/examples/wish_demo/stage_s3/project/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/gatepilot_wish.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/magnetpackk/LCEDA-GatePilot）"
+
+  - id: official_indusdrive_4l
+    path: "@cache/zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/examples/case6-indusdrive-4layer-power/board/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/indusdrive_4l.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/aidileide/eprj3-eco-pilot）"
+
+  - id: official_loadtap_checked
+    path: "@cache/zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/eval/LoadTap-checked/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/loadtap_checked.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/aidileide/eprj3-eco-pilot）"
+
+  - id: official_loadtap_verified
+    path: "@cache/zips2/eprj3-eco-pilot/eprj3-eco-pilot-main/eval/LoadTap-verified/pcb/pcb1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/loadtap_verified.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/aidileide/eprj3-eco-pilot）"
+
+  - id: official_phys_case1
+    path: "@cache/zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case1_power_pour_neck/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/phys_case1.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/Absurdity233/PhysPCB-Agent）"
+
+  - id: official_phys_case2
+    path: "@cache/zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case2_highspeed_impedance_astar/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/phys_case2.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/Absurdity233/PhysPCB-Agent）"
+
+  - id: official_phys_case3
+    path: "@cache/zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case3_narrow_corridor_rollback/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/phys_case3.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/Absurdity233/PhysPCB-Agent）"
+
+  - id: official_phys_case4
+    path: "@cache/zips2/PhysPCB-Agent/PhysPCB-Agent-main/cases/case4_infeasible_lock/project/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/phys_case4.json
+    notes: "官方 18 项：0 error；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/Absurdity233/PhysPCB-Agent）"
+
+  - id: official_realpasskeyband
+    path: "@cache/zips/RealPassKeyBand/RealPassKeyBand-main/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules:
+      - via_annular_ring
+    official_dfm_evidence: data/official_dfm/results/realpasskeyband.json
+    notes: "官方 18 项：2 error：无铜插件焊盘焊环 最小0.050mm（6 处，fatal via_annular_ring）；丝印字符 检查50个字符,最小高度0.610/粗细0.152mm（15 处，cost silk_on_pad）；官方判 fatal：via_annular_ring｜仓库外板，需 DFM_CACHE（https://github.com/dfsmhfj/RealPassKeyBand）"
+
+  - id: official_specguard_dualldo
+    path: "@cache/zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case1_Industrial_DualLDO_Board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/specguard_dualldo.json
+    notes: "官方 18 项：2 error：无铜插件焊盘焊环 最小0.000mm（4 处，不计 fatal）；丝印字符 检查30个字符,最小高度0.686/粗细0.127mm（30 处，cost silk_on_pad）；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/downsslowly/SpecGuard-EDA）"
+
+  - id: official_specguard_heldout
+    path: "@cache/zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case3_HeldOut_Domestic_LDO_Board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/specguard_heldout.json
+    notes: "官方 18 项：2 error：无铜插件焊盘焊环 最小0.000mm（4 处，不计 fatal）；丝印字符 检查14个字符,最小高度0.686/粗细0.127mm（14 处，cost silk_on_pad）；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/downsslowly/SpecGuard-EDA）"
+
+  - id: official_specguard_mosfet
+    path: "@cache/zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case2_Dual_MOSFET_LoadSwitch_Board/pcb/PCB1.epcb2"
+    profile: auto
+    ground_truth_source: official_open_source_dfm_extension
+    covered_fatal_rules:
+      - trace_width
+      - clearance_track
+      - via_annular_ring
+    expected_fatal_rules: []
+    official_dfm_evidence: data/official_dfm/results/specguard_mosfet.json
+    notes: "官方 18 项：2 error：无铜插件焊盘焊环 最小0.000mm（4 处，不计 fatal）；丝印字符 检查26个字符,最小高度0.686/粗细0.127mm（26 处，cost silk_on_pad）；官方判 fatal：无｜仓库外板，需 DFM_CACHE（https://github.com/downsslowly/SpecGuard-EDA）"
+
+# ---- 五、无法分析的样本（不占用待标注队列，也不计入任何指标） ----
+excluded_samples:
   - id: pending_7vlll_pcb1
     path: third_party/7vLLL/real-case/v1/pcb/PCB1.epcb2
-    profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出最小工程（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"
-
+    status: excluded_empty_document
+    reason: "仅 DOCHEAD+META 的空文档（约 301 B，0 焊盘 / 0 走线），官方 DFM 客户端与开源扩展都无法分析"
   - id: pending_7vlll_pcb2
     path: third_party/7vLLL/real-case/v1/pcb/PCB2.epcb2
-    profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出最小工程（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"
-
+    status: excluded_empty_document
+    reason: "仅 DOCHEAD+META 的空文档（约 304 B，0 焊盘 / 0 走线），官方 DFM 客户端与开源扩展都无法分析"
   - id: pending_kicad_cbb1
     path: third_party/aidileide/case3-kicad-migrated-audit/board/pcb/CBB1.epcb2
-    profile: auto
-    ground_truth_source: pending_jlcdfm_label
-    expected_fatal_rules: null
-    notes: "真实 LCEDA 导出子板模板（待补齐官方 JLCDFM 客户端复核结论，不计入指标）"
+    status: excluded_empty_document
+    reason: "仅 DOCHEAD+META 的空文档（约 303 B，0 焊盘 / 0 走线），官方 DFM 客户端与开源扩展都无法分析"
+  - id: ra6e2_pcb2
+    path: third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB2.epcb2
+    status: excluded_stale_document_state
+    reason: "官方扩展实跑时编辑器内 PCB2 为空文档（0 焊盘 / 0 走线），输出与上一块 PCB1_1 的 18 处 0.036mm 线距逐字相同，判定为图元残留污染；该板真值回退到人工几何复核（文件侧 0 走线）"

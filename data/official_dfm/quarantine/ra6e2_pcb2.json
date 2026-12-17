@@ -1,0 +1,316 @@
+{
+  "id": "ra6e2_pcb2",
+  "project": "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3",
+  "pcb": "pcb/PCB2.epcb2",
+  "board_name": "PCB2",
+  "elapsed_ms": 5935,
+  "official": {
+    "ok": true,
+    "material": "FR4",
+    "thickness": 1.6,
+    "meta": [
+      {
+        "label": "板材",
+        "value": "FR4"
+      },
+      {
+        "label": "板厚",
+        "value": "1.6mm"
+      }
+    ],
+    "result": {
+      "timestamp": 1797521846794,
+      "results": [
+        {
+          "number": 1,
+          "item": "板材类型",
+          "actualValue": "FR4",
+          "standardValue": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板",
+          "result": "success",
+          "description": "板子使用的基材类型(如 FR-4、铝基板、高频板)"
+        },
+        {
+          "number": 2,
+          "item": "层数",
+          "actualValue": "2层",
+          "standardValue": "1-64层",
+          "result": "success",
+          "description": "板子铜层的层数(单层、双层、四层等)"
+        },
+        {
+          "number": 3,
+          "item": "纵横尺寸",
+          "actualValue": "53.59x23.11mm",
+          "standardValue": "3x3 - 670x600mm",
+          "result": "success",
+          "description": "板子纵向的最大距离和横向的最大距离"
+        },
+        {
+          "number": 4,
+          "item": "板厚",
+          "actualValue": "1.6mm",
+          "standardValue": "0.4-4.8mm",
+          "result": "success",
+          "description": "板子成品的总厚度"
+        },
+        {
+          "number": 5,
+          "item": "外层铜厚",
+          "actualValue": "1oz",
+          "standardValue": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）",
+          "result": "success",
+          "violations": [],
+          "description": "板子最外层铜皮的厚度"
+        },
+        {
+          "number": 6,
+          "item": "内层铜厚",
+          "actualValue": "无内层",
+          "standardValue": "无内层",
+          "result": "success",
+          "description": "多层板内部铜层的厚度"
+        },
+        {
+          "number": 7,
+          "item": "过孔类型",
+          "actualValue": "通孔 113",
+          "standardValue": "仅通孔",
+          "result": "success",
+          "violations": [],
+          "description": "过孔的导通方式(通孔、盲孔、埋孔)"
+        },
+        {
+          "number": 8,
+          "item": "钻孔直径",
+          "actualValue": "0.305-1.200mm",
+          "standardValue": "0.15-6.3mm (双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "过孔和焊盘上钻孔的直径"
+        },
+        {
+          "number": 9,
+          "item": "过孔/焊盘外径",
+          "actualValue": "最小0.508mm",
+          "standardValue": "最小0.25mm",
+          "result": "success",
+          "violations": [],
+          "description": "过孔和焊盘外围铜圈的直径"
+        },
+        {
+          "number": 10,
+          "item": "有铜槽孔",
+          "actualValue": "4个(槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.500mm, 槽宽0.600/槽长1.200mm, 槽宽0.600/槽长1.200mm)",
+          "standardValue": "最小槽宽0.5mm, 槽长1mm",
+          "result": "success",
+          "violations": [],
+          "description": "内壁有铜镀层的长条形槽孔"
+        },
+        {
+          "number": 11,
+          "item": "无铜槽孔",
+          "actualValue": "无槽孔",
+          "standardValue": "最小槽宽1mm",
+          "result": "success",
+          "violations": [],
+          "description": "内壁无铜镀层的长条形开槽"
+        },
+        {
+          "number": 12,
+          "item": "最小线宽",
+          "actualValue": "最小0.254mm",
+          "standardValue": "最小0.1mm (单双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "板上走线的最细宽度"
+        },
+        {
+          "number": 13,
+          "item": "最小线距",
+          "actualValue": "线对线0.036mm",
+          "standardValue": "最小0.1mm (单双面板)",
+          "result": "error",
+          "violations": [
+            {
+              "x": 4754.7523249999995,
+              "y": -2839,
+              "id": "e1097",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4786.8023,
+              "y": -2851.5,
+              "id": "e1097",
+              "reason": "线对线距 0.076mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4727.6131000000005,
+              "y": -2815,
+              "id": "e1106",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4742.370075,
+              "y": -2827,
+              "id": "e1115",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5379.3245,
+              "y": -2746.4735,
+              "id": "e1615",
+              "reason": "线对线距 0.066mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4504.29575,
+              "y": -2891.1630250000003,
+              "id": "e4102",
+              "reason": "线对线距 0.075mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4840.59335,
+              "y": -2864,
+              "id": "e4321",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5549.391275,
+              "y": -2845.6781,
+              "id": "e4839",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5536.9589750000005,
+              "y": -2857.6781,
+              "id": "e4847",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5450.876075,
+              "y": -2884.55275,
+              "id": "e4880",
+              "reason": "线对线距 0.053mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5376.324500000001,
+              "y": -2717.7088000000003,
+              "id": "e4947",
+              "reason": "线对线距 0.066mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5388.6245,
+              "y": -2699.64005,
+              "id": "e4955",
+              "reason": "线对线距 0.051mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5075.0012,
+              "y": -2488.251475,
+              "id": "e6406",
+              "reason": "线对线距 0.065mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5085.21415,
+              "y": -2499.724175,
+              "id": "e6417",
+              "reason": "线对线距 0.036mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4263.8147,
+              "y": -2668.3,
+              "id": "e6443",
+              "reason": "线对线距 0.036mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4243.9245,
+              "y": -2644.7732750000005,
+              "id": "e6445",
+              "reason": "线对线距 0.036mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 5116.124500000001,
+              "y": -2571.640575,
+              "id": "e6464",
+              "reason": "线对线距 0.036mm 小于最小值 0.1mm",
+              "type": "spacing"
+            },
+            {
+              "x": 4674.0366,
+              "y": -2621.1,
+              "id": "e6466",
+              "reason": "线对线距 0.036mm 小于最小值 0.1mm",
+              "type": "spacing"
+            }
+          ],
+          "description": "相邻走线之间的最短间距"
+        },
+        {
+          "number": 14,
+          "item": "焊盘/过孔到线间距",
+          "actualValue": "最小0.113mm",
+          "standardValue": "最小0.1mm",
+          "result": "success",
+          "violations": [],
+          "description": "焊盘、过孔与相邻走线之间的间距"
+        },
+        {
+          "number": 15,
+          "item": "有铜插件焊盘焊环",
+          "actualValue": "最小0.300mm",
+          "standardValue": "建议≥0.25 / 极限0.18mm(双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "直插元件焊盘外围的铜环宽度(该层有铜连接)"
+        },
+        {
+          "number": 16,
+          "item": "无铜插件焊盘焊环",
+          "actualValue": "无无铜插件焊盘",
+          "standardValue": "建议≥0.45mm",
+          "result": "success",
+          "violations": [],
+          "description": "直插元件焊盘外围的铜环宽度(该层无铜/隔离)"
+        },
+        {
+          "number": 17,
+          "item": "BGA焊盘",
+          "actualValue": "无BGA焊盘",
+          "standardValue": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)",
+          "result": "success",
+          "violations": [],
+          "description": "BGA 芯片底部锡球焊盘的直径"
+        },
+        {
+          "number": 18,
+          "item": "丝印字符",
+          "actualValue": "检查128个字符,最小高度1.016/粗细0.152mm",
+          "standardValue": "高度≥0.8mm, 粗细≥0.15mm",
+          "result": "success",
+          "violations": [],
+          "description": "板上的丝印文字与符号(白油字符)"
+        }
+      ],
+      "passed": false,
+      "errorCount": 1,
+      "warningCount": 0
+    }
+  },
+  "source": "https://github.com/aidileide/eprj3-eco-pilot",
+  "source_type": "in_repo"
+}

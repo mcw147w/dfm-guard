@@ -5,7 +5,7 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.7.1
+**当前版本：** v0.7.2
 
 [![tests](https://img.shields.io/badge/tests-560%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
@@ -222,7 +222,7 @@ python scripts/doc_consistency_audit.py
 ## 延伸文档与许可证
 
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [15 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
-- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [JLCDFM 混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
+- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 块真值混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
 - 许可证：[Apache-2.0](LICENSE)
 
 ### 评审 FAQ：为什么敢查载流？别查错害人

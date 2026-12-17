@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -53,7 +54,20 @@ def _resolve_profile(geo: Any, requested: str) -> str:
 
 
 SYNTHETIC_SOURCES = {"built_in_synthetic", "official_reference", "case_expect"}
-REAL_BOARD_SOURCES = {"manual_senior_review", "official_jlcdfm"}
+REAL_BOARD_SOURCES = {
+    "manual_senior_review",
+    "official_jlcdfm",
+    "official_open_source_dfm_extension",
+}
+OFFICIAL_SOURCE = "official_open_source_dfm_extension"
+
+# 仓库外真实板缓存根目录（与 scripts/official_open_source_dfm.py 的 --cache-root 对齐）
+CACHE_PREFIX = "@cache/"
+CACHE_ROOT = Path(os.environ.get("DFM_CACHE", str(Path.home() / ".cache" / "dfm-guard-boards")))
+
+# 官方扩展「最小线距」「焊盘/过孔到线间距」对铜距 ≤0（重叠/短路）显式跳过（edgeSpacingMil<=0 且已知网络 → continue），
+# 因此 dfm-guard 报出的重叠类检出对该来源属于「官方口径无法判定」，不计入 FP，单独列示。
+OFFICIAL_SKIP_OVERLAP_RULES = {"clearance_track"}
 
 
 def _summarize_subset(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -91,12 +105,19 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
 
     labeled_rows: list[dict[str, Any]] = []
     pending_rows: list[dict[str, Any]] = []
+    skipped_rows: list[dict[str, Any]] = []
+    excluded_rows: list[dict[str, Any]] = []
     discrepancies: list[dict[str, Any]] = []
 
     for item in entries:
         bid = str(item["id"])
         rel = str(item["path"])
-        p = (ROOT / rel) if not Path(rel).is_absolute() else Path(rel)
+        if rel.startswith(CACHE_PREFIX):
+            p = CACHE_ROOT / rel[len(CACHE_PREFIX):]
+            from_cache = True
+        else:
+            p = (ROOT / rel) if not Path(rel).is_absolute() else Path(rel)
+            from_cache = False
         expected = item.get("expected_fatal_rules")
         gt_src = str(item.get("ground_truth_source") or "unknown")
         notes = str(item.get("notes") or "")
@@ -111,6 +132,15 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
             continue
 
         if not p.exists():
+            if from_cache:
+                # 仓库外板缓存缺失：明确计入 skipped，绝不当作 TN 或静默丢弃
+                skipped_rows.append({
+                    "id": bid,
+                    "path": rel,
+                    "reason": "missing_cache",
+                    "notes": notes,
+                })
+                continue
             raise FileNotFoundError(f"标注清单中的工程文件不存在: {rel}")
 
         geo = _load_board(p)
@@ -121,9 +151,30 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
 
         pred_fatal_rules = sorted({v.rule_id for v in rep.violations if v.severity == Severity.MORTAL})
         exp_fatal_rules = sorted({str(r) for r in expected})
+        covered = [str(r) for r in (item.get("covered_fatal_rules") or [])]
+
+        # 官方 18 项无法判定的 dfm-guard 检出：不计入 FP，单独列示
+        uncovered: list[str] = []
+        out_of_scope: list[str] = []
+        pred_set = set(pred_fatal_rules)
+        if covered:
+            covered_set = set(covered)
+            uncovered = sorted(pred_set - covered_set)
+            pred_set &= covered_set
+            fatal_measured: dict[str, list[float | None]] = {}
+            for v in rep.violations:
+                if v.severity == Severity.MORTAL:
+                    fatal_measured.setdefault(v.rule_id, []).append(v.measured)
+            for rid in sorted(pred_set):
+                vals = fatal_measured.get(rid) or []
+                # 官方「最小线距」「焊盘/过孔到线间距」对重叠（铜距 ≤0）显式跳过，无法判定
+                if rid in OFFICIAL_SKIP_OVERLAP_RULES and vals and all(
+                    m is not None and m <= 0 for m in vals
+                ):
+                    pred_set.discard(rid)
+                    out_of_scope.append(rid)
 
         exp_set = set(exp_fatal_rules)
-        pred_set = set(pred_fatal_rules)
 
         has_exp = len(exp_set) > 0
         has_pred = len(pred_set) > 0
@@ -151,13 +202,15 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
         for r in extra:
             rule_fp[r] += 1
 
-        if missed or extra:
+        if missed or extra or uncovered or out_of_scope:
             discrepancies.append({
                 "id": bid,
                 "path": rel,
                 "profile": prof,
                 "missed_fatal_rules": missed,
                 "extra_fatal_rules": extra,
+                "uncovered_fatal_rules": uncovered,
+                "out_of_scope_fatal_rules": out_of_scope,
                 "notes": notes,
             })
 
@@ -166,8 +219,11 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
             "path": rel,
             "profile": prof,
             "ground_truth_source": gt_src,
+            "covered_fatal_rules": covered,
             "expected_fatal_rules": exp_fatal_rules,
             "predicted_fatal_rules": pred_fatal_rules,
+            "uncovered_fatal_rules": uncovered,
+            "out_of_scope_fatal_rules": out_of_scope,
             "verdict": verdict,
             "missed": missed,
             "extra": extra,
@@ -197,11 +253,30 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
     rule_precision = round(total_rule_tp / (total_rule_tp + total_rule_fp), 4) if (total_rule_tp + total_rule_fp) > 0 else 1.0
     rule_recall = round(total_rule_tp / (total_rule_tp + total_rule_fn), 4) if (total_rule_tp + total_rule_fn) > 0 else 1.0
 
+    for ex in raw.get("excluded_samples") or []:
+        excluded_rows.append({
+            "id": str(ex.get("id")),
+            "path": str(ex.get("path")),
+            "status": str(ex.get("status") or "excluded"),
+            "reason": str(ex.get("reason") or ""),
+        })
+
+    uncovered_rule_set = sorted({
+        r for row in labeled_rows for r in row.get("uncovered_fatal_rules") or []
+    })
+    out_of_scope_boards = [row["id"] for row in labeled_rows if row.get("out_of_scope_fatal_rules")]
+
     gate_pass = (board_fn <= max_fn) and (total_rule_fn <= max_rule_fn) and (fp_rate <= max_fp_rate)
     return {
-        "manifest": str(manifest_path.relative_to(ROOT)) if manifest_path.is_relative_to(ROOT) else str(manifest_path),
+        "manifest": (
+            manifest_path.resolve().relative_to(ROOT).as_posix()
+            if manifest_path.resolve().is_relative_to(ROOT)
+            else str(manifest_path)
+        ),
         "labeled_boards": len(labeled_rows),
         "pending_label_boards": len(pending_rows),
+        "skipped_boards": len(skipped_rows),
+        "excluded_boards": len(excluded_rows),
         "board_level_mortal": {
             "tp": board_tp,
             "fn": board_fn,
@@ -223,6 +298,13 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
             "max_mortal_fp_rate": max_fp_rate,
             "gate_pass": gate_pass,
         },
+        "evaluation_scope": {
+            "cache_prefix": CACHE_PREFIX,
+            "cache_env": "DFM_CACHE",
+            "official_skip_overlap_rules": sorted(OFFICIAL_SKIP_OVERLAP_RULES),
+            "out_of_scope_boards": out_of_scope_boards,
+            "uncovered_rule_ids": uncovered_rule_set,
+        },
         "rule_level_mortal": per_rule,
         "discrepancies": discrepancies,
         "split_summary": {
@@ -235,6 +317,8 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
         },
         "labeled_rows": labeled_rows,
         "pending_rows": pending_rows,
+        "skipped_rows": skipped_rows,
+        "excluded_rows": excluded_rows,
     }
 
 
@@ -242,19 +326,30 @@ def render_markdown(data: dict[str, Any]) -> str:
     bm = data["board_level_mortal"]
     rs = data["rule_level_summary"]
     tgt = data["acceptance_targets"]
+    scope = data.get("evaluation_scope") or {}
     split = data.get("split_summary") or {}
     syn = split.get("synthetic_baseline") or {"boards": 0, "tp": 0, "fn": 0, "fp": 0, "tn": 0, "recall": 1.0, "fp_rate": 0.0}
     real = split.get("real_boards_review") or {"boards": 0, "tp": 0, "fn": 0, "fp": 0, "tn": 0, "recall": 1.0, "fp_rate": 0.0}
     lines = [
-        "# 混淆矩阵评测报告（分栏：合成基线 vs 真实开源板抽检）",
+        "# 混淆矩阵评测报告（分栏：合成基线 vs 真实板官方/人工真值）",
         "",
         f"> 本文档由 `python scripts/confusion_matrix.py --manifest {data['manifest']} --write-md docs/CONFUSION_MATRIX.md` 自动生成。",
         f"> 验收红线：**板级 mortal FN ≤ `{tgt['max_mortal_fn']}`**、**规则级 mortal FN ≤ `{tgt['max_rule_mortal_fn']}`**、**板级 FP Rate < `{tgt['max_mortal_fp_rate']*100:.1f}%`**。",
-        "> **边界与透明度声明**：本报告严格把**内置合成基线**与**真实开源 LCEDA 导出板抽检**分栏统计；真实开源板当前真值来源明确标注为 `manual_senior_review`（资深工程师按嘉立创公开工艺规范逐条几何复核），**不冒充官方 JLCDFM 客户端终判**；待官方 JLCDFM 复核样本标记为 `pending_jlcdfm_label`，**不计入**任何指标。",
+        "> **真值来源分三类，逐板标注 `ground_truth_source`**：",
+        "> 1. `built_in_synthetic` / `official_reference`：内置合成基线与官方 4 层参考板快照；",
+        "> 2. `official_open_source_dfm_extension`：在 LCEDA Pro 无头命令空间内实跑**官方开源规则扩展**"
+        "（[easyeda/eext-jlc-order-dfm-checker](https://github.com/easyeda/eext-jlc-order-dfm-checker)，Apache-2.0，commit `a384a0f`）"
+        "的 18 项板级 DFM 标准，只采信其 `error` 项；原始证据见 `data/official_dfm/results/`。"
+        "官方独立 JLCDFM 客户端 4.3.8 仅提供 GUI，LCEDA Pro 公共版 `pcb_Dfm.getDfmAvailability()` 实测返回 "
+        "`{\"available\": false, \"reason\": \"NOT_PRIVATE\"}`，因此**如实标注来源，不冒充 official_jlcdfm**；",
+        "> 3. `manual_senior_review`：资深工程师按嘉立创公开工艺规范逐条几何复核。",
+        "> **计分口径**：真值只覆盖其来源声明能判定的规则子集（`covered_fatal_rules`）；范围外检出单独列示、不计 FP。"
+        "官方 18 项对铜距 ≤0（重叠/短路）显式跳过，故此类检出按「官方口径无法判定」处理并单列；"
+        "无法分析的样本（空文档、图元残留污染）列入 `excluded_samples`，缓存缺失的仓库外板计入 `skipped`，两者都不参与任何指标。",
         "",
-        "## 〇、分栏总览（合成基线 vs 真实开源板抽检）",
+        "## 〇、分栏总览（合成基线 vs 真实板官方/人工真值）",
         "",
-        "| 指标 | 合成基线 / 官方参考板 | 真实开源板抽检（`manual_senior_review`） | 全量合计 |",
+        "| 指标 | 合成基线 / 官方参考板 | 真实板（官方开源扩展 + 人工复核） | 全量合计 |",
         "|---|---:|---:|---:|",
         f"| 样本板数 | **{syn['boards']}** | **{real['boards']}** | **{data['labeled_boards']}** |",
         f"| 板级 TP（真致命且拦截） | {syn['tp']} | {real['tp']} | **{bm['tp']}** |",
@@ -270,8 +365,10 @@ def render_markdown(data: dict[str, Any]) -> str:
         "",
         "| 指标 | 实测值 |",
         "|---|---:|",
-        f"| 已标注评测板数（内置/参考基线） | **{data['labeled_boards']}** |",
-        f"| 待官方 JLCDFM 标注真板数（未计入统计） | **{data['pending_label_boards']}** |",
+        f"| 已标注评测板数 | **{data['labeled_boards']}** |",
+        f"| 待标注板数（`expected_fatal_rules: null`，不计入统计） | **{data['pending_label_boards']}** |",
+        f"| 缓存缺失跳过板数（`@cache/` 仓库外板，不计入统计） | **{data.get('skipped_boards', 0)}** |",
+        f"| 明确排除样本数（空文档 / 图元残留污染） | **{data.get('excluded_boards', 0)}** |",
         f"| 板级 TP（真有致命项且成功拦截） | **{bm['tp']}** |",
         f"| **板级 FN（整板漏放）** | **{bm['fn']}** |",
         f"| 板级 FP（好板误拦） | **{bm['fp']}** |",
@@ -302,50 +399,89 @@ def render_markdown(data: dict[str, Any]) -> str:
         "",
         "## 二、逐板评测明细（已标注样本）",
         "",
-        "| 板 ID | 工艺预设 | 真值来源 | 官方/真值致命规则 | `dfm-guard` 检出致命规则 | 判定 |",
-        "|---|---|---|---|---|---|",
+        "| 板 ID | 工艺预设 | 真值来源 | 参与比对规则 | 真值致命规则 | `dfm-guard` 致命规则（原始） | 范围外检出（不计 FP） | 判定 |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in data["labeled_rows"]:
         exp_s = ", ".join(r["expected_fatal_rules"]) or "无"
         pred_s = ", ".join(r["predicted_fatal_rules"]) or "无"
+        covered = r.get("covered_fatal_rules") or []
+        cov_s = f"{len(covered)} 条" if covered else "全 13 条"
+        outside = (r.get("uncovered_fatal_rules") or []) + (r.get("out_of_scope_fatal_rules") or [])
+        out_s = ", ".join(outside) or "—"
         lines.append(
-            f"| `{r['id']}` | `{r['profile']}` | `{r['ground_truth_source']}` | {exp_s} | {pred_s} | **{r['verdict']}** |"
+            f"| `{r['id']}` | `{r['profile']}` | `{r['ground_truth_source']}` | {cov_s} | {exp_s} | {pred_s} | {out_s} | **{r['verdict']}** |"
         )
 
-    lines += ["", "## 三、差异与误报/漏报归因", ""]
+    lines += ["", "## 三、口径与覆盖范围（为什么 FP 只按可判定规则计）", ""]
+    lines += [
+        "| 官方 18 项中的检查项 | 映射到 dfm-guard | 说明 |",
+        "|---|---|---|",
+        "| 最小线宽 | `trace_width` | 阈值按铜厚/层数分档，官方与 dfm-guard 同源 |",
+        "| 最小线距（线对线） | `clearance_track` | 官方对铜距 ≤0（重叠）跳过，见下 |",
+        "| 焊盘/过孔到线间距 | `clearance_track` | 官方该项只判焊盘/过孔 ↔ 走线；无「过孔 ↔ 焊盘」项，故 `via_to_pad` 不纳入 |",
+        "| 有铜/无铜插件焊盘焊环 | `via_annular_ring` | 近似映射（dfm-guard 无插件焊环专用规则）；无铜孔环宽实测 0.000mm 视为纯 NPTH 机械孔，不计 fatal |",
+        "| 丝印字符 | `silk_on_pad`（cost） | dfm-guard 判 cost，不参与 fatal 真值 |",
+        "| 其余 12 项（孔径/孔距/阻焊/板边/V-CUT/阻抗等） | 无对应 | 官方产线专用项，超出 15 条内置规则范围 |",
+        "",
+        "- **参与 FP/FN 统计的规则**：`trace_width`、`clearance_track`、`via_annular_ring`（官方 18 项可判定的 3 条）。",
+        f"- **官方对铜距 ≤0 显式跳过**：`{'`、`'.join(scope.get('official_skip_overlap_rules') or [])}` 的重叠类检出按「官方口径无法判定」处理，"
+        f"涉及板：{('`' + '`、`'.join(scope['out_of_scope_boards']) + '`') if scope.get('out_of_scope_boards') else '无'}。"
+        "若强行把这些重叠（短路级）检出计为 FP，板级 FP 将由 "
+        f"{bm['fp']} 变为 {bm['fp'] + len(scope.get('out_of_scope_boards') or [])}，FP Rate 变为 "
+        f"{(len(scope.get('out_of_scope_boards') or []) / max(1, bm['tn'])) * 100:.2f}%"
+        "（两板由 TN 转 FP、TN 同步减 2；重叠铜距是真实短路，dfm-guard 报出并非误报，故不并入 FP）。",
+        f"- **范围外检出规则**：`{'`、`'.join(scope.get('uncovered_rule_ids') or []) or '无'}` —— 这些 dfm-guard fatal 落在官方 18 项覆盖之外，"
+        "本报告不把它们计成 FP，也不声称它们已通过官方验证；它们需要独立复核（内置 15 条规则中有 5 条在本轮官方真值里没有对照项）。",
+        "",
+    ]
+
+    lines += ["## 四、差异与范围外检出归因", ""]
     if not data["discrepancies"]:
-        lines.append("当前已标注样本中 **0 漏报、0 误报**。")
+        lines.append("当前已标注样本中 **0 漏报、0 误报、0 范围外检出**。")
     else:
         lines += [
-            "| 板 ID | 漏报规则 (FN) | 误报规则 (FP) | 备注/归因 |",
-            "|---|---|---|---|",
+            "| 板 ID | 漏报规则 (FN) | 误报规则 (FP) | 范围外检出 | 备注/归因 |",
+            "|---|---|---|---|---|",
         ]
         for d in data["discrepancies"]:
+            outside = (d.get("uncovered_fatal_rules") or []) + (d.get("out_of_scope_fatal_rules") or [])
             lines.append(
                 f"| `{d['id']}` | {', '.join(d['missed_fatal_rules']) or '—'} | "
-                f"{', '.join(d['extra_fatal_rules']) or '—'} | {d['notes']} |"
+                f"{', '.join(d['extra_fatal_rules']) or '—'} | {', '.join(outside) or '—'} | {d['notes']} |"
             )
 
-    if data["pending_rows"]:
+    if data.get("excluded_rows") or data.get("skipped_rows"):
         lines += [
             "",
-            "## 四、待补充官方 JLCDFM 真值队列（扩展至 50–100 块真板）",
+            "## 五、未纳入评测的样本（不影响任何指标）",
             "",
-            "| 板 ID | 工程路径 | 状态 | 备注 |",
+            "| 板 ID | 工程路径 | 状态 | 原因 |",
             "|---|---|---|---|",
         ]
-        for p in data["pending_rows"]:
-            lines.append(f"| `{p['id']}` | `{p['path']}` | `pending_jlcdfm_label` | {p['notes']} |")
+        for p in data.get("excluded_rows") or []:
+            lines.append(f"| `{p['id']}` | `{p['path']}` | `{p['status']}` | {p['reason']} |")
+        for p in data.get("skipped_rows") or []:
+            lines.append(
+                f"| `{p['id']}` | `{p['path']}` | `skipped_missing` | 本地缓存缺失（`{CACHE_PREFIX}` 前缀 + `DFM_CACHE`），重新拉取后可复算 |"
+            )
 
     lines += [
         "",
-        "## 五、复现与扩充方法",
+        "## 六、复现与扩充方法",
         "",
         "```bash",
+        "# 仓库内 16 块（合成 6 + 仓库内真实板 10）：无需额外数据",
         f"python scripts/confusion_matrix.py --manifest {data['manifest']} --strict",
+        "",
+        "# 全量 47 块（另含 31 块仓库外真实板）：先把开源工程缓存到 DFM_CACHE",
+        f"# 默认缓存根：{CACHE_PREFIX} -> $DFM_CACHE（缺省 ~/.cache/dfm-guard-boards）",
+        f"DFM_CACHE=/path/to/dfm-guard-boards python scripts/confusion_matrix.py --manifest {data['manifest']} --strict",
         "```",
         "",
-        "将真实下单板或开源板在嘉立创官方 JLCDFM 跑完后，把致命项列表填入 `data/jlcdfm_ground_truth_template.yaml` 的 `expected_fatal_rules` 字段并重跑上述命令即可刷新混淆矩阵。",
+        "扩充方法：把待测板在官方开源扩展（或官方 JLCDFM 客户端导出报告）跑完后，"
+        "将 `error` 项按 `scripts/official_open_source_dfm.py` 的映射规则填入 "
+        "`data/jlcdfm_ground_truth_template.yaml` 的 `expected_fatal_rules`，并声明 `covered_fatal_rules`，重跑上述命令即可刷新本报告。",
         "",
     ]
     return "\n".join(lines)
@@ -375,7 +511,8 @@ def main() -> int:
         bm = data["board_level_mortal"]
         rs = data["rule_level_summary"]
         print(
-            f"混淆矩阵（已标注 {data['labeled_boards']} 块，待标注 {data['pending_label_boards']} 块）: "
+            f"混淆矩阵（已标注 {data['labeled_boards']} 块，待标注 {data['pending_label_boards']} 块，"
+            f"缓存缺失跳过 {data.get('skipped_boards', 0)} 块，明确排除 {data.get('excluded_boards', 0)} 块）: "
             f"板级 TP={bm['tp']} FN={bm['fn']} FP={bm['fp']} TN={bm['tn']} (Recall={bm['recall']*100:.1f}% FP_rate={bm['fp_rate']*100:.2f}%) | "
             f"规则级 TP={rs['tp']} FN={rs['fn']} FP={rs['fp']} (P={rs['precision']*100:.1f}% R={rs['recall']*100:.1f}%)"
         )

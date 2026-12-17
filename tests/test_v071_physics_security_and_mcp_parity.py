@@ -359,6 +359,47 @@ def test_fixer_physics_routes_and_extension_manifest_contract() -> None:
     assert "window.location.protocol === 'http:'" not in panel
     assert "localHosts" in panel and "'::1'" in panel
 
+    # 4. 官方开源 DFM 扩展映射：纯 NPTH（环宽 0.000mm）不计 fatal；0.050mm 才算致命；线距只映射 clearance_track
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "official_open_source_dfm", REPO_ROOT / "scripts/official_open_source_dfm.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    def _official(item: str, actual: str) -> dict:
+        return {"result": {"results": [{"item": item, "result": "error", "actualValue": actual,
+                                       "standardValue": "x", "violations": [{}]}]}}
+
+    assert mod.map_official_errors(_official("无铜插件焊盘焊环", "最小0.000mm"))[0] == []
+    assert mod.map_official_errors(_official("无铜插件焊盘焊环", "最小0.050mm"))[0] == ["via_annular_ring"]
+    assert mod.map_official_errors(_official("最小线距", "线对线0.036mm"))[0] == ["clearance_track"]
+    assert mod.map_official_errors(_official("焊盘/过孔到线间距", "最小0.051mm"))[0] == ["clearance_track"]
+    assert "via_to_pad" not in mod.COVERED_FATAL_RULES
+
+    # 5. 40 板实跑证据齐全：39 份有效结果 + 1 份隔离 + 真值清单 39 条官方来源、0 条待标注
+    results = sorted((REPO_ROOT / "data/official_dfm/results").glob("*.json"))
+    assert len(results) == 39
+    assert (REPO_ROOT / "data/official_dfm/quarantine/ra6e2_pcb2.json").is_file()
+    summary = json.loads((REPO_ROOT / "data/official_dfm/summary.json").read_text(encoding="utf-8"))
+    assert len(summary) == 39
+    fatal_boards = sorted(r["id"] for r in summary if r["mapped_fatal_rules"])
+    assert fatal_boards == [
+        "agent_emc_faulty", "agent_rev_a", "agent_signoff_after", "agent_signoff_before",
+        "ra6e2_pcb1_1", "realpasskeyband",
+    ]
+    import yaml
+
+    gt = yaml.safe_load((REPO_ROOT / "data/jlcdfm_ground_truth_template.yaml").read_text(encoding="utf-8"))
+    official_rows = [b for b in gt["boards"] if b["ground_truth_source"] == "official_open_source_dfm_extension"]
+    assert len(official_rows) == 39
+    assert all(b.get("covered_fatal_rules") for b in official_rows)
+    assert all((REPO_ROOT / b["official_dfm_evidence"]).is_file() for b in official_rows)
+    assert not [b for b in gt["boards"] if b.get("expected_fatal_rules") is None]
+    assert len(gt["excluded_samples"]) >= 4
+
 
 def test_real_board_mcp_demo_script_runs_clean() -> None:
     env = {**__import__("os").environ, "PYTHONPATH": str(REPO_ROOT / "src"), "PYTHONUTF8": "1"}

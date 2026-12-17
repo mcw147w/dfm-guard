@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.2] - 2026-12-17
+
+### Added
+- **官方开源 DFM 规则扩展 40 板实跑对账**：vendor 官方 Apache-2.0 扩展 [`easyeda/eext-jlc-order-dfm-checker`](https://github.com/easyeda/eext-jlc-order-dfm-checker)（commit `a384a0f`）到 `third_party/eext-jlc-order-dfm-checker/`，新增 `scripts/official_open_source_dfm.py`（`run` / `summarize` / `map` 三个子命令）与实测清单 `data/official_dfm_manifest.yaml`，在 LCEDA Pro 无头命令空间内跑完 **40 块真实/开源 EDA 导出板**的 18 项板级 DFM 标准，原始证据落盘 `data/official_dfm/results/*.json`（39 份有效 + 1 份隔离）。
+- **真值清单扩容至 47 块**：`data/jlcdfm_ground_truth_template.yaml` 新增 39 条 `official_open_source_dfm_extension` 真值（8 条原地升级仓库内板 + 31 条仓库外开源板），新增 `covered_fatal_rules` 与 `official_dfm_evidence` 字段，并新增 `excluded_samples` 段。
+- **`scripts/confusion_matrix.py` 支持 `@cache/` 仓库外板**：`DFM_CACHE` 环变量（默认 `~/.cache/dfm-guard-boards`）解析缓存路径，缓存缺失计入 `skipped_missing`（绝不当 TN）；按 `covered_fatal_rules` 限定参与比对的规则子集，范围外检出单独列示；报告新增「口径与覆盖范围」「未纳入评测的样本」两节与逐板范围外检出列。
+
+### Fixed
+- **无铜插件焊盘焊环误判 fatal**：官方扩展对纯 NPTH 孔报 `0.000mm` 环宽（官方标准本身只是「建议 ≥0.45mm」），原映射会把 `specguard_*` 三块好板凭空算成 3 条漏报；现按实测环宽 ≤`0.001mm` 视为合法机械孔，不计 fatal。
+- **`ra6e2_pcb2` 官方结果污染**：该 PCB 在 LCEDA 工程内为空文档（编辑器实测 0 焊盘 / 0 走线），文件侧 175 焊盘未被工程引用，实跑结果与上一块 `PCB1_1` 的 18 处 `0.036mm` 线距逐字相同；原始 JSON 移入 `data/official_dfm/quarantine/`，清单标记 `quarantined: true`，真值回退人工几何复核，不再制造假 FN。
+- **3 块 `pending_jlcdfm_label` 空文档样本**：实测仅 `DOCHEAD+META`（301–304 B、0 焊盘 / 0 走线），任何官方通道都无法分析，移入 `excluded_samples`（`excluded_empty_document`），不再占用待标注队列。
+
+### Changed
+- 混淆矩阵统计口径改为「真值来源可判定的规则子集」：官方 18 项可映射 3 条 fatal（`trace_width` / `clearance_track` / `via_annular_ring`），`via_to_pad` 因官方无「过孔↔焊盘」项不再纳入；官方对铜距 ≤0（重叠/短路）显式跳过的 2 块板（`agent_rev_b` / `phys_case2`）单列，不计 FP（若强计 FP，FP Rate 为 5.26%）。
+- `docs/CONFUSION_MATRIX.md` 重新生成（47 块已标注 / 0 待标注 / 4 块明确排除：板级 TP=9 FN=0 FP=0 TN=38）；`docs/OFFICIAL_PARITY.md` 新增第五节「官方开源 DFM 规则扩展 40 板实跑对账」（`NOT_PRIVATE` 证据、映射口径、结果归因、隔离记录）。
+- 版本统一升级至 **v0.7.2**（`pyproject.toml` / `dfm_agent.__version__` / 扩展 `extension.json` / `package.json` / 文档 / 预生成演示页）。
+
 ## [0.7.1] - 2026-12-17
 
 ### Added

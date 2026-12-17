@@ -1,0 +1,401 @@
+{
+  "id": "specguard_mosfet",
+  "project": "zips2/SpecGuard-EDA/SpecGuard-EDA-main/cases/Case2_Dual_MOSFET_LoadSwitch_Board/Case2_Dual_MOSFET_LoadSwitch_Board.eprj3",
+  "pcb": "pcb/PCB1.epcb2",
+  "board_name": "PCB1",
+  "elapsed_ms": 1910,
+  "official": {
+    "ok": true,
+    "material": "FR4",
+    "thickness": 1.6,
+    "meta": [
+      {
+        "label": "板材",
+        "value": "FR4"
+      },
+      {
+        "label": "板厚",
+        "value": "1.6mm"
+      }
+    ],
+    "result": {
+      "timestamp": 1797522712351,
+      "results": [
+        {
+          "number": 1,
+          "item": "板材类型",
+          "actualValue": "FR4",
+          "standardValue": "FR4 / HDI板 / 高频板 / 铝基板 / 铜基板",
+          "result": "success",
+          "description": "板子使用的基材类型(如 FR-4、铝基板、高频板)"
+        },
+        {
+          "number": 2,
+          "item": "层数",
+          "actualValue": "2层",
+          "standardValue": "1-64层",
+          "result": "success",
+          "description": "板子铜层的层数(单层、双层、四层等)"
+        },
+        {
+          "number": 3,
+          "item": "纵横尺寸",
+          "actualValue": "37.29x28.65mm",
+          "standardValue": "3x3 - 670x600mm",
+          "result": "success",
+          "description": "板子纵向的最大距离和横向的最大距离"
+        },
+        {
+          "number": 4,
+          "item": "板厚",
+          "actualValue": "1.6mm",
+          "standardValue": "0.4-4.8mm",
+          "result": "success",
+          "description": "板子成品的总厚度"
+        },
+        {
+          "number": 5,
+          "item": "外层铜厚",
+          "actualValue": "1oz",
+          "standardValue": "（1oz，2oz，2.5oz，3.5oz，4.5oz，5oz，6oz）",
+          "result": "success",
+          "violations": [],
+          "description": "板子最外层铜皮的厚度"
+        },
+        {
+          "number": 6,
+          "item": "内层铜厚",
+          "actualValue": "无内层",
+          "standardValue": "无内层",
+          "result": "success",
+          "description": "多层板内部铜层的厚度"
+        },
+        {
+          "number": 7,
+          "item": "过孔类型",
+          "actualValue": "通孔 2",
+          "standardValue": "仅通孔",
+          "result": "success",
+          "violations": [],
+          "description": "过孔的导通方式(通孔、盲孔、埋孔)"
+        },
+        {
+          "number": 8,
+          "item": "钻孔直径",
+          "actualValue": "0.305-2.200mm",
+          "standardValue": "0.15-6.3mm (双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "过孔和焊盘上钻孔的直径"
+        },
+        {
+          "number": 9,
+          "item": "过孔/焊盘外径",
+          "actualValue": "最小0.711mm",
+          "standardValue": "最小0.25mm",
+          "result": "success",
+          "violations": [],
+          "description": "过孔和焊盘外围铜圈的直径"
+        },
+        {
+          "number": 10,
+          "item": "有铜槽孔",
+          "actualValue": "无槽孔",
+          "standardValue": "最小槽宽0.5mm, 槽长1mm",
+          "result": "success",
+          "violations": [],
+          "description": "内壁有铜镀层的长条形槽孔"
+        },
+        {
+          "number": 11,
+          "item": "无铜槽孔",
+          "actualValue": "无槽孔",
+          "standardValue": "最小槽宽1mm",
+          "result": "success",
+          "violations": [],
+          "description": "内壁无铜镀层的长条形开槽"
+        },
+        {
+          "number": 12,
+          "item": "最小线宽",
+          "actualValue": "最小0.305mm",
+          "standardValue": "最小0.1mm (单双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "板上走线的最细宽度"
+        },
+        {
+          "number": 13,
+          "item": "最小线距",
+          "actualValue": "线对线0.665mm",
+          "standardValue": "最小0.1mm (单双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "相邻走线之间的最短间距"
+        },
+        {
+          "number": 14,
+          "item": "焊盘/过孔到线间距",
+          "actualValue": "最小0.350mm",
+          "standardValue": "最小0.1mm",
+          "result": "success",
+          "violations": [],
+          "description": "焊盘、过孔与相邻走线之间的间距"
+        },
+        {
+          "number": 15,
+          "item": "有铜插件焊盘焊环",
+          "actualValue": "最小0.250mm",
+          "standardValue": "建议≥0.25 / 极限0.18mm(双面板)",
+          "result": "success",
+          "violations": [],
+          "description": "直插元件焊盘外围的铜环宽度(该层有铜连接)"
+        },
+        {
+          "number": 16,
+          "item": "无铜插件焊盘焊环",
+          "actualValue": "最小0.000mm",
+          "standardValue": "建议≥0.45mm",
+          "result": "error",
+          "violations": [
+            {
+              "x": 80,
+              "y": 80,
+              "id": "4e2074d201cd5d5b",
+              "reason": "焊环 0.000mm 小于建议 0.45mm",
+              "type": "pad"
+            },
+            {
+              "x": 80,
+              "y": 1040,
+              "id": "a85d81c76400b95f",
+              "reason": "焊环 0.000mm 小于建议 0.45mm",
+              "type": "pad"
+            },
+            {
+              "x": 1380,
+              "y": 80,
+              "id": "eac8b7258baec352",
+              "reason": "焊环 0.000mm 小于建议 0.45mm",
+              "type": "pad"
+            },
+            {
+              "x": 1380,
+              "y": 1040,
+              "id": "2fac1c7683ba14ee",
+              "reason": "焊环 0.000mm 小于建议 0.45mm",
+              "type": "pad"
+            }
+          ],
+          "description": "直插元件焊盘外围的铜环宽度(该层无铜/隔离)"
+        },
+        {
+          "number": 17,
+          "item": "BGA焊盘",
+          "actualValue": "无BGA焊盘",
+          "standardValue": "直径≥0.2 / 到线≥0.1mm(双面板,仅限沉金工艺)",
+          "result": "success",
+          "violations": [],
+          "description": "BGA 芯片底部锡球焊盘的直径"
+        },
+        {
+          "number": 18,
+          "item": "丝印字符",
+          "actualValue": "检查26个字符,最小高度0.686/粗细0.127mm",
+          "standardValue": "高度≥0.8mm, 粗细≥0.15mm",
+          "result": "error",
+          "violations": [
+            {
+              "x": 172,
+              "y": 1048,
+              "id": "7badf9f7cec7d800",
+              "reason": "字符 高度0.965/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1295,
+              "y": 1046,
+              "id": "f5d08d77393bb4a7",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 365,
+              "y": 956,
+              "id": "4788548eb9bb39ad",
+              "reason": "字符 高度0.762/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 877,
+              "id": "6f530d15c64e5e3b",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 777,
+              "id": "5228bcbff1f71c73",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 677,
+              "id": "20ea84ecc6d85d4c",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1220,
+              "y": 827,
+              "id": "f8c54951c598ec27",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1220,
+              "y": 727,
+              "id": "edeb95d16c220fb7",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 365,
+              "y": 490,
+              "id": "24bff2aef74bb7bd",
+              "reason": "字符 高度0.762/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 411,
+              "id": "66e2154b1cb67dbc",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 311,
+              "id": "5f94885d4454df55",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 232,
+              "y": 211,
+              "id": "c121d5a27f5195f1",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1220,
+              "y": 361,
+              "id": "481390c124445474",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1220,
+              "y": 261,
+              "id": "fc11800d9d2b45af",
+              "reason": "字符 高度0.686/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 495,
+              "y": 901,
+              "id": "7c4e736a3f2e0172e18",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 495,
+              "y": 435,
+              "id": "003b0fb9953925d5e18",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 170,
+              "y": 945,
+              "id": "88a51c2942e39ec1e2",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1285,
+              "y": 896,
+              "id": "91ed66203e0cd841e9",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 170,
+              "y": 479,
+              "id": "a8817577947e94c7e2",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 1285,
+              "y": 430,
+              "id": "93236642e2367e40e9",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 735,
+              "y": 871,
+              "id": "745c1e192e211ea9e19",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 735,
+              "y": 405,
+              "id": "f414ab23ba7296ede19",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 460,
+              "y": 827,
+              "id": "3f295b398cb43f93e16",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 548,
+              "y": 719,
+              "id": "c6e08c3580ac637fe16",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 460,
+              "y": 361,
+              "id": "6faeca5f15ebd5e7e16",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            },
+            {
+              "x": 548,
+              "y": 253,
+              "id": "1444fddec4964b52e16",
+              "reason": "字符 高度0.737/粗细0.127mm 小于 高度0.8/粗细0.15mm",
+              "type": "string"
+            }
+          ],
+          "description": "板上的丝印文字与符号(白油字符)"
+        }
+      ],
+      "passed": false,
+      "errorCount": 2,
+      "warningCount": 0
+    }
+  },
+  "source": "https://github.com/downsslowly/SpecGuard-EDA",
+  "source_type": "external_repo"
+}

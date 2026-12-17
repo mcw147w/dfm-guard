@@ -1,6 +1,6 @@
 {
   "name": "lceda-dfm-guard",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "EasyEDA Pro (.eext) companion extension for dfm-guard local bridge & interactive workbench",
   "license": "Apache-2.0",
   "scripts": {

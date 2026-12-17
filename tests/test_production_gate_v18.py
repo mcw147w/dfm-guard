@@ -74,8 +74,14 @@ def test_v18_vertical_slot_annular_ring_and_fix_hint() -> None:
 def test_v18_pending_real_board_queue_excludes_eprj3lens_synthetic() -> None:
     manifest = yaml.safe_load((ROOT / "data" / "jlcdfm_ground_truth_template.yaml").read_text(encoding="utf-8"))
     pending = [b for b in manifest["boards"] if b.get("ground_truth_source") == "pending_jlcdfm_label"]
-    assert len(pending) >= 3
-    for b in pending:
+    excluded = manifest.get("excluded_samples") or []
+    # 待标注队列已清零：原 3 块 pending 空文档经实测无法分析，转入 excluded_samples（必须留痕）
+    assert len(pending) == 0
+    assert len(excluded) >= 3
+    excluded_ids = {str(b.get("id")) for b in excluded}
+    for bid in ("pending_7vlll_pcb1", "pending_7vlll_pcb2", "pending_kicad_cbb1"):
+        assert bid in excluded_ids, f"{bid} 必须留在 excluded_samples 留痕"
+    for b in pending + excluded:
         p = ROOT / b["path"]
         assert p.exists(), f"真板路径缺失: {b['path']}"
         first_line = p.read_text(encoding="utf-8", errors="ignore").splitlines()[0]

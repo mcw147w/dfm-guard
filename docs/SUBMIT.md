@@ -60,7 +60,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 # 2. 确认环境
 $env:PYTHONPATH = "$PWD\src"
 python --version                # 3.10+
-dfm-guard version               # dfm-guard 0.7.1
+dfm-guard version               # dfm-guard 0.7.2
 
 # 3. 确认测试全绿（视频里要展示）
 python -m pytest tests/ -q      # 552 passed, 8 skipped (clean .[dev]) / 553 passed, 7 skipped (with .[dev,bench]) — 560 collected
