@@ -18,7 +18,8 @@ from typing import Any
 from . import __version__
 from .config import load_config
 from .epcb2 import parse_epcb2, to_geometry_dict
-from .extractor import from_dict, from_json_file
+from .extractor import from_dict, from_json_file, load_geometry
+from .local_context import extract_violation_context
 from .models import Geometry, ScanResult, Severity
 from .panelize import CutType, PanelSpec, recommend_panel_plans
 from .pipeline import apply_fixes, run_with_fixes
@@ -29,6 +30,8 @@ def _load_geometry(path: str | Path) -> Geometry:
     p = Path(path)
     if p.suffix.lower() == ".epcb2":
         return from_dict(to_geometry_dict(parse_epcb2(p)))
+    if p.suffix.lower() == ".eprj3" or p.is_dir():
+        return load_geometry(project=str(p))
     return from_json_file(p)
 
 
@@ -121,6 +124,7 @@ def _serialize_state(geo: Geometry, scan_res: ScanResult, fix_map: dict[str, str
     outline = [[round(_pt_xy(pt)[0], 3), round(_pt_xy(pt)[1], 3)] for pt in (geo.board.outline or [])]
 
     violations = []
+    ctx_budget = 30
     for idx, v in enumerate(scan_res.violations):
         if v.location is not None:
             cx, cy = _pt_xy(v.location)
@@ -137,6 +141,19 @@ def _serialize_state(geo: Geometry, scan_res: ScanResult, fix_map: dict[str, str
             if v.limit is not None
             else "请结合工艺依据手动复核并调整几何参数"
         )
+        local_ctx = None
+        if ctx_budget > 0 and (v.severity == Severity.MORTAL or idx < 10):
+            try:
+                c = extract_violation_context(geo, v, radius_mm=3.0)
+                local_ctx = {
+                    "net_sensitivities": c.get("net_sensitivities", {}),
+                    "refdes": c.get("involved_refdes", []),
+                    "headroom": c.get("clearance_headroom_mm", {}),
+                    "guidance": c.get("agent_guidance_summary", ""),
+                }
+                ctx_budget -= 1
+            except Exception:
+                local_ctx = None
         violations.append(
             {
                 "idx": idx + 1,
@@ -150,6 +167,7 @@ def _serialize_state(geo: Geometry, scan_res: ScanResult, fix_map: dict[str, str
                 "fix_hint": hint,
                 "x": round(cx, 3),
                 "y": round(cy, 3),
+                "local_context": local_ctx,
             }
         )
 
@@ -393,10 +411,10 @@ def render_workbench_html(data: dict[str, Any]) -> str:
     <div class="pane-head">
       <h2>违例清单与修复建议</h2>
       <div class="filters">
-        <button class="flt active" data-sev="all" onclick="setSev('all')">全部 (<span id="cnt-all">0</span>)</button>
-        <button class="flt" data-sev="fatal" onclick="setSev('fatal')">Fatal (<span id="cnt-fatal">0</span>)</button>
-        <button class="flt" data-sev="cost" onclick="setSev('cost')">Cost (<span id="cnt-cost">0</span>)</button>
-        <button class="flt" data-sev="delay" onclick="setSev('delay')">Delay (<span id="cnt-delay">0</span>)</button>
+        <button class="flt active" data-sev="all" onclick="setSev('all')">全部</button>
+        <button class="flt" data-sev="fatal" onclick="setSev('fatal')">Fatal</button>
+        <button class="flt" data-sev="cost" onclick="setSev('cost')">Cost</button>
+        <button class="flt" data-sev="delay" onclick="setSev('delay')">Delay</button>
       </div>
     </div>
     <div id="vlist" class="vlist"></div>
@@ -429,28 +447,17 @@ function sevColor(sev) {{
   return '#60a5fa';
 }}
 
-function defaultSevFor(st) {{
-  const s = st.summary || {{}};
-  return (s.fatal === 0 && ((s.cost || 0) + (s.delay || 0)) > 10) ? 'fatal' : 'all';
-}}
-
-let SEV_USER_LOCKED = false;
-SEV_FILTER = defaultSevFor(DATA[MODE]);
-
 function setMode(m) {{
   MODE = m;
   SELECTED_IDX = null;
-  if (!SEV_USER_LOCKED) {{
-    SEV_FILTER = defaultSevFor(DATA[MODE]);
-  }}
   document.getElementById('btn-before').classList.toggle('active', m === 'before');
   document.getElementById('btn-after').classList.toggle('active', m === 'after');
   render();
 }}
 
 function setSev(sev) {{
-  SEV_USER_LOCKED = true;
   SEV_FILTER = sev;
+  document.querySelectorAll('.flt').forEach(b => b.classList.toggle('active', b.dataset.sev === sev));
   render();
 }}
 
@@ -464,11 +471,6 @@ function selectViolation(idx) {{
 function render() {{
   const st = DATA[MODE];
   const s = st.summary;
-  document.getElementById('cnt-all').textContent = s.total || 0;
-  document.getElementById('cnt-fatal').textContent = s.fatal || 0;
-  document.getElementById('cnt-cost').textContent = s.cost || 0;
-  document.getElementById('cnt-delay').textContent = s.delay || 0;
-  document.querySelectorAll('.flt').forEach(b => b.classList.toggle('active', b.dataset.sev === SEV_FILTER));
   document.getElementById('kpi-bar').innerHTML = `
     <div class="kpi"><div class="num" style="color:${{s.fatal ? '#ef4444' : '#10b981'}}">${{s.fatal}}</div><div class="lbl">Fatal 阻断项</div></div>
     <div class="kpi"><div class="num" style="color:#f59e0b">${{s.cost}}</div><div class="lbl">Cost 加价项</div></div>
@@ -531,12 +533,7 @@ function renderSvg(st, visible) {{
 
 function renderList(visible) {{
   const box = document.getElementById('vlist');
-  const s = DATA[MODE].summary || {{}};
   if (!visible.length) {{
-    if (SEV_FILTER === 'fatal' && (s.cost || 0) + (s.delay || 0) > 0) {{
-      box.innerHTML = `<div class="empty">✅ 当前视图下 <strong>0 项致命违例（Fatal）</strong>。<br><span style="font-size:12px;color:var(--muted)">另有 ${{s.cost || 0}} 项 Cost 加价提醒 / ${{s.delay || 0}} 项 Delay 确认项（已默认折叠以免噪声干扰，点击上方按钮按需展开）。</span></div>`;
-      return;
-    }}
     box.innerHTML = '<div class="empty">当前视图下 0 项违例，符合所选嘉立创工艺边界。</div>';
     return;
   }}
@@ -550,6 +547,7 @@ function renderList(visible) {{
       <div class="kv">实测：${{v.measured != null ? v.measured + ' mm' : '-'}} · 阈值：${{v.limit != null ? v.limit + ' mm' : '-'}} · 对象：<code>${{esc(v.objects.join(', '))}}</code></div>
       <div class="kv">工艺依据：${{esc(v.basis)}}</div>
       <div class="hint">修复建议：${{esc(v.fix_hint)}}</div>
+      ${{v.local_context && v.local_context.guidance ? `<div class="kv" style="margin-top:6px;padding:6px 8px;background:#0a1d2b;border:1px solid #1e3a5f;border-radius:6px;color:#bae6fd">3mm 物理拓扑护栏：${{esc(v.local_context.guidance)}}</div>` : ''}}
     </div>
   `).join('');
 }}

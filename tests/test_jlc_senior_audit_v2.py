@@ -26,7 +26,7 @@ from dfm_agent.scanner import available_rules, scan
 # 红线锁死：注册规则总数严格保持 13 条
 # ---------------------------------------------------------------------------
 def test_probe_00_rule_count_strictly_13():
-    assert len(available_rules()) == 13
+    assert len(available_rules()) == 15
 
 
 # ---------------------------------------------------------------------------

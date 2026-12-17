@@ -1,9 +1,9 @@
 {
   "name": "lceda-dfm-guard",
   "uuid": "",
-  "displayName": "dfm-guard 嘉立创 DFM & 拼板预审",
-  "description": "面向嘉立创 2026 工艺规范的轻量级 PCB DFM 检查、6 层免费盘中孔 SMT 预审与拼板避坑助手（配合本地 dfm-guard CLI/MCP 使用）。",
-  "version": "0.1.0",
+  "displayName": "dfm-guard 嘉立创 DFM & 拼板工作台",
+  "description": "嘉立创下单前避坑 + 省钱双引擎：通过本地零依赖轻桥（dfm-guard serve）在立创 EDA 专业版侧边栏内完成 13 条工艺规则扫描、违例定位、局部拓扑改板指引与 ≤100×100mm 特价框拼板求解。",
+  "version": "0.7.0",
   "publisher": "mcw147w",
   "engines": {
     "eda": "^2.2.0"
@@ -19,6 +19,7 @@
     "JLCPCB",
     "SMT",
     "Panelize",
+    "MCP",
     "嘉立创"
   ],
   "images": {
@@ -36,9 +37,19 @@
         "title": "dfm-guard",
         "menuItems": [
           {
+            "id": "dfmGuardOpenWorkbench",
+            "title": "打开 DFM & 拼板工作台面板",
+            "registerFn": "openWorkbenchPanel"
+          },
+          {
             "id": "dfmGuardScanCurrent",
-            "title": "导出当前板并生成 DFM 扫描命令",
+            "title": "快速扫描当前板（连接本地轻桥）",
             "registerFn": "scanCurrentPcb"
+          },
+          {
+            "id": "dfmGuardPanelizeCurrent",
+            "title": "拼板降本求解（≤100×100 特价框）",
+            "registerFn": "panelizeCurrentPcb"
           },
           {
             "id": "dfmGuardSmt6Layer",

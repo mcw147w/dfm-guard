@@ -22,9 +22,9 @@ class TestSkillContract:
     def test_skill_lists_all_13_registered_rules(self):
         skill_txt = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         registered = {r["id"] for r in available_rules()}
-        assert len(registered) == 13
+        assert len(registered) == 15
         # 限定在「12 条规则速查」小节内提取表格第一列规则 ID
-        sec = skill_txt.split("### 13 条规则速查", 1)[1].split("### 三个内置案例", 1)[0]
+        sec = skill_txt.split("### 15 条规则速查", 1)[1].split("### 三个内置案例", 1)[0]
         in_table = set(re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", sec, flags=re.M))
         assert in_table == registered, f"SKILL.md 规则表差异: {registered ^ in_table}"
 

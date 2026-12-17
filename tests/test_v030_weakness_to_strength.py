@@ -175,7 +175,7 @@ def test_wp4_custom_rules_dir_and_builtin_13_invariant(tmp_path: Path) -> None:
     from dfm_agent.rules.custom import load_custom_rules
     from dfm_agent.scanner import available_rules
 
-    assert len(available_rules()) == 13
+    assert len(available_rules()) == 15
 
     rdir = tmp_path / "custom_rules"
     rdir.mkdir()
@@ -203,13 +203,13 @@ class CompanyMaxViaCountRule(Rule):
     loaded = load_custom_rules(rdir)
     assert [r.id for r in loaded] == ["company_demo_via_cap"]
     # 即使自定义文件误用了 @register，全局内置规则数仍必须严格保持 13 条
-    assert len(available_rules()) == 13
+    assert len(available_rules()) == 15
 
     # CLI rules --rules-dir
     p_rules = _cli("rules", "--rules-dir", str(rdir), "--json")
     assert p_rules.returncode == 0, p_rules.stderr
     rdata = json.loads(p_rules.stdout)
-    assert rdata["count"] == 14
+    assert rdata["count"] == 16
     assert any(r["id"] == "company_demo_via_cap" for r in rdata["rules"])
 
     # CLI scan --rules-dir
@@ -245,3 +245,83 @@ class CompanyMaxViaCountRule(Rule):
     for r in available_rules():
         assert r["id"] in cov_md, f"COVERAGE_MATRIX.md 缺少内置规则 {r['id']}"
     assert "--rules-dir" in cov_md
+
+
+# ---------------------------------------------------------------------------
+# v0.3.1: Windows 默认 git clone 260 字符路径安全门禁
+# ---------------------------------------------------------------------------
+
+def test_v031_windows_max_path_git_clone_safe() -> None:
+    """全仓相对路径不得超过 120 字符，避免 Windows 默认 git clone 报 Filename too long。"""
+    too_long: list[tuple[int, str]] = []
+    skip_dirs = {".git", ".pytest_cache", "__pycache__", "out"}
+    for p in ROOT.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(ROOT)
+        if any(part in skip_dirs for part in rel.parts):
+            continue
+        s = rel.as_posix()
+        if len(s) > 120:
+            too_long.append((len(s), s))
+    assert not too_long, f"存在超 120 字符相对路径（Windows git clone 风险）: {too_long[:5]}"
+
+
+# ---------------------------------------------------------------------------
+# v0.3.2: MANUAL/fatal 违例局部物理拓扑上下文 + MCP dfm_local_context
+# ---------------------------------------------------------------------------
+
+def test_v032_local_context_differential_and_directions() -> None:
+    from dfm_agent.local_context import extract_violation_context
+    from dfm_agent.models import Board, Geometry, Pad, Severity, Via, Violation
+
+    # U2 的 USB_DP 焊盘在 (10, 10)，左侧 (8.5, 10) 有 GND 过孔阻挡，右侧空旷
+    geo = Geometry(
+        board=Board(width=50.0, height=40.0),
+        pads=[
+            Pad(id="P1", net="USB_DP", x=10.0, y=10.0, w=0.6, h=0.6, component="U2"),
+            Pad(id="P2", net="USB_DM", x=10.0, y=10.7, w=0.6, h=0.6, component="U2"),
+        ],
+        vias=[
+            Via(id="V_GND", net="GND", x=8.8, y=10.0, drill=0.3, pad=0.6),
+        ],
+    )
+    v = Violation(
+        rule_id="clearance_pad_pad",
+        severity=Severity.MORTAL,
+        message="USB_DP 与 USB_DM 间距不足",
+        objects=["P1", "P2"],
+        location=(10.0, 10.35),
+        measured=0.08,
+        limit=0.10,
+    )
+    ctx = extract_violation_context(geo, v, radius_mm=3.0)
+    assert ctx["net_sensitivity"]["USB_DP"] == "differential"
+    assert "U2" in ctx["involved_components"]
+    assert any("差分" in g for g in ctx["guardrails"])
+    # 右侧 (+X) 应比左侧 (-X, 被 V_GND 阻挡) 更空旷
+    by_key = {d["key"]: d for d in ctx["directions"]}
+    assert by_key["east"]["clearance_mm"] > by_key["west"]["clearance_mm"]
+    assert "右 (+X)" in ctx["agent_guidance_summary"] or "上 (+Y)" in ctx["agent_guidance_summary"]
+
+
+def test_v032_mcp_dfm_local_context_tool() -> None:
+    from dfm_agent.mcp_server import handle_request
+
+    resp = handle_request({
+        "jsonrpc": "2.0",
+        "id": 99,
+        "method": "tools/call",
+        "params": {
+            "name": "dfm_local_context",
+            "arguments": {
+                "geometry_path": str(ROOT / "cases" / "case1_clearance" / "extracted.json"),
+                "radius_mm": 3.0,
+            },
+        },
+    })
+    assert resp is not None and not resp["result"]["isError"]
+    payload = json.loads(resp["result"]["content"][0]["text"])
+    assert payload["fatal_count"] == 3
+    assert payload["context_count"] == 3
+    assert all("agent_guidance_summary" in c and "directions" in c for c in payload["contexts"])

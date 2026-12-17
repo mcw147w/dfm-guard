@@ -442,7 +442,7 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 
 ## 8. 快速参考
 
-### 13 条规则速查（对齐 `config/jlc_default.yaml`）
+### 15 条规则速查（13 条工艺几何 + 2 条物理查表，对齐 `config/jlc_default.yaml`）
 
 | ID | 名称 | 默认级 | 关键阈值 |
 |---|---|---|---|
@@ -459,6 +459,8 @@ python -m dfm_agent scan --geometry cases/case1_clearance/extracted.json --out o
 | `trace_width` | 线宽 | fatal | ≥ 0.10 mm |
 | `panel_spacing` | 拼板间距 | cost | ≥ 1.60 mm |
 | `vcut_margin` | V-CUT 余量 | cost | 筋 ≥ 2.00 / 距线 ≥ 0.40 mm |
+| `trace_current` | 线宽载流查表（IPC-2221） | fatal/cost | 仅校验 `net_currents` 显式声明电流的网络；未声明静默 |
+| `creepage_clearance` | 电压差间距查表（用户配置） | fatal | 仅校验 `net_voltages` + `voltage_clearance_tiers/pairs` 声明对；未声明静默 |
 
 查单条细节：`dfm-guard explain <rule_id>` / `dfm-guard rules --profile jlc_2026q1 --json`（另支持 `scan/ci --junit` 与根目录 `.pre-commit-hooks.yaml`）
 

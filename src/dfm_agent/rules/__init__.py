@@ -18,6 +18,7 @@ from .geometry import (  # noqa: F401
     TraceWidth,
     VcutMargin,
 )
+from .physics import CreepageClearance, TraceCurrent  # noqa: F401
 
 __all__ = [
     "Rule",

@@ -1,10 +1,14 @@
 /**
- * dfm-guard 嘉立创 EDA 专业版（.eext）轻量级伴随扩展入口。
+ * dfm-guard 嘉立创 EDA 专业版（.eext）伴侣扩展入口（v0.7.0）。
  *
  * 设计原则：
- * 1. 遵循立创 EDA Pro 沙箱限制，仅调用官方 `eda.*` API，不依赖 DOM 或外部网络请求。
- * 2. 读取当前 PCB 文档基础信息，一键生成本地 `dfm-guard` CLI / MCP 扫描与 6 层 SMT 预审指令。
+ * 1. 通过本地零依赖轻桥 `dfm-guard serve`（仅监听 127.0.0.1:18765）在立创 EDA 内嵌 IFrame 面板中
+ *    完成 15 条内置规则（13 工艺几何 + 2 物理查表）扫描、违例定位（zoomToRegion）、局部物理拓扑改板建议与 ≤100×100mm 特价框拼板求解。
+ * 2. 若本地轻桥未启动或运行在旧版沙箱，自动优雅降级为一键可复制的 CLI 命令指引。
  */
+
+const BRIDGE_URL = 'http://127.0.0.1:18765';
+const EXT_VERSION = '0.7.0';
 
 declare const eda: {
   sys_Message?: {
@@ -13,34 +17,136 @@ declare const eda: {
   sys_Dialog?: {
     showInformationMessage: (content: string, title?: string, mainButtonTitle?: string) => void;
   };
+  sys_IFrame?: {
+    openIFrame?: (url: string, width?: number, height?: number, id?: string) => Promise<boolean> | void;
+  };
   dmt_Pcb?: {
     getCurrentPcbInfo?: () => Promise<{ name?: string; uuid?: string } | undefined>;
   };
+  pcb_Document?: {
+    zoomToRegion?: (left: number, right: number, top: number, bottom: number) => Promise<void> | void;
+  };
 };
 
-export function activate(): void {
-  // 扩展按 headerMenus 菜单项按需触发，无需常驻轮询
+async function probeBridge(): Promise<{ ok: boolean; version?: string; rules_count?: number }> {
+  try {
+    if (typeof fetch !== 'function') {
+      return { ok: false };
+    }
+    const resp = await fetch(`${BRIDGE_URL}/api/health`);
+    if (!resp.ok) {
+      return { ok: false };
+    }
+    return (await resp.json()) as { ok: boolean; version?: string; rules_count?: number };
+  } catch {
+    return { ok: false };
+  }
 }
 
-export async function scanCurrentPcb(): Promise<void> {
-  let pcbName = 'board.eprj3';
+async function resolveCurrentPcbName(): Promise<string> {
   try {
     const info = await eda.dmt_Pcb?.getCurrentPcbInfo?.();
     if (info?.name) {
-      pcbName = `${info.name}.eprj3`;
+      return `${info.name}.eprj3`;
     }
   } catch {
     // 非 PCB 画布或旧版 API 时安全回退默认文件名
+  }
+  return 'board.eprj3';
+}
+
+export function focusCoordinate(xMm: number, yMm: number, spanMm = 4.0): void {
+  const half = Math.max(1.0, spanMm / 2.0);
+  try {
+    eda.pcb_Document?.zoomToRegion?.(xMm - half, xMm + half, yMm + half, yMm - half);
+    eda.sys_Message?.showToastMessage(`已定位至 (${xMm.toFixed(2)}, ${yMm.toFixed(2)}) mm`, 'info', 2);
+  } catch {
+    // 忽略不支持画布缩放的旧版客户端
+  }
+}
+
+export function activate(): void {
+  // 监听 IFrame 面板发来的点击定位消息（如宿主支持 window）
+  try {
+    const g = globalThis as unknown as {
+      addEventListener?: (ev: string, fn: (e: { data?: { type?: string; x?: number; y?: number } }) => void) => void;
+    };
+    g.addEventListener?.('message', (ev) => {
+      if (ev?.data?.type === 'dfm-guard:focus' && typeof ev.data.x === 'number' && typeof ev.data.y === 'number') {
+        focusCoordinate(ev.data.x, ev.data.y);
+      }
+    });
+  } catch {
+    // 无 DOM 沙箱忽略
+  }
+}
+
+export async function openWorkbenchPanel(): Promise<void> {
+  const health = await probeBridge();
+  if (eda.sys_IFrame?.openIFrame) {
+    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+    if (health.ok) {
+      eda.sys_Message?.showToastMessage(
+        `dfm-guard 伴侣面板已连接本地轻桥 v${health.version ?? EXT_VERSION}`,
+        'info',
+        3,
+      );
+    } else {
+      eda.sys_Message?.showToastMessage(
+        '伴侣面板已打开；请在本地终端运行 dfm-guard serve 启动轻桥',
+        'warn',
+        5,
+      );
+    }
+    return;
+  }
+
+  eda.sys_Dialog?.showInformationMessage(
+    `当前客户端未暴露 sys_IFrame 接口。请先在终端启动本地轻桥：\n\n` +
+      `dfm-guard serve\n\n` +
+      `或直接生成单文件离线工作台双击打开：\n` +
+      `dfm-guard demo --geometry <工程>.epcb2 --out out/workbench.html`,
+    `dfm-guard v${EXT_VERSION} · 工作台指引`,
+    '知道了',
+  );
+}
+
+export async function scanCurrentPcb(): Promise<void> {
+  const pcbName = await resolveCurrentPcbName();
+  const health = await probeBridge();
+
+  if (health.ok && eda.sys_IFrame?.openIFrame) {
+    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+    eda.sys_Message?.showToastMessage(`本地轻桥在线（${health.rules_count ?? 15} 条规则），请在面板内一键扫描 ${pcbName}`, 'info', 4);
+    return;
   }
 
   const cmd = `dfm-guard scan --project "${pcbName}" --profile jlc_default --smt-audit --out out/scan`;
   eda.sys_Message?.showToastMessage(`已生成 dfm-guard 扫描指令（${pcbName}）`, 'info', 4);
   eda.sys_Dialog?.showInformationMessage(
-    `请在终端中对已保存的工程目录执行：\n\n${cmd}\n\n` +
-      `• 4 层板可切换：--profile jlc_4layer\n` +
+    `本地轻桥未启动（可运行 dfm-guard serve 启用侧边栏直连）。\n` +
+      `您也可以直接在终端对已保存工程执行：\n\n${cmd}\n\n` +
+      `• 4 层板切换：--profile jlc_4layer\n` +
       `• 6 层免费盘中孔：--profile jlc_6layer\n` +
-      `• 一键事务安全修复写回副本：dfm-guard fix --project "${pcbName}" --out out/fixed`,
+      `• 零安装可视化工作台：dfm-guard demo --geometry "${pcbName}" --out out/workbench.html`,
     'dfm-guard · 嘉立创 DFM 扫描指引',
+    '知道了',
+  );
+}
+
+export async function panelizeCurrentPcb(): Promise<void> {
+  const pcbName = await resolveCurrentPcbName();
+  const health = await probeBridge();
+  if (health.ok && eda.sys_IFrame?.openIFrame) {
+    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+    eda.sys_Message?.showToastMessage(`已打开拼板求解面板（目标：≤100×100mm 特价框）`, 'info', 4);
+    return;
+  }
+  eda.sys_Dialog?.showInformationMessage(
+    `拼板降本求解（自动耦合 ≤100×100mm 特价框与半孔/V-CUT 冲突）：\n\n` +
+      `dfm-guard panelize --project "${pcbName}" --qty 30 --html out/panel.html\n\n` +
+      `若需在 EDA 侧边栏交互查看，请先运行 dfm-guard serve 后再点击菜单。`,
+    'dfm-guard · 拼板降本求解',
     '知道了',
   );
 }
@@ -48,7 +154,7 @@ export async function scanCurrentPcb(): Promise<void> {
 export async function auditSmt6Layer(): Promise<void> {
   eda.sys_Dialog?.showInformationMessage(
     '嘉立创 2026 6 层板 + SMT 核心核对项：\n' +
-      '1. 6 层板（--profile jlc_6layer）支持免费盘中孔（POFV），内层孔到铜放宽至 0.17 mm，外层仍须 ≥ 0.20 mm。\n' +
+      '1. 6 层板（--profile jlc_6layer）支持免费盘中孔（POFV），内层走线孔到铜 0.17 mm，内层焊盘/外层铜 0.20 mm。\n' +
       '2. 盘中孔距相邻插件孔（PTH）孔壁须 > 1.0 mm，防止过波峰/回流焊漏锡。\n' +
       '3. 整板/拼板建议配置 ≥ 3 个 L 形不对称 Mark 点，中心距板边 ≥ 3.85 mm。\n' +
       '4. 含半孔（Castellated）的板边严禁 V-CUT，必须 CNC 锣空或改用邮票孔。\n\n' +
@@ -60,9 +166,9 @@ export async function auditSmt6Layer(): Promise<void> {
 
 export function aboutDfmGuard(): void {
   eda.sys_Dialog?.showInformationMessage(
-    'dfm-guard v0.1.0\n' +
-      '面向嘉立创产线的确定性 PCB DFM 检查、安全自动修复与拼板求解工具。\n' +
-      '支持 CLI / MCP / GitHub Action / 离线 .epcb2 解析与 2.5D Playground。\n' +
+    `dfm-guard v${EXT_VERSION}\n` +
+      '嘉立创下单前“避坑 + 省钱”双引擎：确定性 15 条 DFM 门禁（13 工艺几何 + 2 物理查表）× .eprj3 原生拼板求解。\n' +
+      '支持本地轻桥（dfm-guard serve）、零依赖 MCP Server（14 工具）与离线可视化工作台。\n' +
       '仓库：https://github.com/mcw147w/dfm-guard\n' +
       '#嘉立创EDA AI生态热身赛',
     '关于 dfm-guard',

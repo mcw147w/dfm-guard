@@ -1,0 +1,442 @@
+"""dfm-guard 零依赖本地 HTTP 轻桥服务（`dfm-guard serve`）。
+
+仅使用 Python 标准库 `http.server`，默认监听 `127.0.0.1:18765`（严禁对外网暴露），
+为嘉立创 EDA 专业版伴侣扩展（`extensions/lceda-dfm-guard` IFrame 面板）与本地前端工具
+提供确定性 DFM 扫描、局部物理拓扑上下文、单板拼板 TOP-3、多板混拼省钱求解、SMT 贴片预审、
+工作台渲染与拼板工程写回接口。
+"""
+
+from __future__ import annotations
+
+import json
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .clustering import cluster
+from .config import apply_physics_overrides, available_profiles, load_config
+from .epcb2 import parse_epcb2, to_geometry_dict
+from .extractor import from_dict, from_json_file, load_geometry
+from .local_context import extract_scan_contexts
+from .multi_panel import (
+    BoardItem,
+    parse_board_spec,
+    render_multi_panel_svg,
+    solve_multi_board,
+)
+from .panel_project import generate_panel_project
+from .panelize import CutType, PanelSpec, recommend_panel_plans
+from .pipeline import apply_fixes, run_with_fixes
+from .reporter import render_panel_svg
+from .scanner import available_rules, scan
+from .smt_audit import audit_smt_readiness
+from .workbench import _board_bounds, build_workbench_data, render_workbench_html
+
+
+MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MiB 请求体上限，防止本地 OOM/DoS
+_ALLOWED_GEO_SUFFIXES = frozenset({".json", ".epcb2", ".eprj3"})
+
+
+def _load_any_geometry(path_str: str):
+    p = Path(path_str)
+    if not p.exists():
+        raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
+    if p.is_dir():
+        return load_geometry(project=str(p))
+    suf = p.suffix.lower()
+    if suf not in _ALLOWED_GEO_SUFFIXES:
+        raise ValueError(f"不支持的文件类型: {suf or '(无后缀)'}（仅允许 .json / .epcb2 / .eprj3 或工程目录）")
+    if suf == ".epcb2":
+        return from_dict(to_geometry_dict(parse_epcb2(p)))
+    if suf == ".eprj3":
+        return load_geometry(project=str(p))
+    return from_json_file(p)
+
+
+def handle_api_request(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, str, bytes]:
+    """纯函数式路由分发，便于单测与 HTTP Handler 复用。"""
+    clean_path = path.split("?", 1)[0].rstrip("/") or "/"
+    payload = body if isinstance(body, dict) else {}
+
+    def _json_resp(status: int, obj: Any) -> tuple[int, str, bytes]:
+        raw = json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+        return status, "application/json; charset=utf-8", raw
+
+    if method == "GET" and clean_path in ("/", "/api/health"):
+        return _json_resp(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "service": "dfm-guard",
+                "version": __version__,
+                "rules_count": len(available_rules()),
+                "profiles": sorted(available_profiles()),
+                "endpoints": [
+                    "GET /api/health",
+                    "POST /api/scan",
+                    "POST /api/local-context",
+                    "POST /api/panelize",
+                    "POST /api/multi-panel",
+                    "POST /api/smt-audit",
+                    "POST /api/workbench",
+                    "POST /api/panel-project",
+                ],
+            },
+        )
+
+    if method != "POST":
+        return _json_resp(HTTPStatus.METHOD_NOT_ALLOWED, {"ok": False, "error": f"不支持的方法: {method}"})
+
+    try:
+        if clean_path == "/api/scan":
+            geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
+            if not geo_path:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 geometry_path 或 project_path"})
+            profile = payload.get("profile") or None
+            cfg = apply_physics_overrides(load_config(None, profile=profile), payload)
+            geo = _load_any_geometry(geo_path)
+            if payload.get("apply_fixes"):
+                run = run_with_fixes(geo, cfg=cfg)
+                det = bool(payload.get("deterministic", True))
+                out: dict[str, Any] = {
+                    "summary": run.summary(),
+                    "action_breakdown": run.action_breakdown,
+                    "applied_fixes": [f.to_dict() for f in run.applied],
+                    "skipped_fixes": [f.to_dict() for f in run.skipped],
+                    "before": run.before.to_dict(deterministic=det),
+                    "after": run.after.to_dict(deterministic=det),
+                }
+                if payload.get("include_local_context", True):
+                    after_geo = apply_fixes(geo, run.applied)[0] if run.applied else geo
+                    out["local_contexts"] = extract_scan_contexts(
+                        after_geo, run.after, radius_mm=float(payload.get("radius_mm", 3.0)), max_items=10
+                    )
+                return _json_resp(HTTPStatus.OK, {"ok": True, **out})
+
+            res = scan(geo, cfg=cfg, with_fixes=True)
+            out = res.to_dict(deterministic=bool(payload.get("deterministic", True)))
+            out["clusters"] = [c.to_dict() for c in cluster(res.violations)]
+            if payload.get("include_local_context", True):
+                out["local_contexts"] = extract_scan_contexts(
+                    geo, res, radius_mm=float(payload.get("radius_mm", 3.0)), max_items=10
+                )
+            return _json_resp(HTTPStatus.OK, {"ok": True, **out})
+
+        if clean_path == "/api/local-context":
+            geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
+            if not geo_path:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 geometry_path"})
+            profile = payload.get("profile") or None
+            cfg = apply_physics_overrides(load_config(None, profile=profile), payload)
+            geo = _load_any_geometry(geo_path)
+            res = scan(geo, cfg=cfg, with_fixes=True)
+            contexts = extract_scan_contexts(
+                geo,
+                res,
+                radius_mm=float(payload.get("radius_mm", 3.0)),
+                max_items=int(payload.get("max_items", 10)),
+                only_fatal_or_manual=bool(payload.get("only_fatal_or_manual", True)),
+            )
+            return _json_resp(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "board_name": Path(geo_path).name,
+                    "fatal_count": res.fatal_count,
+                    "context_count": len(contexts),
+                    "contexts": contexts,
+                },
+            )
+
+        if clean_path == "/api/panelize":
+            geo = None
+            geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
+            if geo_path:
+                geo = _load_any_geometry(geo_path)
+                minx, miny, maxx, maxy = _board_bounds(geo)
+                bw = max(5.0, round(maxx - minx, 2))
+                bh = max(5.0, round(maxy - miny, 2))
+                raw_layers = getattr(geo.board, "layer_stack", 2)
+                layers = int(payload.get("layers") or (len(raw_layers) if isinstance(raw_layers, (list, tuple)) else int(raw_layers or 2)))
+            else:
+                bw = float(payload.get("board_w") or 0.0)
+                bh = float(payload.get("board_h") or 0.0)
+                layers = int(payload.get("layers") or 2)
+            if bw <= 0 or bh <= 0:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "请提供有效的 geometry_path 或 (board_w, board_h)"})
+
+            qty = int(payload.get("qty") or 30)
+            cut = CutType(str(payload.get("cut") or "vcut"))
+            spec = PanelSpec(
+                max_w=float(payload.get("panel_w") or 250.0),
+                max_h=float(payload.get("panel_h") or 250.0),
+                rail=float(payload.get("rail") if payload.get("rail") is not None else 5.0),
+                cut=cut,
+                spacing=float(payload["spacing"]) if payload.get("spacing") is not None else (0.0 if cut == CutType.VCUT else 1.6),
+            )
+            plans = recommend_panel_plans(
+                bw,
+                bh,
+                spec,
+                need_qty=qty,
+                geo=geo,
+                top_k=3,
+                layers=layers,
+                thickness_mm=float(payload.get("thickness_mm") or 1.6),
+            )
+            cards = []
+            for idx, opt in enumerate(plans, start=1):
+                cards.append(
+                    {
+                        "rank": idx,
+                        "title": opt.title,
+                        "cols": opt.cols,
+                        "rows": opt.rows,
+                        "per_panel": opt.per_panel,
+                        "panel_w": round(opt.panel_w, 2),
+                        "panel_h": round(opt.panel_h, 2),
+                        "within_100x100": bool(opt.within_100x100),
+                        "utilization_pct": round(opt.utilization * 100.0, 1),
+                        "cut": opt.cut,
+                        "total_cost_cny": round(opt.total_cost_cny, 2) if opt.total_cost_cny is not None else None,
+                        "unit_cost_cny": round(opt.unit_cost_cny, 2) if opt.unit_cost_cny is not None else None,
+                        "panels_needed": int(opt.panels_needed),
+                        "dfm_safe": bool(opt.dfm_safe),
+                        "svg": render_panel_svg(bw, bh, opt.packing, opt.spec, max_px=300, compact=True),
+                    }
+                )
+            return _json_resp(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "board_w": bw,
+                    "board_h": bh,
+                    "layers": layers,
+                    "qty": qty,
+                    "plans": cards,
+                    "cost_disclaimer": "费用为常规板材面积参考估算，非最终下单到手价；实际报价以嘉立创下单页为准。",
+                },
+            )
+
+        if clean_path == "/api/multi-panel":
+            raw_boards = payload.get("boards") or []
+            if not isinstance(raw_boards, list) or not raw_boards:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 boards 列表（如 ['MCU:45x30:2','PWR:35x20:2']）"})
+            items: list[BoardItem] = []
+            for entry in raw_boards:
+                if isinstance(entry, str):
+                    items.append(parse_board_spec(entry))
+                elif isinstance(entry, dict):
+                    items.append(
+                        BoardItem(
+                            name=str(entry.get("name") or f"B{len(items) + 1}"),
+                            w=float(entry["w"]),
+                            h=float(entry["h"]),
+                            qty=int(entry.get("qty", 1)),
+                            allow_rotate=bool(entry.get("allow_rotate", True)),
+                        )
+                    )
+                else:
+                    return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"无效的板件描述: {entry!r}"})
+            cut = CutType(str(payload.get("cut") or "vcut"))
+            res = solve_multi_board(
+                items,
+                max_w=float(payload.get("max_w") or 200.0),
+                max_h=float(payload.get("max_h") or 200.0),
+                rail=float(payload.get("rail") if payload.get("rail") is not None else 5.0),
+                spacing=float(payload["spacing"]) if payload.get("spacing") is not None else (0.0 if cut == CutType.VCUT else 1.6),
+                cut=cut,
+                thickness_mm=float(payload.get("thickness_mm") or 1.6),
+            )
+            return _json_resp(
+                HTTPStatus.OK,
+                {
+                    "ok": bool(res.ok),
+                    "panel_w": round(res.panel_w, 2),
+                    "panel_h": round(res.panel_h, 2),
+                    "within_100x100": bool(res.within_100x100),
+                    "utilization_pct": round(res.utilization * 100.0, 1),
+                    "usable_utilization_pct": round(res.usable_utilization * 100.0, 1),
+                    "full_vcut_feasible": bool(res.full_vcut_feasible),
+                    "recommended_cut": res.recommended_cut,
+                    "placed_count": len(res.placements),
+                    "unplaced": list(res.unplaced),
+                    "warnings": list(res.warnings),
+                    "cost_comparison": res.cost_comparison,
+                    "svg": render_multi_panel_svg(res, max_px=380) if res.ok else "",
+                    "reason": res.reason,
+                    "cost_disclaimer": "费用为常规板材面积参考估算，非最终下单到手价；实际报价以嘉立创下单页为准。",
+                },
+            )
+
+        if clean_path == "/api/smt-audit":
+            geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
+            if not geo_path:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 geometry_path 或 project_path"})
+            profile = payload.get("profile") or None
+            cfg = load_config(None, profile=profile)
+            geo = _load_any_geometry(geo_path)
+            smt = audit_smt_readiness(
+                geo,
+                rail_mm=float(payload.get("rail_mm") if payload.get("rail_mm") is not None else 5.0),
+                cut=str(payload.get("cut") or "vcut"),
+                clamp_keepout_mm=float(payload.get("clamp_keepout_mm") or 3.0),
+                region=str(payload.get("region") or "cn"),
+                cfg=cfg,
+            )
+            return _json_resp(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "board_name": Path(geo_path).name,
+                    "board_w": round(smt.board_w, 2),
+                    "board_h": round(smt.board_h, 2),
+                    "pad_count": smt.pad_count,
+                    "readiness_score": smt.readiness_score,
+                    "recommended_stencil_mm": smt.recommended_stencil_mm,
+                    "stencil_reason": smt.stencil_reason,
+                    "fiducial_count": smt.fiducial_count,
+                    "fiducial_layout_issues": list(smt.fiducial_layout_issues),
+                    "edge_clamp_risk_count": len(smt.edge_clamp_risk_pads),
+                    "via_in_pad_count": len(smt.via_in_pad_hits),
+                    "pofv_to_pth_violation_count": len(smt.pofv_to_pth_violations),
+                    "micro_drill_via_count": smt.micro_drill_via_count,
+                    "checklist": list(smt.checklist),
+                    "warnings": list(smt.warnings),
+                },
+            )
+
+        if clean_path == "/api/workbench":
+            geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
+            if not geo_path:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 geometry_path 或 project_path"})
+            data = build_workbench_data(
+                geo_path,
+                profile=payload.get("profile") or None,
+                qty=int(payload.get("qty") or 30),
+                cut=str(payload.get("cut") or "vcut"),
+                thickness_mm=float(payload.get("thickness_mm") or 1.6),
+            )
+            html_bytes = render_workbench_html(data).encode("utf-8")
+            return HTTPStatus.OK, "text/html; charset=utf-8", html_bytes
+
+        if clean_path == "/api/panel-project":
+            proj_path = str(payload.get("project_path") or "").strip()
+            out_dir = str(payload.get("out_dir") or "").strip()
+            if not proj_path or not out_dir:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 project_path 或 out_dir"})
+            pp = Path(proj_path)
+            if not pp.exists() or (not pp.is_dir() and pp.suffix.lower() != ".eprj3"):
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"无效的源工程路径: {proj_path}"})
+            cols = int(payload.get("cols") or 2)
+            rows = int(payload.get("rows") or 2)
+            spacing = float(payload.get("spacing") or 0.0)
+            rail = float(payload.get("rail") if payload.get("rail") is not None else 5.0)
+            if cols < 1 or rows < 1 or spacing < 0 or rail < 0:
+                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "拼板参数 cols/rows 须 ≥1 且 spacing/rail 须 ≥0"})
+            res = generate_panel_project(
+                proj_path,
+                out_dir,
+                cols=cols,
+                rows=rows,
+                spacing=spacing,
+                rail=rail,
+                overwrite=bool(payload.get("overwrite", False)),
+            )
+            return _json_resp(HTTPStatus.OK, {"ok": True, "result": res.to_dict() if hasattr(res, "to_dict") else str(res)})
+
+        return _json_resp(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知接口: {clean_path}"})
+    except Exception as exc:  # noqa: BLE001
+        return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+
+
+class _BridgeHandler(BaseHTTPRequestHandler):
+    server_version = f"dfm-guard/{__version__}"
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def _write_cors(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._write_cors()
+        self.end_headers()
+
+    def _send_bytes(self, status: int, ctype: str, raw: bytes) -> None:
+        self.send_response(status)
+        self._write_cors()
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:  # noqa: N802
+        status, ctype, raw = handle_api_request("GET", self.path)
+        self._send_bytes(status, ctype, raw)
+
+    def do_POST(self) -> None:  # noqa: N802
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError:
+            raw = json.dumps({"ok": False, "error": f"无效 Content-Length: {raw_len!r}"}, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
+            return
+        if length < 0:
+            raw = json.dumps({"ok": False, "error": "Content-Length 不能为负"}, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
+            return
+        if length > MAX_REQUEST_BODY_BYTES:
+            raw = json.dumps(
+                {"ok": False, "error": f"请求体超过上限（最大 {MAX_REQUEST_BODY_BYTES // (1024 * 1024)} MiB）"},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            self._send_bytes(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "application/json; charset=utf-8", raw)
+            return
+
+        raw_body = self.rfile.read(length) if length > 0 else b""
+        if not raw_body.strip():
+            body: Any = {}
+        else:
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+            except Exception as exc:  # noqa: BLE001
+                raw = json.dumps({"ok": False, "error": f"请求体 JSON 解析失败: {exc}"}, ensure_ascii=False).encode("utf-8")
+                self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
+                return
+            if not isinstance(body, dict):
+                raw = json.dumps({"ok": False, "error": "请求体必须为 JSON 对象"}, ensure_ascii=False).encode("utf-8")
+                self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
+                return
+
+        status, ctype, raw = handle_api_request("POST", self.path, body)
+        self._send_bytes(status, ctype, raw)
+
+
+def create_server(host: str = "127.0.0.1", port: int = 18765) -> ThreadingHTTPServer:
+    """创建本地 HTTP 轻桥服务器（port=0 时由操作系统分配空闲端口）。"""
+    return ThreadingHTTPServer((host, port), _BridgeHandler)
+
+
+def run_server(host: str = "127.0.0.1", port: int = 18765) -> int:
+    srv = create_server(host, port)
+    actual_port = srv.server_address[1]
+    print(f"dfm-guard 本地轻桥已启动: http://{host}:{actual_port}")
+    print(
+        "接口: GET /api/health | POST /api/scan | POST /api/local-context | "
+        "POST /api/panelize | POST /api/multi-panel | POST /api/smt-audit | POST /api/workbench"
+    )
+    print("按 Ctrl+C 停止服务。")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0

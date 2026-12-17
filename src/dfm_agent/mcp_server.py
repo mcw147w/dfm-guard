@@ -35,8 +35,9 @@ from .cad_export import (
 from .cost import compare_fab_matrix
 from .smt_audit import audit_smt_readiness
 from .clustering import cluster
-from .config import load_config
-from .extractor import from_json_file, load_board_size
+from .config import apply_physics_overrides, load_config
+from .epcb2 import parse_epcb2, to_geometry_dict
+from .extractor import from_dict, from_json_file, load_board_size, load_geometry
 from .multi_panel import (
     BoardItem,
     render_multi_panel_html,
@@ -71,14 +72,23 @@ def _tool_definitions() -> list[dict[str, Any]]:
     return [
         {
             "name": "dfm_scan",
-            "description": "对 PCB 离线几何快照运行 13 条嘉立创工艺边界检查，返回违例、根因聚类、修复动作及可选复验结果。",
+            "description": "对 PCB 工程/离线几何快照（支持 .json / .epcb2 / .eprj3）运行 15 条内置规则（13 条嘉立创工艺几何 + 2 条 IPC-2221/2221B 物理查表），返回违例、根因聚类、修复动作及可选复验结果。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "geometry_path": {"type": "string", "description": "extracted.json 路径"},
-                    "profile": {"type": "string", "description": "内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1"},
+                    "geometry_path": {"type": "string", "description": "PCB 路径（支持 extracted.json / .epcb2 / .eprj3）"},
+                    "profile": {"type": "string", "description": "内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1"},
                     "apply_fixes": {"type": "boolean", "default": False, "description": "是否在内存副本应用自动修复并复验"},
                     "deterministic": {"type": "boolean", "default": True, "description": "是否省略运行态耗时字段"},
+                    "net_currents": {"type": "object", "description": "可选：网络电流(A)映射（如 {\"VBAT\": 2.0}），留空静默"},
+                    "current_temp_rise_c": {"type": "number", "description": "可选：IPC-2221 载流允许温升 ℃（默认 20）"},
+                    "current_copper_oz": {"type": "number", "description": "可选：外层铜厚 oz（默认 1.0）"},
+                    "current_inner_copper_oz": {"type": "number", "description": "可选：内层铜厚 oz（默认沿用 current_copper_oz）"},
+                    "net_voltages": {"type": "object", "description": "可选：网络电压(V)映射（如 {\"HV_48V\": 48, \"GND\": 0}），留空静默"},
+                    "voltage_clearance_standard": {"type": "string", "enum": ["ipc2221b", "user"], "description": "可选：电压差间距标准（默认 ipc2221b）"},
+                    "voltage_surface_class": {"type": "string", "enum": ["B1", "B2", "B4"], "description": "可选：IPC-2221B 导体类别（默认 B4）"},
+                    "voltage_clearance_tiers": {"type": "array", "description": "可选：自定义电压差档位表"},
+                    "voltage_clearance_pairs": {"type": "object", "description": "可选：自定义指定网络对最小间距（如 {\"HV|GND\": 0.6}）"},
                     "sarif_out": {"type": "string", "description": "可选：写出 SARIF v2.1.0 报告路径"},
                     "junit_out": {"type": "string", "description": "可选：写出 JUnit XML 测试报告路径"},
                 },
@@ -101,13 +111,13 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "dfm_rules",
-            "description": "列出 dfm-guard 全部 13 条已注册嘉立创工艺规则及其默认严重级与依据（传入 profile 可按预设解析有效严重级与动态阈值依据）。",
+            "description": "列出 dfm-guard 全部 15 条已注册规则（13 条嘉立创工艺几何 + 2 条物理查表）及其默认严重级与依据（传入 profile 可按预设解析有效严重级与动态阈值依据）。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "profile": {
                         "type": "string",
-                        "description": "可选工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1",
+                        "description": "可选工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1",
                     },
                 },
             },
@@ -311,11 +321,11 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "geometry_path": {"type": "string", "description": "extracted.json 路径"},
+                    "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3）"},
                     "rail_mm": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
-                    "profile": {"type": "string", "description": "可选内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1"},
+                    "profile": {"type": "string", "description": "可选内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1"},
                 },
                 "required": ["geometry_path"],
             },
@@ -332,12 +342,41 @@ def _tool_definitions() -> list[dict[str, Any]]:
                 "required": ["file_path"],
             },
         },
+        {
+            "name": "dfm_local_context",
+            "description": "提取违例（尤其是转人工 MANUAL 或 fatal 违例）半径 radius_mm 内的局部物理拓扑上下文（涉及器件位号、差分/电源/时钟敏感网络、四向净空余量与工程护栏），供 Agent 输出可落地的语义级改板指导。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "geometry_path": {"type": "string", "description": "工程路径（支持 .json / .epcb2 / .eprj3）"},
+                    "profile": {"type": "string", "description": "内置嘉立创工艺预设"},
+                    "net_currents": {"type": "object", "description": "可选：网络电流(A)映射"},
+                    "net_voltages": {"type": "object", "description": "可选：网络电压(V)映射"},
+                    "radius_mm": {"type": "number", "default": 3.0, "description": "局部拓扑搜索半径 mm（默认 3.0）"},
+                    "max_items": {"type": "integer", "default": 10, "description": "最多返回违例上下文条数（默认 10）"},
+                    "only_fatal_or_manual": {"type": "boolean", "default": True, "description": "是否优先聚焦 fatal/MANUAL 违例"},
+                },
+                "required": ["geometry_path"],
+            },
+        },
     ]
 
 
+def _load_any_geometry(path_str: str):
+    p = Path(str(path_str))
+    if not p.exists():
+        raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
+    suf = p.suffix.lower()
+    if suf == ".epcb2":
+        return from_dict(to_geometry_dict(parse_epcb2(p)))
+    if suf == ".eprj3" or p.is_dir():
+        return load_geometry(project=str(p))
+    return from_json_file(p)
+
+
 def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
-    geo = from_json_file(args["geometry_path"])
-    cfg = load_config(None, profile=args.get("profile"))
+    geo = _load_any_geometry(args["geometry_path"])
+    cfg = apply_physics_overrides(load_config(None, profile=args.get("profile")), args)
     det = bool(args.get("deterministic", True))
     if args.get("apply_fixes"):
         run = run_with_fixes(geo, cfg=cfg)
@@ -740,7 +779,7 @@ def _call_dfm_cost_quote(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_dfm_smt_audit(args: dict[str, Any]) -> dict[str, Any]:
-    geo = from_json_file(args["geometry_path"])
+    geo = _load_any_geometry(args["geometry_path"])
     cfg = load_config(profile=args.get("profile")) if args.get("profile") else None
     cut_val = CutType(str(args.get("cut", "vcut")).lower()).value
     return audit_smt_readiness(
@@ -762,6 +801,29 @@ def _call_dfm_diff(args: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _call_dfm_local_context(args: dict[str, Any]) -> dict[str, Any]:
+    from .local_context import extract_scan_contexts
+
+    p = Path(str(args["geometry_path"]))
+    geo = _load_any_geometry(str(p))
+    cfg = apply_physics_overrides(load_config(None, profile=args.get("profile")), args)
+    res = scan(geo, cfg=cfg, with_fixes=True)
+    radius = float(args.get("radius_mm", 3.0))
+    max_items = int(args.get("max_items", 10))
+    only_fm = bool(args.get("only_fatal_or_manual", True))
+    contexts = extract_scan_contexts(
+        geo, res, radius_mm=radius, max_items=max_items, only_fatal_or_manual=only_fm
+    )
+    return {
+        "board_name": p.name,
+        "profile": args.get("profile") or "jlc_default",
+        "total_violations": len(res.violations),
+        "fatal_count": res.fatal_count,
+        "context_count": len(contexts),
+        "contexts": contexts,
+    }
+
+
 _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dfm_scan": _call_dfm_scan,
     "dfm_diff": _call_dfm_diff,
@@ -776,6 +838,7 @@ _HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dfm_cost_quote": _call_dfm_cost_quote,
     "dfm_smt_audit": _call_dfm_smt_audit,
     "validate_epcb2": _call_validate_epcb2,
+    "dfm_local_context": _call_dfm_local_context,
 }
 
 

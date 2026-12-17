@@ -1,7 +1,7 @@
 # MCP 兼容实测记录：Gemini / Antigravity MCP Stdio
 
 > 本记录由 `python scripts/agent_demo.py --write-md ...` **真实执行** `dfm-guard mcp`（stdio JSON-RPC 2.0）自动生成。
-> 执行时间：`2026-12-13 09:22:52 UTC` · 协议版本：`2024-11-05` · 暴露工具数：`13` · 整链验收：**PASS**。
+> 执行时间：`2026-12-16 14:07:14 UTC` · 协议版本：`2024-11-05` · 暴露工具数：`14` · 整链验收：**PASS**。
 
 ## 四步固定闭环实测结果
 

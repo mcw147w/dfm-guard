@@ -66,7 +66,7 @@ def test_junit_xml_covers_all_13_rules_and_is_deterministic(tmp_path: Path):
     assert len(suites) == 1
     suite = suites[0]
     tcs = suite.findall("testcase")
-    assert len(tcs) == len(available_rules()) == 13
+    assert len(tcs) == len(available_rules()) == 15
     assert int(suite.attrib["failures"]) >= 1
     assert suite.attrib["time"] == "0.000"
 
@@ -96,7 +96,7 @@ def test_cli_scan_and_ci_write_junit_xml(tmp_path: Path):
     assert payload["junit_report"] == str(junit_scan)
     root = ET.fromstring(junit_scan.read_text(encoding="utf-8"))
     assert int(root.attrib["failures"]) == 0
-    assert int(root.attrib["tests"]) == 13
+    assert int(root.attrib["tests"]) == 15
 
     junit_ci = tmp_path / "ci.xml"
     p2 = _run_cli(

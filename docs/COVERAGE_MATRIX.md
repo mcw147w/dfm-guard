@@ -8,7 +8,7 @@
 > - 嘉立创焊盘与阻焊/丝印说明：https://m.jlc.com/portal/server_guide_10181.html
 > - 嘉立创 SMT 贴片工艺说明：https://www.jlcsmt.com/
 
-## 一、官方 JLCDFM 大类 vs dfm-guard 13 条内置规则覆盖矩阵
+## 一、官方 JLCDFM 大类 vs dfm-guard 15 条内置规则（13 条工艺几何 + 2 条物理查表）覆盖矩阵
 
 | JLCDFM 检查大类 | 覆盖状态 | 对应 dfm-guard 内置规则 | 说明与边界 |
 |---|---|---|---|
@@ -82,3 +82,10 @@ dfm-guard rules --rules-dir my_rules/
 dfm-guard scan --geometry cases/case1_clearance/extracted.json --rules-dir my_rules/
 dfm-guard ci   --geometry cases/case1_clearance/extracted.json --rules-dir my_rules/
 ```
+
+### 物理查表扩展（不做电气仿真，每条违例带出处）
+
+| 规则 ID | 类别 | 检查依据与静默策略 |
+|---|---|---|
+| `trace_current` | 线宽载流查表 | IPC-2221 经验式（外层 `k=0.048` / 内层 `k=0.024`，双源对照见 `docs/IPC2221_CROSSCHECK.md`）；未在 `net_currents` 声明电流的网络静默 |
+| `creepage_clearance` | 电压差间距查表 | 第一阶段严格按用户配置 `net_voltages` + `voltage_clearance_tiers/pairs` 核对，不臆造标准表数值；未声明网络静默 |

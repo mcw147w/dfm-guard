@@ -1,16 +1,16 @@
 # dfm-guard · AI 画板后的 PCB 制造门禁（嘉立创 DFM 预检与拼板降本引擎）
 
-> 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**下单前 13 条嘉立创产线工艺硬校验 + 白名单安全子集写回**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
+> 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**默认只读离线 Linter 门禁（15 条内置规则（13 条工艺几何 + 2 条物理查表），可选 `--apply` 高置信度 `copy-first` 辅助微调）**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.3.0
+**当前版本：** v0.7.0
 
-[![tests](https://img.shields.io/badge/tests-506%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-554%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![rules](https://img.shields.io/badge/rules-13-orange)](#13-条工艺规则与-smt-预审)
+[![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
 
 ---
 
@@ -24,7 +24,7 @@
   pip install -e ".[dev]"
   python scripts/demo_30s.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **506 项**测试（干净 `.[dev]` 实测 **498 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **499 passed, 7 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 13 条规则扫描仅 **4.14 s**；共 **554 项**测试（干净 `.[dev]` 实测 **546 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **547 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -54,9 +54,9 @@ pip install -e ".[dev]"
 dfm-guard version
 ```
 
-### 核心命令（CLI 共 **18 个子命令**）
+### 核心命令（CLI 共 **19 个子命令**）
 
-> 完整命令清单（`scan` / `run` / `ci` / `fix` / `diff` / `rules` / `explain` / `coverage` / `doctor` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `demo` / `diff-jlcdfm` / `mcp` / `version`）与参数细则见 [完整 CLI 与架构手册](docs/CLI_REFERENCE.md)。
+> 完整命令清单（`scan` / `run` / `ci` / `fix` / `diff` / `rules` / `explain` / `coverage` / `doctor` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `demo` / `diff-jlcdfm` / `serve` / `mcp` / `version`）与参数细则见 [完整 CLI 与架构手册](docs/CLI_REFERENCE.md)。
 
 ```bash
 # 1. 扫描 + SMT 贴片预审（含盘中孔/小孔径过孔检测）+ SARIF 输出
@@ -101,7 +101,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **506 collected**（干净 `.[dev]` **498 passed / 8 skipped**；含 `.[dev,bench]` **499 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **554 collected**（干净 `.[dev]` **546 passed / 8 skipped**；含 `.[dev,bench]` **547 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **13 条**（+ 6 套嘉立创工艺预设，含 `jlc_6layer` 与 `jlc_hdi`） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -112,26 +112,32 @@ dfm-guard mcp
 | 合成基准双轨精度（`synth_pcb`） | Recall 100% / 零禁止误报 | `extracted.json` 与 `.eprj3` 双轨 **Recall=1.00 / F2=1.00 / FFP=0** | `python synth_pcb/run_deep_eval.py` |
 | 结果确定性 | 同输入逐字节一致 | **通过**（`--deterministic` 两次输出 SHA-256 一致） | `python scripts/self_audit.py` |
 | 写回安全边界 | 官方校验零新增错误 | **通过**（`copy-first` + 纯 LF，`lceda-pro format validate` 增量 `+0`） | `pytest tests/test_project_writer.py -v` |
-| 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 13 个确定性工具，支持 Agent 直接调用） | `pytest tests/test_mcp_server.py -v` |
-| 多厂商模型兼容性 | 仅计实测通过 | **已实测 1 家（Gemini 4 / Antigravity）**，其余见 `docs/SUBMIT.md` §3 | `docs/SUBMIT.md` |
+| 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 14 个确定性工具（含 `dfm_local_context` 局部拓扑上下文），支持 Agent 直接调用） | `pytest tests/test_mcp_server.py -v` |
 
 ---
 
-## 真实官方板离线实测
+## 真实开源板避坑与拼板降本实测
 
-直接拉取嘉立创官方 `easyeda/easyeda-viewer/samples` 真板验证离线解析、内嵌封装展开与 OBB 精度（详见 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md)）：
+以下均为仓库内可直接一键复跑的真实 LCEDA 开源板（`.epcb2` 离线直读，无需桌面端；目标数量按 30 片、常规板材面积估算参考，非最终下单到手价）：
 
-| 官方真实工程 | 离线展开焊盘 | 落入板框比例 | 解析 + 扫描耗时 | `clearance_track` 误报收敛 |
-|---|---:|---:|---:|---:|
-| **立创·地奇星 RA6E2（PCB1，含 45° LQFP-48）** | `175` | `100%` | **99.9 ms** | `123 → 2`（-98.4%） |
-| **Intel H610 电脑主板（36.05 MB，6 层）** | `6,485` | `100%` | **4.14 s** | `19,304 → 940`（-95.1%） |
-| **官方 4 层参考板（`cases/official` 缓存快照，不含铺铜/丝印/孔）** | `719` | `100%` | **~130 ms** | 快照 `0` 违例（4.7 MB 完整 `.epcb2` 实测 `0 fatal / 52 cost`） |
+| 真实开源板（`third_party/`） | 尺寸与层数 | 解析 + 扫描耗时 | DFM 门禁实测结果 | 拼板降本推荐（`≤100×100` 特价框） |
+|---|---|---:|---|---|
+| **RA6E2 MCU 开发板（改版 `PCB1_1`）** | `51.4×20.8 mm` · 2 层 | **~156 ms** | 提前拦截 **18 处**异网走线 `0.051–0.076 mm` 短路风险（`fatal`） | 1×1（`61×31 mm`，特价框内，约 ¥0.78/片） |
+| **RA6E2 MCU 开发板（正式版 `PCB1`，含 45° LQFP-48）** | `51.4×20.8 mm` · 2 层 | **~129 ms** | **`0 fatal`**（64 项丝印/线宽 `cost` 提示） | 1×1（`61×31 mm`，特价框内，约 ¥0.78/片） |
+| **294 器件 4 层开源板（4.7 MB）** | `88.0×44.1 mm` · 4 层 | **< 1 s** | **`0 fatal`**（52 项 `cost` 提示，719 焊盘 / 2,475 走线） | **1×2（`98×98 mm`，2 片/拼卡进特价框，约 ¥2.21/片）** |
+| **555 呼吸灯开源板** | `62.6×28.1 mm` · 2 层 | **~65 ms** | **`0 fatal`**（17 项 `cost` 提示） | **1×3（`73×98 mm`，3 片/拼卡进特价框，约 ¥0.97/片）** |
+| **丝印压盘对照板（`eprj3-doctor`）** | `26.3×17.8 mm` · 2 层 | **~12 ms** | **`0 fatal`**，精准检出 2 处丝印压盘（`cost`） | **3×5（`89×99 mm`，15 片/拼卡进特价框，约 ¥0.24/片）** |
 
+> **AI 语义改板协同（`dfm_local_context`）**：遇到转人工（`MANUAL`）或复杂违例时，Agent 调用 MCP 工具 `dfm_local_context` 即可拿到半径 `3 mm` 内的器件位号、差分/电源/时钟敏感网络标签与四向（±X / ±Y）可用净空余量，结合电路语义给出可落地的改板建议，而非泛泛报错。
+> **适用边界**：引擎面向 **2–4 层常规板与 AI 生成板**的下单前只读门禁；36 MB 超复杂 6 层主板（如 Intel H610）压测记录已归档至 [基准压测](docs/BENCHMARKS.md) 与 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md)，量产终审请以嘉立创官方 JLCDFM 为准。
 ---
 
-## 13 条工艺规则与 SMT 预审
+## 15 条内置规则（13 条工艺几何 + 2 条物理查表）与 SMT 预审
 
-内置 **13 条工艺规则**（支持 `jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` 六套工艺预设，详见 [规则说明](docs/RULES.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md)）：
+
+> **dfm-guard 查两类问题：工艺几何（这根线、这个孔、这个间距，嘉立创能不能造）和物理查表（这根线通 2 A 够不够宽、这两个电压网络离得够不够远）。** 前 13 条对照嘉立创工艺参数，后 2 条对照 IPC-2221 查表 / 用户显式配置，出处都写在每条违例里。EDA 自带 DRC 检查你画的线有没有违反自己设的规则；dfm-guard 检查这根线在真实电流和真实工厂里站不站得住。两者互补，不互相替代。
+
+内置 **15 条内置规则（13 条工艺几何 + 2 条物理查表）**（支持 `jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` 六套工艺预设，详见 [规则说明](docs/RULES.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md)）：
 
 | 类别 | 规则 ID | 级别 | 嘉立创产线口径 |
 |---|---|---|---|
@@ -184,6 +190,14 @@ min_panel_rail_mm: 3.00              # 工艺边最小宽度
 min_panel_rail_smt_mm: 5.00          # SMT 需要的工艺边宽度
 vcut_min_tab_mm: 2.00                # V-CUT 连接筋最小宽度（官方极限 2mm）
 vcut_clearance_mm: 0.40              # 器件/铜到 V-CUT 线最小距离（官方 0.4）
+current_temp_rise_c: 20.0            # 允许温升（℃），IPC-2221 载流查表默认 20℃
+current_copper_oz: 1.0               # 铜厚（oz），1oz≈1.37mil
+net_currents: {}                     # 网络名 -> 电流(A) 映射；留空静默不报不猜
+net_voltages: {}                     # 网络名 -> 电压(V) 映射；留空静默不报不猜
+voltage_clearance_tiers: []          # 电压差档位列表（第一阶段仅用户显式配置）
+voltage_clearance_pairs: {}          # 指定网络对最小间距（最高优先级）
+voltage_clearance_standard: "ipc2221b"  # 电压差间距标准：ipc2221b（Table 6-1 双源核验）或 user
+voltage_surface_class: "B4"          # IPC-2221B 导体类别：B4(阻焊外层) / B2(裸铜外层) / B1(内层)
 ```
 
 来源：<https://www.jlc.com/portal/vtechnology.html> · <https://www.jlcsmt.com/>（抓取核对日期：2026-12-08）。国内/海外站计价与工艺阶梯参数集中于 `data/jlc_spec_2026.json`。
@@ -191,17 +205,6 @@ vcut_clearance_mm: 0.40              # 器件/铜到 V-CUT 线最小距离（官
 ---
 
 > 注：`--sarif`、`--junit`、`--baseline`、`--fail-on` 与 `--deterministic` 均为 `scan` / `ci` 门禁子命令参数；`run` 子命令仅用于快捷体验内置案例，不接收 `--sarif` / `--junit`。
-
----
-
-## 评审常见 3 问（FAQ）
-
-1. **「官方已经有 JLCDFM，为什么还要 dfm-guard？」**  
-   官方 JLCDFM 是下单后的桌面端终判；`dfm-guard` 是**下单前、离线、可进 CI、可解释、带安全修复参数、还能联动拼板降本**的第一道网。两者是**前后互补关系**，不是替代关系（支持 `dfm-guard diff-jlcdfm` 三向对账差分）。
-2. **「AI 在哪里？」**  
-   工具生态赛道不强制内置大模型；`dfm-guard` 定位为 **AI Agent 的制造后端（`dfm-guard mcp`）**，通过零依赖 stdio MCP 暴露 13 个确定性工具与 `SKILL.md` 门禁工作流，让 Agent 在画板后自动完成扫描、安全修复、复扫与拼板求解。
-3. **「真实板验证做到什么程度？」**  
-   官方 4 层参考板缓存快照 `0` 误报、真实 4.7 MB `.epcb2` 为 `0 fatal / 52 cost`（默认聚焦 fatal）、第三方开源板集 10 块人工按官方工艺页复核纳入混淆矩阵分栏统计。官方 JLCDFM 逐板真值仍在持续补齐，**不承诺「任意量产板零漏报」**。
 
 ## 测试
 
@@ -211,12 +214,16 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **506 项**）：干净 `pip install -e ".[dev]"` 环境为 **498 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **499 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **554 项**）：干净 `pip install -e ".[dev]"` 环境为 **546 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **547 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ---
 
 ## 延伸文档与许可证
 
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [13 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
-- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [JLCDFM 混淆矩阵](docs/CONFUSION_MATRIX.md、`docs/ROADMAP_ONE_CORE_TWO_FRONTS.md`（12 周双线演进路线图与 `--junit` / `.pre-commit-hooks.yaml` 门禁）) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
+- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [JLCDFM 混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
 - 许可证：[Apache-2.0](LICENSE)
+
+### 评审 FAQ：为什么敢查载流？别查错害人
+
+> **答**：查表不是仿真——阈值来自公开标准 IPC-2221 的经验拟合式，实现后已与两个独立公开计算器完成双源对照才上线，完整对照表在 [`docs/IPC2221_CROSSCHECK.md`](docs/IPC2221_CROSSCHECK.md) 里任何人可复验；未在配置 `net_currents` 中声明电流的网络一律保持静默，不报不猜。

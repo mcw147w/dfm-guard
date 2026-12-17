@@ -28,6 +28,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Verify Windows MAX_PATH git clone safety (<= 120 chars)
+        run: |
+          python -c "from pathlib import Path; bad=[(len(p.as_posix()),p.as_posix()) for p in Path('.').rglob('*') if p.is_file() and '.git' not in p.parts and len(p.as_posix())>120]; assert not bad, f'Paths >120 chars: {bad[:5]}'; print('MAX_PATH check OK')"
+
       - name: Run full pytest suite
         env:
           PYTHONUTF8: "1"

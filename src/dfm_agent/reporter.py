@@ -177,10 +177,6 @@ def render_fix_html(run, title: str = "DFM 预检 · 修复前后对比") -> str
           font-size: 12px; font-family: Consolas, monospace; }}
   .ok {{ color: #2e7d32; text-align: center; padding: 18px; }}
   .warn {{ color: #f57c00; font-weight: 600; }}
-  .flt-bar {{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }}
-  .flt-btn {{ border:1px solid var(--bd); background:#f6f8fa; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; cursor:pointer; }}
-  .flt-btn.active {{ background:#0f172a; color:#fff; border-color:#0f172a; }}
-  .fatal-banner {{ background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:10px 14px; border-radius:8px; font-size:13px; margin-bottom:16px; }}
   .foot {{ color: var(--muted); font-size: 12px; text-align: center;
            margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--bd); }}
 </style>
@@ -282,7 +278,7 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
         loc = v["location"]
         loc_txt = f'{loc["x"]:.2f}, {loc["y"]:.2f}' if loc else "—"
         v_rows += (
-            f'<tr class="vrow" data-sev="{html.escape(sev)}">'
+            f'<tr>'
             f'<td style="color:{color};font-weight:600">{label}</td>'
             f'<td><code>{html.escape(v["rule"])}</code></td>'
             f'<td>{html.escape(v["message"])}</td>'
@@ -398,10 +394,6 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
   .warn {{ color: #f57c00; font-weight: 600; }}
   .grid2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }}
   @media (max-width: 760px) {{ .grid2 {{ grid-template-columns: 1fr; }} }}
-  .flt-bar {{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }}
-  .flt-btn {{ border:1px solid var(--bd); background:#f6f8fa; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; cursor:pointer; }}
-  .flt-btn.active {{ background:#0f172a; color:#fff; border-color:#0f172a; }}
-  .fatal-banner {{ background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:10px 14px; border-radius:8px; font-size:13px; margin-bottom:16px; }}
   .foot {{ color: var(--muted); font-size: 12px; text-align: center;
            margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--bd); }}
 </style>
@@ -416,7 +408,6 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
   </div>
 
   <div class="cards">{cards_html}</div>
-  {f'<div class="fatal-banner">✅ <strong>已检查项 0 致命违例（Fatal）</strong>；另有 {summ["cost"]} 项 Cost 加价提醒与 {summ["delay"]} 项 Delay 确认项（默认优先聚焦致命项，可在下方明细栏一键展开）。</div>' if summ["fatal"] == 0 and summ["total"] > 10 else ''}
 
   <div class="grid2">
     <section>
@@ -436,12 +427,6 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
 
   <section>
     <h2>修复方案（自动 {auto} 条 / 人工 {manual} 条 · 自动率 {fix_rate:.1f}%）</h2>
-    <div class="flt-bar">
-      <button class="flt-btn{' active' if not (summ['fatal'] == 0 and summ['total'] > 10) else ''}" onclick="filterRows('all', this)">全部 ({summ['total']})</button>
-      <button class="flt-btn{' active' if (summ['fatal'] == 0 and summ['total'] > 10) else ''}" onclick="filterRows('fatal', this)">致命 ({summ['fatal']})</button>
-      <button class="flt-btn" onclick="filterRows('cost', this)">加价 ({summ['cost']})</button>
-      <button class="flt-btn" onclick="filterRows('delay', this)">拖延 ({summ['delay']})</button>
-    </div>
     <table>
       <tr><th>严重级</th><th>规则</th><th>问题</th><th>位置</th><th>修复</th></tr>
       {v_rows}
@@ -453,19 +438,6 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
     嘉立创EDA AI生态热身赛 · #嘉立创EDA AI生态热身赛
   </div>
 </div>
-<script>
-function filterRows(sev, btn) {{
-  document.querySelectorAll('.flt-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  document.querySelectorAll('tr.vrow').forEach(tr => {{
-    tr.style.display = (sev === 'all' || tr.dataset.sev === sev) ? '' : 'none';
-  }});
-}}
-(function() {{
-  const defBtn = document.querySelector('.flt-btn.active');
-  if (defBtn && defBtn.textContent.indexOf('致命') === 0) filterRows('fatal', defBtn);
-}})();
-</script>
 </body>
 </html>
 """

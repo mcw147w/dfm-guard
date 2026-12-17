@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .config import ConfigError, load_config
+from .config import ConfigError, apply_physics_overrides, load_config, parse_net_value_pairs
 from .extractor import ExtractError, LcedaCli, load_geometry
 from .pipeline import run_with_fixes
 from .reporter import write_fix_run, write_html, write_json
@@ -40,7 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
     src.add_argument("--project", metavar="EPRJ3", help=".eprj3 工程路径（需装桌面客户端）")
     s.add_argument("--config", default=None, help="工艺配置文件（默认 config/jlc_default.yaml）")
     s.add_argument("--profile", default=None,
-                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz")
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz")
     s.add_argument("--out", default="out", help="输出目录（默认 out/）")
     s.add_argument("--only", default=None, help="只跑这些规则，逗号分隔")
     s.add_argument("--skip", default=None, help="跳过这些规则，逗号分隔")
@@ -77,7 +77,11 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件（.dfm-baseline.json），抑制存量违例并仅门禁新增问题")
     s.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略：fatal(默认) | new(有新增违例即红) | new-fatal(仅新增致命红) | all")
     s.add_argument("--smt-audit", action="store_true", help="附加嘉立创 SMT 贴片可制造性预审（夹持区避让、细间距钢网厚度推荐与炉前清单）")
-    s.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 13 条规则）")
+    s.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 15 条规则）")
+    s.add_argument("--net-current", action="append", default=None, metavar="NET=A", help="可选：声明网络电流(A)触发 IPC-2221 载流查表，如 VBAT=2.0,5V=1.5（可多次指定）")
+    s.add_argument("--net-voltage", action="append", default=None, metavar="NET=V", help="可选：声明网络电压(V)触发 IPC-2221B 电压间距查表，如 HV_48V=48,GND=0（可多次指定）")
+    s.add_argument("--temp-rise", type=float, default=None, metavar="C", help="可选：IPC-2221 载流允许温升 ℃（覆盖配置默认值）")
+    s.add_argument("--surface-class", choices=["B1", "B2", "B4"], default=None, help="可选：IPC-2221B 导体类别（B4 阻焊外层 / B2 裸铜外层 / B1 内层）")
     s.add_argument("--exe", default=None, help="lceda-pro 可执行文件路径")
 
     # ---- run（案例快捷方式）----
@@ -103,7 +107,7 @@ def _build_parser() -> argparse.ArgumentParser:
     csrc.add_argument("--project", metavar="EPRJ3")
     c.add_argument("--config", default=None)
     c.add_argument("--profile", default=None,
-                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz")
+                   help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz")
     c.add_argument("--out", default="out/ci")
     c.add_argument("--only", default=None)
     c.add_argument("--skip", default=None)
@@ -116,7 +120,11 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("--junit", metavar="XML", default=None, help="导出 JUnit XML 报告供 GitLab CI / Jenkins / GitHub Actions 展示")
     c.add_argument("--baseline", metavar="JSON", default=None, help="指定基线快照文件抑制存量违例")
     c.add_argument("--fail-on", choices=["fatal", "new", "new-fatal", "all"], default="fatal", help="退出码门禁策略")
-    c.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 13 条规则）")
+    c.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：动态加载本地自定义 Rule 子类目录（不修改内置 15 条规则）")
+    c.add_argument("--net-current", action="append", default=None, metavar="NET=A", help="可选：声明网络电流(A)触发 IPC-2221 载流查表")
+    c.add_argument("--net-voltage", action="append", default=None, metavar="NET=V", help="可选：声明网络电压(V)触发 IPC-2221B 电压间距查表")
+    c.add_argument("--temp-rise", type=float, default=None, metavar="C", help="可选：IPC-2221 载流允许温升 ℃")
+    c.add_argument("--surface-class", choices=["B1", "B2", "B4"], default=None, help="可选：IPC-2221B 导体类别（B1/B2/B4）")
     c.add_argument("--exe", default=None)
 
     # ---- fix（无人闭环：扫描 -> 事务安全修复 -> 写回副本 -> 官方校验 -> 复扫对比）----
@@ -334,6 +342,11 @@ def _build_parser() -> argparse.ArgumentParser:
     dj.add_argument("--rules-dir", metavar="DIR", default=None, help="可选：附加自定义规则目录")
     dj.add_argument("--json", action="store_true", help="打印差分 JSON 到 stdout")
 
+    # ---- serve（零依赖本地 HTTP 轻桥，供立创 EDA 伴侣扩展连接）----
+    sv = sub.add_parser("serve", help="启动零依赖本地 HTTP 轻桥服务（默认 127.0.0.1:18765，供立创 EDA 扩展面板直连）")
+    sv.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1，仅限本机）")
+    sv.add_argument("--port", type=int, default=18765, help="监听端口（默认 18765）")
+
     sub.add_parser("version", help="打印版本")
 
     return p
@@ -377,9 +390,25 @@ def _print_scan(result, json_path: Path, html_path: Path,
     )
 
 
+def _merge_cli_physics(cfg: dict, args: argparse.Namespace) -> dict:
+    overrides: dict = {}
+    if getattr(args, "net_current", None):
+        overrides["net_currents"] = parse_net_value_pairs(args.net_current, label="--net-current")
+    if getattr(args, "net_voltage", None):
+        overrides["net_voltages"] = parse_net_value_pairs(args.net_voltage, label="--net-voltage")
+    if getattr(args, "temp_rise", None) is not None:
+        overrides["current_temp_rise_c"] = args.temp_rise
+    if getattr(args, "surface_class", None):
+        overrides["voltage_surface_class"] = args.surface_class
+    return apply_physics_overrides(cfg, overrides) if overrides else cfg
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     try:
-        cfg = load_config(args.config, profile=getattr(args, "profile", None))
+        cfg = _merge_cli_physics(
+            load_config(args.config, profile=getattr(args, "profile", None)),
+            args,
+        )
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -734,7 +763,10 @@ def _eval_baseline_gate(
 
 def cmd_ci(args: argparse.Namespace) -> int:
     try:
-        cfg = load_config(args.config, profile=getattr(args, "profile", None))
+        cfg = _merge_cli_physics(
+            load_config(args.config, profile=getattr(args, "profile", None)),
+            args,
+        )
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
@@ -1944,6 +1976,12 @@ def cmd_diff_jlcdfm(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .server import run_server
+
+    return run_server(host=str(getattr(args, "host", "127.0.0.1")), port=int(getattr(args, "port", 18765)))
+
+
 def cmd_mcp(_: argparse.Namespace) -> int:
     from .mcp_server import serve_stdio
 
@@ -1984,6 +2022,7 @@ def main(argv: list[str] | None = None) -> int:
         "mix-panel": cmd_mix_panel,
         "demo": cmd_demo,
         "diff-jlcdfm": cmd_diff_jlcdfm,
+        "serve": cmd_serve,
         "mcp": cmd_mcp,
         "baseline": cmd_baseline,
         "doctor": cmd_doctor,

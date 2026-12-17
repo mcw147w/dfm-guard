@@ -56,10 +56,10 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _assert_rules_schema(payload: dict) -> dict[str, dict]:
     assert payload["schema_version"] == "1.0.0"
-    assert payload["count"] == 13
+    assert payload["count"] == 15
     rules = payload["rules"]
     assert isinstance(rules, list)
-    assert len(rules) == 13
+    assert len(rules) == 15
     by_id: dict[str, dict] = {}
     for entry in rules:
         for field in RULE_REQUIRED_FIELDS:

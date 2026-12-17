@@ -1,0 +1,296 @@
+"""深度审计改进回归测试：物理查表全图元矩阵与性能门禁、MCP/CLI 对齐、轻桥安全与前端 XSS 防护。"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from dfm_agent.config import ConfigError, apply_physics_overrides, load_config, parse_net_value_pairs
+from dfm_agent.extractor import from_json_file
+from dfm_agent.mcp_server import _call_dfm_scan, _tool_definitions
+from dfm_agent.models import Board, Geometry, Pad, Point, Track, Via, Zone
+from dfm_agent.rules.physics import (
+    ipc2221_required_width_mm,
+    ipc2221b_required_clearance_mm,
+    is_internal_copper_layer,
+)
+from dfm_agent.scanner import scan
+from dfm_agent.server import MAX_REQUEST_BODY_BYTES, create_server, handle_api_request
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BOARD_20 = Board(width=20.0, height=20.0, outline=[Point(0, 0), Point(20, 0), Point(20, 20), Point(0, 20)])
+
+
+def test_creepage_via_pad_via_track_pth_and_zone_matrix() -> None:
+    cfg = {
+        **load_config(),
+        "net_voltages": {"HV": 100.0, "GND": 0.0},
+        "voltage_clearance_standard": "ipc2221b",
+        "voltage_surface_class": "B2",  # 100V B2 -> 0.60 mm
+    }
+
+    # 1. HV Pad <-> GND Via (0.25 mm < 0.60 mm)
+    geo_vp = Geometry(
+        board=BOARD_20,
+        pads=[Pad(id="P1", x=5.0, y=5.0, w=1.0, h=1.0, layer="top", net="HV")],
+        vias=[Via(id="V1", x=6.0, y=5.0, drill=0.3, pad=0.5, net="GND")],
+    )
+    hits_vp = scan(geo_vp, cfg=cfg, only=["creepage_clearance"]).violations
+    assert len(hits_vp) == 1
+    assert set(hits_vp[0].objects) == {"P1", "V1"}
+    assert hits_vp[0].measured == pytest.approx(0.25, abs=1e-3)
+
+    # 2. HV Track <-> GND Via (0.20 mm < 0.60 mm)
+    geo_vt = Geometry(
+        board=BOARD_20,
+        tracks=[Track(id="T1", pts=[Point(2, 5), Point(10, 5)], width=0.2, layer="top", net="HV")],
+        vias=[Via(id="V1", x=6.0, y=5.55, drill=0.3, pad=0.5, net="GND")],
+    )
+    hits_vt = scan(geo_vt, cfg=cfg, only=["creepage_clearance"]).violations
+    assert len(hits_vt) == 1
+    assert set(hits_vt[0].objects) == {"T1", "V1"}
+    assert hits_vt[0].measured == pytest.approx(0.20, abs=1e-3)
+
+    # 3. Top HV Pad <-> Multi-layer PTH GND Pad (0.25 mm < 0.60 mm)
+    geo_pth = Geometry(
+        board=BOARD_20,
+        pads=[
+            Pad(id="P_HV", x=5.0, y=5.0, w=1.0, h=1.0, layer="top", net="HV"),
+            Pad(id="P_GND_PTH", x=6.25, y=5.0, w=1.0, h=1.0, hole_diameter=0.6, layer="multi", net="GND"),
+        ],
+    )
+    hits_pth = scan(geo_pth, cfg=cfg, only=["creepage_clearance"]).violations
+    assert len(hits_pth) == 1
+    assert set(hits_pth[0].objects) == {"P_HV", "P_GND_PTH"}
+
+    # 4. HV Pad <-> GND Zone 铺铜 (0.25 mm < 0.60 mm)
+    geo_z = Geometry(
+        board=BOARD_20,
+        pads=[Pad(id="P_HV", x=5.0, y=5.0, w=1.0, h=1.0, layer="top", net="HV")],
+        zones=[Zone(id="Z_GND", layer="top", net="GND", pts=[Point(5.75, 2), Point(15, 2), Point(15, 10), Point(5.75, 10)])],
+    )
+    hits_z = scan(geo_z, cfg=cfg, only=["creepage_clearance"]).violations
+    assert len(hits_z) == 1
+    assert set(hits_z[0].objects) == {"Z_GND", "P_HV"}
+
+    # 5. HV Pad 位于 GND Zone 反焊盘挖空洞内：足够余量 0.80 mm -> 0 误报；不足余量 0.30 mm -> 命中
+    geo_hole_ok = Geometry(
+        board=BOARD_20,
+        pads=[Pad(id="P_HV", x=10.0, y=6.0, w=1.0, h=1.0, layer="top", net="HV")],
+        zones=[
+            Zone(
+                id="Z_GND",
+                layer="top",
+                net="GND",
+                pts=[Point(2, 2), Point(18, 2), Point(18, 12), Point(2, 12)],
+                holes=[[Point(8.7, 4.7), Point(11.3, 4.7), Point(11.3, 7.3), Point(8.7, 7.3)]],
+            )
+        ],
+    )
+    assert len(scan(geo_hole_ok, cfg=cfg, only=["creepage_clearance"]).violations) == 0
+
+    geo_hole_tight = Geometry(
+        board=BOARD_20,
+        pads=[Pad(id="P_HV", x=10.0, y=6.0, w=1.0, h=1.0, layer="top", net="HV")],
+        zones=[
+            Zone(
+                id="Z_GND",
+                layer="top",
+                net="GND",
+                pts=[Point(2, 2), Point(18, 2), Point(18, 12), Point(2, 12)],
+                holes=[[Point(9.2, 5.2), Point(10.8, 5.2), Point(10.8, 6.8), Point(9.2, 6.8)]],
+            )
+        ],
+    )
+    hits_ht = scan(geo_hole_tight, cfg=cfg, only=["creepage_clearance"]).violations
+    assert len(hits_ht) == 1
+    assert hits_ht[0].measured == pytest.approx(0.30, abs=1e-3)
+
+
+def test_physics_internal_layer_and_inner_copper_oz() -> None:
+    assert is_internal_copper_layer("top") is False
+    assert is_internal_copper_layer("bottom") is False
+    assert is_internal_copper_layer("inner1") is True
+    assert is_internal_copper_layer("In1.Cu") is True
+    assert is_internal_copper_layer("15") is True
+    assert is_internal_copper_layer("mid1") is True
+    assert is_internal_copper_layer("plane2") is True
+
+    geo = Geometry(
+        board=BOARD_20,
+        tracks=[Track(id="T_IN", pts=[Point(2, 5), Point(12, 5)], width=1.2, layer="15", net="VBAT")],
+    )
+    cfg_1oz = {**load_config(), "net_currents": {"VBAT": 1.5}, "current_temp_rise_c": 20.0, "current_copper_oz": 1.0}
+    # 1.5A @ 20C 内层 1oz 需 ~0.90 mm -> 1.2 mm 合规
+    assert len(scan(geo, cfg=cfg_1oz, only=["trace_current"]).violations) == 0
+
+    # 指定内层 0.5oz -> 需求翻倍至 ~1.80 mm -> 1.2 mm 命中
+    cfg_half = {**cfg_1oz, "current_inner_copper_oz": 0.5}
+    hits = scan(geo, cfg=cfg_half, only=["trace_current"]).violations
+    assert len(hits) == 1
+    assert hits[0].limit > 1.7
+
+
+def test_physics_rejects_nan_and_inf() -> None:
+    assert ipc2221_required_width_mm(float("inf")) == 0.0
+    assert ipc2221_required_width_mm(float("nan")) == 0.0
+    assert ipc2221b_required_clearance_mm(float("inf")) == 0.0
+    assert ipc2221b_required_clearance_mm(float("nan")) == 0.0
+
+    with pytest.raises(ConfigError):
+        apply_physics_overrides(load_config(), {"net_currents": {"5V": float("inf")}})
+    with pytest.raises(ConfigError):
+        apply_physics_overrides(load_config(), {"current_temp_rise_c": 0})
+    with pytest.raises(ConfigError):
+        apply_physics_overrides(load_config(), {"voltage_surface_class": "B9"})
+    with pytest.raises(ConfigError):
+        parse_net_value_pairs("VBAT=inf", label="--net-current")
+
+
+def test_creepage_official_board_perf_budget() -> None:
+    geo = from_json_file(REPO_ROOT / "cases/official/extracted.json")
+    cfg = {**load_config(), "net_voltages": {"RROW0": 0.0, "3V3": 48.0, "LROW0": 12.0}}
+    t0 = time.perf_counter()
+    res = scan(geo, cfg=cfg, only=["creepage_clearance"])
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert elapsed_ms < 250.0, f"creepage_clearance 性能退化: {elapsed_ms:.1f} ms"
+    assert isinstance(res.violations, list)
+
+
+def test_mcp_dfm_scan_supports_eprj3_and_physics_overrides() -> None:
+    tools = {t["name"]: t for t in _tool_definitions()}
+    assert "15 条" in tools["dfm_scan"]["description"]
+    assert "15 条" in tools["dfm_rules"]["description"]
+    assert "net_currents" in tools["dfm_scan"]["inputSchema"]["properties"]
+    assert "jlc_hdi" in tools["dfm_scan"]["inputSchema"]["properties"]["profile"]["description"]
+
+    # 1. 直读 .eprj3
+    res_proj = _call_dfm_scan(
+        {"geometry_path": str(REPO_ROOT / "third_party/aidileide/case1-blink-baseline/blink.eprj3")}
+    )
+    assert "summary" in res_proj
+
+    # 2. 透传物理查表参数
+    res_phys = _call_dfm_scan(
+        {
+            "geometry_path": str(REPO_ROOT / "cases/case4_physics_current/extracted.json"),
+            "net_currents": {"VBAT": 2.0},
+            "current_temp_rise_c": 20.0,
+        }
+    )
+    assert res_phys["summary"]["by_rule"].get("trace_current") == 2
+    assert res_phys["summary"]["fatal"] == 1
+
+
+def test_cli_scan_and_ci_physics_flags(tmp_path: Path) -> None:
+    env = {**__import__("os").environ, "PYTHONPATH": str(REPO_ROOT / "src"), "PYTHONUTF8": "1"}
+    # scan 支持中文逗号分隔的 --net-voltage 与 --surface-class
+    proc = subprocess.run(
+        [
+            sys.executable, "-m", "dfm_agent", "scan",
+            "--geometry", str(REPO_ROOT / "cases/case5_physics_creepage/extracted.json"),
+            "--net-voltage", "HV_48V=48，GND=0",
+            "--surface-class", "B2",
+            "--out", str(tmp_path / "scan_out"),
+            "--json", "--quiet",
+        ],
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", env=env,
+    )
+    assert proc.returncode == 1
+    data = json.loads(proc.stdout)
+    assert data["summary"]["by_rule"].get("creepage_clearance") == 1
+
+    # ci 传入非法 --temp-rise <= 0 应返回配置错误退出码 2
+    proc_bad = subprocess.run(
+        [
+            sys.executable, "-m", "dfm_agent", "ci",
+            "--geometry", str(REPO_ROOT / "cases/case4_physics_current/extracted.json"),
+            "--net-current", "VBAT=2.0",
+            "--temp-rise", "-5",
+            "--out", str(tmp_path / "ci_bad"),
+        ],
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", env=env,
+    )
+    assert proc_bad.returncode == 2
+
+
+def test_server_security_and_apply_fixes_context(tmp_path: Path) -> None:
+    # 1. 拒绝非 PCB 后缀文件读取
+    st, _, raw = handle_api_request("POST", "/api/scan", {"geometry_path": str(REPO_ROOT / "pyproject.toml")})
+    assert st == 400
+    assert "不支持的文件类型" in json.loads(raw)["error"]
+
+    # 2. 拒绝非法物理覆写参数
+    st2, _, raw2 = handle_api_request(
+        "POST",
+        "/api/scan",
+        {"geometry_path": str(REPO_ROOT / "cases/case1_clearance/extracted.json"), "current_temp_rise_c": "bad"},
+    )
+    assert st2 == 400
+    assert json.loads(raw2)["ok"] is False
+
+    # 3. apply_fixes=True 正常返回且基于修复后状态计算上下文（case1 修复后 0 违例 -> 0 上下文）
+    st3, _, raw3 = handle_api_request(
+        "POST",
+        "/api/scan",
+        {
+            "geometry_path": str(REPO_ROOT / "cases/case1_clearance/extracted.json"),
+            "apply_fixes": True,
+            "include_local_context": True,
+        },
+    )
+    assert st3 == 200
+    d3 = json.loads(raw3)
+    assert d3["ok"] is True
+    assert d3["local_contexts"] == []
+
+    # 4. 实时 HTTP 校验畸形 JSON (400) 与超大 Content-Length (413)
+    srv = create_server("127.0.0.1", 0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        req_bad = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/scan",
+            data=b"{bad json",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(req_bad, timeout=5)
+        assert exc_info.value.code == 400
+
+        req_big = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/scan",
+            data=b"",
+            headers={"Content-Type": "application/json", "Content-Length": str(MAX_REQUEST_BODY_BYTES + 1)},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_big:
+            urllib.request.urlopen(req_big, timeout=5)
+        assert exc_big.value.code == 413
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=3)
+
+
+def test_extension_panel_xss_safe_and_chinese_punctuation() -> None:
+    panel_html = (REPO_ROOT / "extensions/lceda-dfm-guard/iframe/panel.html").read_text(encoding="utf-8")
+    index_ts = (REPO_ROOT / "extensions/lceda-dfm-guard/src/index.ts").read_text(encoding="utf-8")
+
+    # 禁止在内联 onclick 属性中直接拼接 JSON.stringify
+    assert "JSON.stringify(v.objects" not in panel_html
+    assert "focusViolationByIndex(" in panel_html
+    assert "&#39;" in panel_html
+    assert "Number.isFinite" in panel_html
+    assert "，；" in panel_html
+    assert "15 条" in index_ts

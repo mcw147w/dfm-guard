@@ -121,7 +121,7 @@ def test_rules_basis_matches_active_config_single_source_of_truth(profile_name):
     """全部 13 条规则在 4 套官方预设下，rules/explain 显示的工艺依据数字必须与生效 YAML 严格一致。"""
     cfg = load_config(profile=profile_name)
     rules = {r["id"]: r for r in available_rules(cfg)}
-    assert len(rules) == 13
+    assert len(rules) == 15
     assert f"{cfg['min_pad_to_pad_mm']:.2f} mm" in rules["clearance_pad_pad"]["basis"]
     assert f"{cfg['min_via_to_pad_mm']:.2f} mm" in rules["via_to_pad"]["basis"]
     assert f"{cfg['min_via_to_via_mm']:.2f} mm" in rules["clearance_via_via"]["basis"]

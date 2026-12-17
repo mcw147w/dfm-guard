@@ -82,7 +82,7 @@ def test_mcp_schema_completeness_and_rules_profile_and_junit(tmp_path: Path):
     assert r_rules is not None and r_rules["result"]["isError"] is False
     rdata = json.loads(r_rules["result"]["content"][0]["text"])
     assert rdata["schema_version"] == "1.0.0"
-    assert rdata["count"] == 13
+    assert rdata["count"] == 15
     by_id = {r["id"]: r for r in rdata["rules"]}
     assert "0.17 mm" in by_id["drill_to_copper"]["basis"]
 
@@ -104,7 +104,7 @@ def test_mcp_schema_completeness_and_rules_profile_and_junit(tmp_path: Path):
     sdata = json.loads(r_scan["result"]["content"][0]["text"])
     assert sdata["sarif_report"] == str(sarif_p) and sarif_p.exists()
     assert sdata["junit_report"] == str(junit_p) and junit_p.exists()
-    assert int(ET.fromstring(junit_p.read_text(encoding="utf-8")).attrib["tests"]) == 13
+    assert int(ET.fromstring(junit_p.read_text(encoding="utf-8")).attrib["tests"]) == 15
 
     r_fix = handle_request({
         "jsonrpc": "2.0", "id": 4, "method": "tools/call",

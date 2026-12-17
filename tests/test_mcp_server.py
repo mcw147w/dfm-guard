@@ -81,7 +81,7 @@ class TestMcpServer:
         assert serve_stdio(io.StringIO(req_line), out_buf) == 0
         resp = json.loads(out_buf.getvalue().strip())
         rules_data = json.loads(resp["result"]["content"][0]["text"])
-        assert rules_data["count"] == 13
+        assert rules_data["count"] == 15
 
         # 2) Content-Length 帧传输
         body = json.dumps({"jsonrpc": "2.0", "id": 11, "method": "ping"})

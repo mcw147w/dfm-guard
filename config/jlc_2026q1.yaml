@@ -64,6 +64,16 @@ vcut_min_tab_mm: 2.00            # V-CUT 连接筋最小宽度（官方极限 2.
 vcut_clearance_mm: 0.40          # 器件/铜到 V-CUT 线最小距离（官方 0.40 mm）
 
 # ---- 严重级映射 ----
+# ---- 物理查表规则（IPC-2221 载流 / 用户配置电压差间距；空映射=静默不报不猜） ----
+current_temp_rise_c: 20.0        # 允许温升（℃），IPC-2221 载流查表默认 20℃
+current_copper_oz: 1.0           # 铜厚（oz），1oz≈1.37mil
+net_currents: {}                 # 网络名 -> 电流(A) 映射，如 {VBAT: 2.0}；留空静默
+net_voltages: {}                 # 网络名 -> 电压(V) 映射，如 {HV_48V: 48.0, GND: 0.0}；留空静默
+voltage_clearance_tiers: []      # 电压差档位列表，如 [{min_delta_v: 40, min_clearance_mm: 0.50}]
+voltage_clearance_pairs: {}      # 指定网络对最小间距，如 {"HV_48V|GND": 0.60}
+voltage_clearance_standard: "ipc2221b"  # 电压差间距标准：ipc2221b（Table 6-1 双源核验）或 user
+voltage_surface_class: "B4"      # IPC-2221B 导体类别：B4(阻焊外层) / B2(裸铜外层) / B1(内层)
+
 severity:
   clearance_pad_pad: fatal
   clearance_track: fatal
@@ -78,3 +88,5 @@ severity:
   silk_on_pad: cost
   panel_spacing: cost
   vcut_margin: cost
+  trace_current: fatal
+  creepage_clearance: fatal

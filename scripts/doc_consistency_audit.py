@@ -33,17 +33,19 @@ from dfm_agent.config import load_config
 from dfm_agent.scanner import available_rules
 
 actual = len(available_rules())
-check(f"规则引擎实际 {actual} 条", actual == 13, f"实际 {actual}")
+check(f"规则引擎实际 {actual} 条（13 工艺几何 + 2 物理查表）", actual == 15, f"实际 {actual}")
 
 for pat, label in [
-    (r"13 条工艺规则", "README 声称 13 条"),
-    (r"rules-13", "README 徽章 13"),
+    (r"15 条内置规则|13 条工艺几何", "README 声称 15 条（13 工艺几何 + 2 物理查表）"),
+    (r"rules-15", "README 徽章 15"),
 ]:
     check(label, re.search(pat, readme) is not None)
 
 # 反向：不应再有旧规则数/过期测试数表述
 bad_rules = re.findall(r"(?<!原 )(?:11|12) 条工艺规则|已注册规则 (?:11|12) 条", readme)
 check("README 无旧「11/12 条」表述", len(bad_rules) == 0, f"发现 {len(bad_rules)} 处")
+check("IPC-2221 双源对照表存在", (ROOT / "docs" / "IPC2221_CROSSCHECK.md").exists())
+check("IPC-2221B 电压间距双源对照表存在", (ROOT / "docs" / "IPC2221B_CLEARANCE_CROSSCHECK.md").exists())
 bad_tests = re.findall(r"257 passed|0 skipped|环宽正好 0\.100", readme)
 check("README 无过期测试数/误导性 0 skipped", len(bad_tests) == 0, f"发现 {bad_tests}")
 

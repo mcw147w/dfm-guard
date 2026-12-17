@@ -32,25 +32,8 @@ from .models import (
 
 
 
-_PROTECTED_NET_TOKENS = (
-    "USB", "D+", "D-", "DP", "DM", "DIFF", "HDMI", "ETH", "PCIE",
-    "MIPI", "LVDS", "RF", "ANT", "50R", "90R", "100R", "CLK",
-    "VCC", "VDD", "VBAT", "VBUS", "PWR", "POWER", "GND",
-    "3V3", "3.3V", "5V", "12V", "24V",
-)
-
-
-def _is_protected_trace(tr: Any) -> bool:
-    """判断走线是否疑似电源/大电流/阻抗/差分线，避免自动收窄破坏电气性能。"""
-    if float(getattr(tr, "width", 0.0)) >= 0.50:
-        return True
-    net = str(getattr(tr, "net", "") or "").upper()
-    if not net:
-        return False
-    for tok in _PROTECTED_NET_TOKENS:
-        if tok in net:
-            return True
-    return False
+from .net_classify import PROTECTED_NET_TOKENS as _PROTECTED_NET_TOKENS
+from .net_classify import is_protected_trace as _is_protected_trace
 
 
 class _FixerSpatialIndex:

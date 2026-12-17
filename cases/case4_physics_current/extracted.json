@@ -1,0 +1,98 @@
+{
+  "board": {
+    "outline": [
+      [
+        0,
+        0
+      ],
+      [
+        40,
+        0
+      ],
+      [
+        40,
+        30
+      ],
+      [
+        0,
+        30
+      ]
+    ],
+    "layer_stack": [
+      "top",
+      "bottom"
+    ],
+    "thickness_mm": 1.6,
+    "width": 40.0,
+    "height": 30.0
+  },
+  "pads": [],
+  "vias": [],
+  "tracks": [
+    {
+      "id": "T_VBAT_THIN",
+      "net": "VBAT",
+      "width": 0.2,
+      "layer": "top",
+      "pts": [
+        [
+          5.0,
+          10.0
+        ],
+        [
+          30.0,
+          10.0
+        ]
+      ]
+    },
+    {
+      "id": "T_VBAT_WARN",
+      "net": "VBAT",
+      "width": 0.4,
+      "layer": "top",
+      "pts": [
+        [
+          5.0,
+          16.0
+        ],
+        [
+          30.0,
+          16.0
+        ]
+      ]
+    },
+    {
+      "id": "T_VBAT_OK",
+      "net": "VBAT",
+      "width": 0.6,
+      "layer": "top",
+      "pts": [
+        [
+          5.0,
+          22.0
+        ],
+        [
+          30.0,
+          22.0
+        ]
+      ]
+    },
+    {
+      "id": "T_UNDECLARED_PWR",
+      "net": "VDD_3V3",
+      "width": 0.15,
+      "layer": "top",
+      "pts": [
+        [
+          5.0,
+          26.0
+        ],
+        [
+          30.0,
+          26.0
+        ]
+      ]
+    }
+  ],
+  "silks": []
+}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dfm-guard 伴侣工作台</title>
+<style>
+  :root { --bg:#0b1220; --panel:#131f36; --card:#192844; --border:#2a3c61; --text:#e2e8f0;
+          --muted:#94a3b8; --accent:#38bdf8; --ok:#10b981; --fatal:#ef4444; --cost:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--text); font-size:13px; line-height:1.45; }
+  header { padding:12px 14px; background:var(--panel); border-bottom:1px solid var(--border);
+           display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  header h1 { margin:0; font-size:15px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--cost); }
+  .dot.ok { background:var(--ok); }
+  .dot.err { background:var(--fatal); }
+  main { padding:12px 14px; display:flex; flex-direction:column; gap:12px; }
+  .box { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input, select, textarea { width:100%; padding:7px 9px; border-radius:7px; border:1px solid var(--border);
+                   background:#0a1120; color:var(--text); font-size:12px; font-family:inherit; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .actions { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  button { border:1px solid var(--border); background:var(--card); color:var(--text);
+           padding:6px 10px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:600; }
+  button.primary { background:var(--accent); color:#041225; border-color:var(--accent); }
+  .tabs { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .tab { padding:6px 4px; font-size:11.5px; }
+  .tab.active { background:var(--accent); color:#041225; border-color:var(--accent); }
+  .item { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-top:8px; cursor:pointer; }
+  .item:hover { border-color:var(--accent); }
+  .badge { font-size:11px; padding:1px 6px; border-radius:4px; font-weight:700; }
+  .sev-fatal { background:#7f1d1d; color:#fecaca; }
+  .sev-cost { background:#78350f; color:#fde68a; }
+  .sev-delay { background:#1e3a8a; color:#bfdbfe; }
+  .ctx { margin-top:6px; padding:6px 8px; background:#071f1a; border:1px solid #0f5132; border-radius:6px; color:#a7f3d0; font-size:12px; }
+  .svg-box { background:#fff; border-radius:6px; padding:6px; margin-top:6px; text-align:center; }
+  .svg-box svg { max-width:100%; height:auto; }
+  .muted { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>dfm-guard 伴侣工作台 v0.7.0</h1>
+  <div id="status" class="muted"><span class="dot" id="sdot"></span>检测本地轻桥...</div>
+</header>
+<main>
+  <section class="box">
+    <label for="geoPath">工程 / 快照路径（支持 .eprj3 / .epcb2 / .json）</label>
+    <input id="geoPath" value="cases/case1_clearance/extracted.json" placeholder="输入本地工程绝对路径或相对路径">
+    <div class="row">
+      <div>
+        <label for="profile">嘉立创工艺预设</label>
+        <select id="profile">
+          <option value="jlc_default">jlc_default (2L 常规)</option>
+          <option value="jlc_4layer">jlc_4layer (4L 0.09mm)</option>
+          <option value="jlc_6layer">jlc_6layer (6L 免费盘中孔)</option>
+          <option value="jlc_hdi">jlc_hdi (HDI 微孔)</option>
+          <option value="jlc_black_mask">jlc_black_mask (黑油)</option>
+          <option value="jlc_2oz">jlc_2oz (2oz 厚铜)</option>
+        </select>
+      </div>
+      <div>
+        <label for="qty">拼板目标片数</label>
+        <input id="qty" type="number" value="30" min="5" max="10000">
+      </div>
+    </div>
+    <details style="margin-top:8px;border:1px solid var(--border);border-radius:7px;padding:6px 8px;background:#0a1120">
+      <summary style="cursor:pointer;font-size:12px;color:var(--accent);font-weight:600">物理查表声明（可选：载流 / 电压间距；留空静默）</summary>
+      <div class="row" style="margin-top:6px">
+        <div>
+          <label for="netCurrents">网络电流 A（如 VBAT=2.0, 5V=1.5）</label>
+          <input id="netCurrents" placeholder="留空静默，如 VBAT=2.0">
+        </div>
+        <div>
+          <label for="netVoltages">网络电压 V（如 HV_48V=48, GND=0）</label>
+          <input id="netVoltages" placeholder="留空静默，如 HV_48V=48, GND=0">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="surfaceClass">IPC-2221B 导体类别</label>
+          <select id="surfaceClass">
+            <option value="B4">B4 外层阻焊覆膜（常规默认）</option>
+            <option value="B2">B2 外层裸铜（≤3050m）</option>
+            <option value="B1">B1 内层导体</option>
+          </select>
+        </div>
+        <div>
+          <label for="tempRise">载流允许温升 ΔT (℃)</label>
+          <input id="tempRise" type="number" value="20" min="5" max="80">
+        </div>
+      </div>
+    </details>
+    <div class="actions">
+      <button class="primary" onclick="runScan()">DFM 扫描</button>
+      <button onclick="runPanelize()">单板拼板</button>
+      <button onclick="runMultiPanel()">多板混拼</button>
+      <button onclick="runSmtAudit()">SMT 预审</button>
+      <button onclick="checkHealth()">重连</button>
+    </div>
+  </section>
+
+  <div class="tabs">
+    <button id="t-scan" class="tab active" onclick="showTab('scan')">DFM 违例</button>
+    <button id="t-panel" class="tab" onclick="showTab('panel')">单板拼板</button>
+    <button id="t-multi" class="tab" onclick="showTab('multi')">多板混拼</button>
+    <button id="t-smt" class="tab" onclick="showTab('smt')">SMT 预审</button>
+  </div>
+
+  <section id="pane-scan" class="box">
+    <div class="muted">点击“DFM 扫描”连接 <code>http://127.0.0.1:18765</code>。点击任意违例将向立创 EDA 发送坐标定位消息。</div>
+  </section>
+
+  <section id="pane-panel" class="box" style="display:none">
+    <div class="muted">点击“单板拼板”查看 ≤100×100mm 特价框排布与参考面积估算。</div>
+  </section>
+
+  <section id="pane-multi" class="box" style="display:none">
+    <label for="multiSpec">多板混拼规格（每行一条：名称:宽x高:数量，支持自动旋转）</label>
+    <textarea id="multiSpec" rows="3">MCU:45x30:2
+PWR:35x20:2
+KEY:30x18:2</textarea>
+    <div class="actions">
+      <button class="primary" onclick="runMultiPanel()">求解多板混拼 + 省钱对比</button>
+    </div>
+    <div id="multi-result" class="muted" style="margin-top:8px">把多块打样小板合拼到同一张拼板中，对比单独下单与混拼的板材面积参考估算。</div>
+  </section>
+
+  <section id="pane-smt" class="box" style="display:none">
+    <div class="muted">点击“SMT 预审”检查 Mark 点、夹边禁布、钢网厚度建议、盘中孔与微孔风险。</div>
+  </section>
+</main>
+
+<script>
+const BRIDGE = 'http://127.0.0.1:18765';
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let lastViolations = [];
+
+function focusViolationByIndex(idx) {
+  const v = lastViolations[idx];
+  if (!v) return;
+  const loc = v.location || [0, 0];
+  focusOnCanvas(Number(loc[0] || 0), Number(loc[1] || 0), Array.isArray(v.objects) ? v.objects : []);
+}
+
+function showTab(tab) {
+  for (const name of ['scan', 'panel', 'multi', 'smt']) {
+    document.getElementById('pane-' + name).style.display = tab === name ? '' : 'none';
+    document.getElementById('t-' + name).classList.toggle('active', tab === name);
+  }
+}
+
+async function checkHealth() {
+  const st = document.getElementById('status');
+  try {
+    const r = await fetch(BRIDGE + '/api/health');
+    const d = await r.json();
+    if (d.ok) {
+      st.innerHTML = `<span class="dot ok"></span>在线 v${esc(d.version)} (${d.rules_count} 规则)`;
+      return true;
+    }
+  } catch (e) {}
+  st.innerHTML = '<span class="dot err"></span>未连接 · 请运行 <code>dfm-guard serve</code>';
+  return false;
+}
+
+function focusOnCanvas(x, y, objects) {
+  try {
+    window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects }, '*');
+  } catch (e) {}
+}
+
+async function runScan() {
+  showTab('scan');
+  const box = document.getElementById('pane-scan');
+  box.innerHTML = '<div class="muted">正在调用本地 dfm-guard 扫描...</div>';
+  try {
+    const resp = await fetch(BRIDGE + '/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify((() => {
+        const parseMap = (raw) => {
+          const m = {};
+          for (const part of String(raw || '').split(/[,;，；\n]+/)) {
+            const idx = part.search(/[=:：]/);
+            if (idx <= 0) continue;
+            const k = part.slice(0, idx).trim();
+            const vStr = part.slice(idx + 1).trim();
+            const num = Number(vStr);
+            if (k && vStr && Number.isFinite(num)) m[k] = num;
+          }
+          return m;
+        };
+        const nc = parseMap(document.getElementById('netCurrents').value);
+        const nv = parseMap(document.getElementById('netVoltages').value);
+        return {
+          geometry_path: document.getElementById('geoPath').value.trim(),
+          profile: document.getElementById('profile').value,
+          include_local_context: true,
+          net_currents: nc,
+          net_voltages: nv,
+          current_temp_rise_c: Number(document.getElementById('tempRise').value || 20),
+          voltage_clearance_standard: 'ipc2221b',
+          voltage_surface_class: document.getElementById('surfaceClass').value || 'B4'
+        };
+      })())
+    });
+    const d = await resp.json();
+    if (!d.ok) {
+      box.innerHTML = `<div style="color:var(--fatal)">扫描失败：${esc(d.error)}</div>`;
+      return;
+    }
+    const s = d.summary || {};
+    const ctxMap = {};
+    for (const c of (d.local_contexts || [])) {
+      ctxMap[(c.objects || []).join(',')] = c.agent_guidance_summary || '';
+    }
+    lastViolations = Array.isArray(d.violations) ? d.violations : [];
+    const items = lastViolations.map((v, i) => {
+      const loc = v.location || [0, 0];
+      const ctx = ctxMap[(v.objects || []).join(',')] || '';
+      return `<div class="item" onclick="focusViolationByIndex(${i})">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>#${i + 1} ${esc(v.rule || v.rule_id)}</strong>
+          <span class="badge sev-${esc(v.severity)}">${esc(String(v.severity || '').toUpperCase())}</span>
+        </div>
+        <div style="margin-top:4px">${esc(v.message)}</div>
+        <div class="muted" style="margin-top:3px">坐标: (${Number(loc[0] || 0).toFixed(2)}, ${Number(loc[1] || 0).toFixed(2)}) mm · 对象: ${esc((v.objects || []).join(', '))}</div>
+        ${ctx ? `<div class="ctx">3mm 局部拓扑：${esc(ctx)}</div>` : ''}
+      </div>`;
+    }).join('');
+    box.innerHTML = `<div><strong>扫描完成：</strong>共 ${s.total || 0} 项（Fatal ${s.fatal || 0} / Cost ${s.cost || 0} / Delay ${s.delay || 0}）</div>` +
+      (items || '<div style="color:var(--ok);margin-top:8px">0 项违例，符合所选嘉立创工艺边界。</div>');
+  } catch (e) {
+    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+  }
+}
+
+async function runPanelize() {
+  showTab('panel');
+  const box = document.getElementById('pane-panel');
+  box.innerHTML = '<div class="muted">正在计算拼板 TOP-3 方案...</div>';
+  try {
+    const resp = await fetch(BRIDGE + '/api/panelize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        geometry_path: document.getElementById('geoPath').value.trim(),
+        qty: Number(document.getElementById('qty').value || 30),
+        cut: 'vcut'
+      })
+    });
+    const d = await resp.json();
+    if (!d.ok) {
+      box.innerHTML = `<div style="color:var(--fatal)">求解失败：${esc(d.error)}</div>`;
+      return;
+    }
+    const cards = (d.plans || []).map(p => `
+      <div class="item">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>TOP-${p.rank} · ${esc(p.title)}</strong>
+          <span class="badge" style="background:${p.within_100x100 ? '#064e3b;color:#a7f3d0' : '#1e293b;color:#cbd5e1'}">${p.within_100x100 ? '≤100×100 特价框' : '标准拼板'}</span>
+        </div>
+        <div class="muted" style="margin-top:4px">${p.cols}×${p.rows}（${p.per_panel} 片/拼）· ${p.panel_w}×${p.panel_h} mm · 利用率 ${p.utilization_pct}% · 约 ¥${p.unit_cost_cny}/片</div>
+        <div class="svg-box">${p.svg}</div>
+      </div>
+    `).join('');
+    box.innerHTML = `<div><strong>单板 ${d.board_w}×${d.board_h} mm（${d.layers} 层，目标 ${d.qty} 片）</strong></div>` +
+      cards + `<div class="muted" style="margin-top:8px">${esc(d.cost_disclaimer)}</div>`;
+  } catch (e) {
+    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+  }
+}
+
+async function runMultiPanel() {
+  showTab('multi');
+  const box = document.getElementById('multi-result');
+  box.innerHTML = '<div class="muted">正在求解多板 Guillotine 混拼方案...</div>';
+  const lines = document.getElementById('multiSpec').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  try {
+    const resp = await fetch(BRIDGE + '/api/multi-panel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boards: lines, max_w: 150, max_h: 150, rail: 5.0, cut: 'vcut' })
+    });
+    const d = await resp.json();
+    if (!d.ok) {
+      box.innerHTML = `<div style="color:var(--fatal)">混拼失败：${esc(d.error || d.reason)}</div>`;
+      return;
+    }
+    const cc = d.cost_comparison || {};
+    const saveLine = cc.saving_cny != null
+      ? `单独下单约 ¥${cc.separate_total_cny} → 混拼约 ¥${cc.mixed_total_cny}（预计省 ¥${cc.saving_cny}）`
+      : `利用率 ${d.utilization_pct}%`;
+    box.innerHTML = `
+      <div class="item">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>混拼尺寸 ${d.panel_w}×${d.panel_h} mm（${d.placed_count} 片）</strong>
+          <span class="badge" style="background:${d.within_100x100 ? '#064e3b;color:#a7f3d0' : '#1e293b;color:#cbd5e1'}">${d.within_100x100 ? '≤100×100 特价框' : esc(d.recommended_cut)}</span>
+        </div>
+        <div class="ctx" style="margin-top:6px">${esc(saveLine)} · 整板通切 V-CUT=${d.full_vcut_feasible ? '可行' : '建议邮票孔'}</div>
+        <div class="svg-box">${d.svg}</div>
+        <div class="muted" style="margin-top:6px">${esc(d.cost_disclaimer)}</div>
+      </div>`;
+  } catch (e) {
+    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+  }
+}
+
+async function runSmtAudit() {
+  showTab('smt');
+  const box = document.getElementById('pane-smt');
+  box.innerHTML = '<div class="muted">正在执行 SMT 贴片产线预审...</div>';
+  try {
+    const resp = await fetch(BRIDGE + '/api/smt-audit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        geometry_path: document.getElementById('geoPath').value.trim(),
+        profile: document.getElementById('profile').value,
+        rail_mm: 5.0,
+        cut: 'vcut',
+        region: 'cn'
+      })
+    });
+    const d = await resp.json();
+    if (!d.ok) {
+      box.innerHTML = `<div style="color:var(--fatal)">预审失败：${esc(d.error)}</div>`;
+      return;
+    }
+    const warns = (d.warnings || []).map(w => `<div class="item" style="cursor:default">${esc(w)}</div>`).join('');
+    box.innerHTML = `
+      <div><strong>${esc(d.board_name)} SMT 准备度：${d.readiness_score}/100</strong></div>
+      <div class="ctx">建议钢网厚度：${d.recommended_stencil_mm} mm（${esc(d.stencil_reason)}）<br>
+      Mark 点：${d.fiducial_count} 个 · 夹边风险焊盘：${d.edge_clamp_risk_count} · 盘中孔：${d.via_in_pad_count} · 微孔：${d.micro_drill_via_count}</div>
+      ${warns || '<div style="color:var(--ok);margin-top:8px">无 SMT 产线阻断警告。</div>'}`;
+  } catch (e) {
+    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+  }
+}
+
+checkHealth();
+</script>
+</body>
+</html>

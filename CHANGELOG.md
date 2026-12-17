@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.7.0] - 2026-12-16
+
+### Added
+- **`creepage_clearance` 第二阶段：IPC-2221B Table 6-1 双源核验数字化上线**：
+  - 新增双源对照验证文档 `docs/IPC2221B_CLEARANCE_CROSSCHECK.md`（SMPSPowerSupply 与 Summonmade 双源逐行 100% 一致，覆盖 B1 内层 / B2 裸铜外层 / B4 阻焊外层 0–500 V 与 >500 V 线性斜率）。
+  - `src/dfm_agent/rules/physics.py` 接入 `ipc2221b_required_clearance_mm()` 与 `voltage_clearance_standard`（默认 `ipc2221b`）/ `voltage_surface_class`（默认 `B4`，内层导体自动切换 `B1`），仍严守未声明 `net_voltages` 时静默不报不猜。
+  - `docs/RULE-TO-JLC-SPEC.md` 新增两条物理查表规则对账行；`scripts/doc_consistency_audit.py` 新增 `IPC2221B_CLEARANCE_CROSSCHECK.md` 存在门禁。
+- **本地 HTTP 轻桥与嘉立创 EDA 专业版侧边栏升级至 `v0.7.0`**：
+  - `POST /api/scan` 支持透传可选的 `net_currents` / `net_voltages` / `current_temp_rise_c` / `voltage_surface_class` 物理查表覆写参数（内存生效，不改磁盘配置）。
+  - `extensions/lceda-dfm-guard/iframe/panel.html` 新增可折叠「物理查表声明（可选：载流 / 电压间距）」输入区，支持在 EDA 侧边栏直接输入 `VBAT=2.0` 或 `HV_48V=48, GND=0` 一键扫板并定位坐标。
+- **回归测试扩充**：新增 `tests/test_v070_ipc2221b_and_bridge_physics.py`（14 项），全量测试扩展至 **546 collected**（`539 passed, 7 skipped` 含 `[bench]` / `538 passed, 8 skipped` 纯 `.[dev]`）。
+
+## [0.6.0] - 2026-12-16
+
+### Added
+- **边界重构（「不做仿真，做查表」）：内置规则升级为 15 条（13 条工艺几何 + 2 条物理查表）**：
+  - 新增 `trace_current`（线宽载流查表，`src/dfm_agent/rules/physics.py`）：按 IPC-2221 公开经验式（外层 `k=0.048` / 内层 `k=0.024`，1 oz = `1.37 mil`）反算最小需求线宽，缺口 >50% 判 `fatal`、其余判 `cost`；严守静默品格，未在 `net_currents` 声明电流的网络一律不报不猜。
+  - 新增 `creepage_clearance`（电压差间距查表，第一阶段严格按用户显式配置 `net_voltages` + `voltage_clearance_tiers/pairs` 核对，出处标注“用户配置”，不臆造内置标准值；未声明网络对静默）。
+  - 新增双源公开计算器对照验证表 `docs/IPC2221_CROSSCHECK.md`（11 组工况逐点核验误差 ≤0.015 mm，并固化为自动化 CI 测试）。
+  - 抽离共享电源/敏感网络词表模块 `src/dfm_agent/net_classify.py`，供 `fixer.py` 与物理规则复用。
+  - 新增 `cases/case4_physics_current/` 与 `cases/case5_physics_creepage/` 两个已知答案案例，以及 `tests/test_v060_physics_rules.py`（15 项测试，全量测试扩展至 **532 collected**）。
+- **契约与文档全量同步**：同步更新 `README.md`（差异化段落 + 评审 FAQ + YAML 阈值块）、`docs/DESIGN.md`、`docs/RULES.md`、`docs/CLI_REFERENCE.md`、`docs/COVERAGE_MATRIX.md`、`docs/VIDEO-SCRIPT.md`（新增 25 秒载流查表分镜）、`SKILL.md` 与 `scripts/doc_consistency_audit.py`（规则数断言升级至 15 并校验 `IPC2221_CROSSCHECK.md`）。
+
+## [0.5.0] - 2026-12-15
+
+### Added
+- **本地 HTTP 轻桥扩展至 8 个端点（`src/dfm_agent/server.py`）**：新增 `POST /api/multi-panel`（多板 Guillotine 混拼求解 + 单独下单 vs 混拼省钱对比 + 矢量 SVG）与 `POST /api/smt-audit`（SMT 准备度评分、钢网厚度建议、Mark 点与夹边/盘中孔/微孔预审）。
+- **离线工作台升级（`src/dfm_agent/workbench.py`）**：支持直接读取 `.eprj3`/工程目录，为违例内嵌 3 mm 局部物理拓扑护栏（`net_sensitivities`、位号、`±X/±Y` 净空余量与改板建议）；同步交付真实开源嘉立创 EDA 板演示页 `docs/demo/ra6e2_real_board_workbench.html`（直读 `RA6E2 PCB1_1.epcb2`，18 处 0.051 mm 致命短路 + TOP-3 拼板）。
+- **嘉立创 EDA 专业版扩展升级至 `v0.5.0`**：`extensions/lceda-dfm-guard/iframe/panel.html` 升级为 4 标签伴侣工作台（DFM 违例 / 单板拼板 / 多板混拼 / SMT 预审）。
+- **演示视频分镜升级至 `v0.5.0`**：`docs/VIDEO-SCRIPT.md` 新增 90 秒冲金「一镜到底」精华版分镜与更新版 5 分钟评委完整演练脚本。
+- **回归测试扩充**：新增 `tests/test_v050_multi_panel_and_workbench.py`（4 项），全量测试扩展至 **517 collected**（`510 passed, 7 skipped` 含 `[bench]` / `509 passed, 8 skipped` 纯 `.[dev]`）。
+
+## [0.4.0] - 2026-12-15 (零依赖本地轻桥 `dfm-guard serve` + 立创 EDA 伴侣扩展交互面板 + CI Windows 路径门禁)
+
+### Added
+- **零依赖本地 HTTP 轻桥（`src/dfm_agent/server.py` + `dfm-guard serve`）**：纯 Python 标准库 `ThreadingHTTPServer`，默认仅监听 `127.0.0.1:18765`（含 CORS 预检），提供 `/api/health`、`/api/scan`（附 `local_contexts`）、`/api/local-context`、`/api/panelize`（含 TOP-3 SVG 缩略图与 `≤100×100` 特价框）、`/api/workbench`（单文件离线 HTML）与 `/api/panel-project` 接口；CLI 扩充至 19 个子命令。
+- **立创 EDA 专业版伴侣扩展升级至 `v0.4.0`（`extensions/lceda-dfm-guard/`）**：新增零 CDN 内嵌交互侧边栏 `iframe/panel.html`；`src/index.ts` 接入本地轻桥健康探测、`eda.sys_IFrame.openIFrame` 面板打开与 `eda.pcb_Document.zoomToRegion` 点击违例坐标定位，本地轻桥未启动时优雅降级为 CLI 命令指引；`extension.json` / `package.json` 版本号统一对齐 `0.4.0`。
+- **CI 原生 Windows `MAX_PATH` 防回归门禁**：`.github/workflows/ci.yml` 全矩阵新增相对路径 ≤ 120 字符硬校验；新增 `tests/test_v040_serve_and_extension.py`（4 项实测，全量 **513 collected**）。
+
+## [0.3.2] - 2026-12-15 (局部物理拓扑上下文 MCP + 真实开源板避坑降本战绩表)
+
+### Added
+- **违例局部物理拓扑上下文引擎（`src/dfm_agent/local_context.py`）与 MCP 工具 `dfm_local_context`**：纯确定性几何计算（零大模型依赖），为任意 `MANUAL` / `fatal` 违例提取半径 `3 mm` 内的器件位号、差分/电源/时钟敏感网络类别、周边相邻元件与四向（±X / ±Y）净空余量，生成工程护栏与单句改板摘要，让任意 Agent 能输出“向哪边移多少、为何不能收窄线宽”的语义级改板指导（MCP 暴露工具扩充至 14 个）。
+- **新增 2 项拓扑上下文与 MCP 端到端测试**：全量测试扩充至 **509 collected**（干净 `.[dev]` 501 passed / 8 skipped；含 `.[dev,bench]` 502 passed / 7 skipped）。
+
+### Changed
+- **README 主推案例升级为真实开源板避坑与拼板降本战绩表**：以仓库内 5 块可直接复跑的真实 LCEDA 开源板（含 RA6E2 改版拦截 18 处 `0.051 mm` 走线短路风险、294 器件 4 层板 1×2 卡进特价框、555 呼吸灯 1×3 特价框等）取代主屏 Intel H610 压测表，将 36 MB 6 层主板压测归档至 `docs/BENCHMARKS.md`。
+
+## [0.3.1] - 2026-12-14 (Windows 跨平台 `git clone` 路径修复 + README 减法瘦身)
+
+### Fixed
+- **彻底修复 Windows 默认 `git clone` 260 字符 `Filename too long` 报错**：将 `third_party/whycantiusemyname/` 中四层套娃目录（原最长相对路径 189 字符）与未使用的 `.esch2` 原理图压平为 `third_party/whycantiusemyname/<name>.epcb2`，全仓最长相对路径从 **189 字符降至 94 字符**，同时保留全部 25 份合成 `.epcb2` 语料供基准脚本正常扫描。
+- **新增路径长度防回归门禁**：`tests/test_v030_weakness_to_strength.py` 新增 `test_v031_windows_max_path_git_clone_safe`（强制全仓相对路径 ≤ 120 字符，全量 507 collected）。
+
+### Changed
+- **README 减法与克制定位**：移除目标验收表中易显凑数的“已实测 1 家模型”行，明确默认定位为**下单前只读离线 Linter 门禁**（`--apply` 为高置信度简单项可选 `copy-first` 辅助微调），补充 2–4 层常规板 vs 超复杂 6 层主板适用边界说明，并修复页脚延伸文档链接格式。
+
 ## [0.3.0] - 2026-12-13 (弱项转强项：离线可视化工作台 + Agent MCP 闭环 + 真板分栏真值 + 自定义规则 SDK)
 
 ### Added
