@@ -38,7 +38,9 @@ from .workbench import _board_bounds, build_workbench_data, render_workbench_htm
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MiB 请求体上限，防止本地 OOM/DoS
 _ALLOWED_GEO_SUFFIXES = frozenset({".json", ".epcb2", ".eprj3"})
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_PANEL_HTML_PATH = _REPO_ROOT / "extensions" / "lceda-dfm-guard" / "iframe" / "panel.html"
+_REPO_PANEL_HTML_PATH = _REPO_ROOT / "extensions" / "lceda-dfm-guard" / "iframe" / "panel.html"
+_BUNDLED_PANEL_HTML_PATH = Path(__file__).resolve().parent / "_bundled" / "panel.html"
+_PANEL_HTML_PATH = _REPO_PANEL_HTML_PATH if _REPO_PANEL_HTML_PATH.is_file() else _BUNDLED_PANEL_HTML_PATH
 
 _FEATURED_BOARDS: tuple[tuple[str, str, str], ...] = (
     ("RA6E2 真板改版（18 处 0.051mm 致命短路）", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2", "jlc_default"),

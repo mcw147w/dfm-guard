@@ -1,5 +1,5 @@
 name: "dfm-guard JLCPCB DFM & Panelize Gate"
-description: "Run offline JLCPCB PCB DFM pre-flight checks (13 rules, baseline suppression, SARIF v2.1.0) or PR diff regression gate."
+description: "Run offline JLCPCB PCB DFM pre-flight checks (15 built-in rules: 13 process + 2 physics lookup, baseline suppression, SARIF v2.1.0) or PR diff regression gate."
 author: "mcw147w"
 branding:
   icon: "cpu"
@@ -34,6 +34,22 @@ inputs:
     description: "JLCPCB craft profile: jlc_default | jlc_4layer | jlc_6layer | jlc_hdi | jlc_black_mask | jlc_2oz"
     required: false
     default: "jlc_default"
+  net-current:
+    description: "Optional IPC-2221 net currents declaration (e.g. VBAT=2.0,5V=1.5)"
+    required: false
+    default: ""
+  net-voltage:
+    description: "Optional IPC-2221B net voltages declaration (e.g. HV_48V=48,GND=0)"
+    required: false
+    default: ""
+  temp-rise:
+    description: "Optional IPC-2221 allowed temperature rise in C (e.g. 20)"
+    required: false
+    default: ""
+  surface-class:
+    description: "Optional IPC-2221B surface class: B1 | B2 | B4"
+    required: false
+    default: ""
   sarif-out:
     description: "Path to write SARIF v2.1.0 report for GitHub Code Scanning"
     required: false
@@ -53,31 +69,65 @@ runs:
   steps:
     - name: Install dfm-guard
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         python3 -m pip install --upgrade pip
-        python3 -m pip install "${{ github.action_path }}"
+        python3 -m pip install "${ACTION_PATH}"
 
     - name: Run dfm-guard gate
       shell: bash
       env:
         PYTHONUTF8: "1"
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_GEOMETRY: ${{ inputs.geometry }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_BEFORE: ${{ inputs.before }}
+        INPUT_AFTER: ${{ inputs.after }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_NET_CURRENT: ${{ inputs.net-current }}
+        INPUT_NET_VOLTAGE: ${{ inputs.net-voltage }}
+        INPUT_TEMP_RISE: ${{ inputs.temp-rise }}
+        INPUT_SURFACE_CLASS: ${{ inputs.surface-class }}
+        INPUT_SARIF_OUT: ${{ inputs.sarif-out }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
       run: |
-        if [ "${{ inputs.mode }}" = "diff" ]; then
-          dfm-guard diff "${{ inputs.before }}" "${{ inputs.after }}" \
-            --profile "${{ inputs.profile }}" \
-            --html "${{ inputs.out-dir }}/diff.html"
+        if [ "${INPUT_MODE}" = "diff" ]; then
+          dfm-guard diff "${INPUT_BEFORE}" "${INPUT_AFTER}" \
+            --profile "${INPUT_PROFILE}" \
+            --html "${INPUT_OUT_DIR}/diff.html"
         else
+          SRC_FLAG="--geometry"
+          case "${INPUT_GEOMETRY}" in
+            *.eprj3|*.EPRJ3|*.epcb2|*.EPCB2) SRC_FLAG="--project" ;;
+          esac
+          if [ -d "${INPUT_GEOMETRY}" ]; then
+            SRC_FLAG="--project"
+          fi
           EXTRA_ARGS=()
-          if [ -n "${{ inputs.baseline }}" ]; then
-            EXTRA_ARGS+=(--baseline "${{ inputs.baseline }}")
+          if [ -n "${INPUT_BASELINE}" ]; then
+            EXTRA_ARGS+=(--baseline "${INPUT_BASELINE}")
           fi
-          if [ -n "${{ inputs.fail-on }}" ]; then
-            EXTRA_ARGS+=(--fail-on "${{ inputs.fail-on }}")
+          if [ -n "${INPUT_FAIL_ON}" ]; then
+            EXTRA_ARGS+=(--fail-on "${INPUT_FAIL_ON}")
           fi
-          dfm-guard scan --geometry "${{ inputs.geometry }}" \
-            --profile "${{ inputs.profile }}" \
-            --out "${{ inputs.out-dir }}" \
-            --sarif "${{ inputs.sarif-out }}" \
+          if [ -n "${INPUT_NET_CURRENT}" ]; then
+            EXTRA_ARGS+=(--net-current "${INPUT_NET_CURRENT}")
+          fi
+          if [ -n "${INPUT_NET_VOLTAGE}" ]; then
+            EXTRA_ARGS+=(--net-voltage "${INPUT_NET_VOLTAGE}")
+          fi
+          if [ -n "${INPUT_TEMP_RISE}" ]; then
+            EXTRA_ARGS+=(--temp-rise "${INPUT_TEMP_RISE}")
+          fi
+          if [ -n "${INPUT_SURFACE_CLASS}" ]; then
+            EXTRA_ARGS+=(--surface-class "${INPUT_SURFACE_CLASS}")
+          fi
+          dfm-guard scan "${SRC_FLAG}" "${INPUT_GEOMETRY}" \
+            --profile "${INPUT_PROFILE}" \
+            --out "${INPUT_OUT_DIR}" \
+            --sarif "${INPUT_SARIF_OUT}" \
             --deterministic \
             "${EXTRA_ARGS[@]}"
         fi

@@ -369,3 +369,79 @@ def test_real_board_mcp_demo_script_runs_clean() -> None:
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "RA6E2 真板改版" in proc.stdout
     assert "100×100 特价框=True" in proc.stdout
+
+
+def test_bundled_resources_in_sync_and_wheel_fallback(tmp_path: Path) -> None:
+    from dfm_agent.config import _BUNDLED_CONFIG_DIR, _BUNDLED_JLC_SPEC_PATH, _resolve_config_dir, _resolve_jlc_spec_path
+
+    # 1. pyproject.toml 必须声明打包 _bundled 资产，防止 pip install . / action.yml / pre-commit 缺配置崩溃
+    pyp = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "[tool.setuptools.package-data]" in pyp
+    assert "_bundled/config/*.yaml" in pyp
+    assert "_bundled/data/*.json" in pyp
+    assert "_bundled/*.html" in pyp
+
+    # 2. 根目录资源与包内 _bundled 必须逐字节同步（忽略换行符）
+    def _norm(p: Path) -> bytes:
+        return p.read_bytes().replace(b"\r\n", b"\n")
+
+    root_yamls = sorted((REPO_ROOT / "config").glob("*.yaml"))
+    assert root_yamls
+    for yf in root_yamls:
+        bf = _BUNDLED_CONFIG_DIR / yf.name
+        assert bf.is_file(), f"缺少包内内置配置: {bf}"
+        assert _norm(yf) == _norm(bf), f"配置与 _bundled 漂移: {yf.name}"
+
+    assert _BUNDLED_JLC_SPEC_PATH.is_file()
+    assert _norm(REPO_ROOT / "data/jlc_spec_2026.json") == _norm(_BUNDLED_JLC_SPEC_PATH)
+
+    bundled_panel = REPO_ROOT / "src/dfm_agent/_bundled/panel.html"
+    assert bundled_panel.is_file()
+    assert _norm(REPO_ROOT / "extensions/lceda-dfm-guard/iframe/panel.html") == _norm(bundled_panel)
+
+    # 3. 模拟 site-packages 脱离仓库根：自动回退至 _bundled 并可正常加载配置
+    missing_dir = tmp_path / "nonexistent_repo_config"
+    resolved_cfg_dir = _resolve_config_dir(repo_dir=missing_dir)
+    assert resolved_cfg_dir == _BUNDLED_CONFIG_DIR
+    assert load_config(path=resolved_cfg_dir / "jlc_default.yaml")["manufacturer"] == "JLC"
+    assert _resolve_jlc_spec_path(repo_path=tmp_path / "missing.json") == _BUNDLED_JLC_SPEC_PATH
+
+
+def test_extractor_snapshot_accepts_epcb2_and_eprj3() -> None:
+    from dfm_agent.extractor import load_board_size, load_geometry
+
+    epcb2 = REPO_ROOT / "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"
+    eprj3 = REPO_ROOT / "third_party/aidileide/case1-blink-baseline/blink.eprj3"
+
+    g1 = load_geometry(snapshot=epcb2)
+    assert len(g1.pads) > 0 and g1.board.width > 0
+    g2 = load_geometry(snapshot=eprj3)
+    assert len(g2.pads) > 0 and g2.board.width > 0
+
+    w, h, _ = load_board_size(snapshot=eprj3)
+    assert w > 0 and h > 0
+
+
+def test_action_yml_and_precommit_physics_support() -> None:
+    import yaml
+    from dfm_agent.precommit import main as precommit_main
+
+    action_txt = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
+    action_data = yaml.safe_load(action_txt)
+    assert "15" in action_data["description"]
+    assert "13 rules" not in action_data["description"]
+    assert "net-current" in action_data["inputs"]
+    assert "net-voltage" in action_data["inputs"]
+    # 防止 GitHub Actions Shell 注入：bash run 块中通过 env 传递输入而非直接插值 ${{ inputs.* }}
+    step_run = action_data["runs"]["steps"][1]["run"]
+    assert "${{ inputs." not in step_run
+    assert "INPUT_GEOMETRY" in step_run
+    assert "--project" in step_run
+
+    # pre-commit 钩子支持 --net-current 检出载流违例并返回退出码 1
+    rc = precommit_main([
+        "--net-current", "VBAT=2.0",
+        "--temp-rise", "20",
+        str(REPO_ROOT / "cases/case4_physics_current/extracted.json"),
+    ])
+    assert rc == 1

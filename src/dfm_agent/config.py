@@ -12,9 +12,42 @@ import yaml
 
 from .models import Severity
 
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+_REPO_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+_BUNDLED_CONFIG_DIR = Path(__file__).resolve().parent / "_bundled" / "config"
+_REPO_JLC_SPEC_PATH = Path(__file__).resolve().parents[2] / "data" / "jlc_spec_2026.json"
+_BUNDLED_JLC_SPEC_PATH = Path(__file__).resolve().parent / "_bundled" / "data" / "jlc_spec_2026.json"
+
+
+def _resolve_config_dir(
+    repo_dir: Path | None = None,
+    bundled_dir: Path | None = None,
+) -> Path:
+    """优先使用仓库根目录 config/；非可编辑 wheel 安装时自动回退至包内 _bundled/config/。"""
+    rd = repo_dir if repo_dir is not None else _REPO_CONFIG_DIR
+    bd = bundled_dir if bundled_dir is not None else _BUNDLED_CONFIG_DIR
+    if rd.is_dir() and (rd / "jlc_default.yaml").is_file():
+        return rd
+    if bd.is_dir():
+        return bd
+    return rd
+
+
+def _resolve_jlc_spec_path(
+    repo_path: Path | None = None,
+    bundled_path: Path | None = None,
+) -> Path:
+    rp = repo_path if repo_path is not None else _REPO_JLC_SPEC_PATH
+    bp = bundled_path if bundled_path is not None else _BUNDLED_JLC_SPEC_PATH
+    if rp.is_file():
+        return rp
+    if bp.is_file():
+        return bp
+    return rp
+
+
+CONFIG_DIR = _resolve_config_dir()
 DEFAULT_CONFIG = CONFIG_DIR / "jlc_default.yaml"
-JLC_SPEC_2026_PATH = Path(__file__).resolve().parents[2] / "data" / "jlc_spec_2026.json"
+JLC_SPEC_2026_PATH = _resolve_jlc_spec_path()
 
 
 def load_jlc_spec_2026() -> dict[str, Any]:

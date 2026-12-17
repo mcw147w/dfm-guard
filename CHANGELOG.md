@@ -10,13 +10,15 @@
 - **物理查表规则接入修复路由（`src/dfm_agent/fixer.py`）**：`trace_current` 输出带 IPC-2221 精确目标线宽的 `WIDEN_TRACE`（由 `pipeline.py` 单步事务回滚门禁复验线距/短路后再落盘）；`creepage_clearance` 明确转 `MANUAL` 并附「拉距 ≥X mm 或高压侧开槽 ≥1.0 mm」精确阈值，禁止以收窄载流线宽规避。
 - **工作台违例卡片新增 3 mm 四向净空徽章**：`±X / ±Y` 净空按 `≥0.30 / ≥0.15 / <0.15 mm` 三色直观展示。
 - **真板 MCP 端到端演练脚本**：`scripts/demo_real_board_mcp.py` 演示离线直读 RA6E2 `.epcb2` 拦截 18 处 0.051 mm 致命短路、`dfm_local_context` 四向净空指引与 100×100 特价框拼板闭环。
-- **回归测试**：新增物理查表修复路由与扩展清单契约测试（`tests/test_v071_physics_security_and_mcp_parity.py`），全量 **557 collected**（干净 `.[dev]` 实测 **549 passed / 8 skipped**）。
+- **回归测试**：新增物理查表修复路由、扩展清单契约、非可编辑 wheel 打包资源回退、`extractor` 工程快照兼容与 `action.yml`/`precommit` 回归测试（`tests/test_v071_physics_security_and_mcp_parity.py`），全量 **560 collected**（干净 `.[dev]` 实测 **552 passed / 8 skipped**）。
 
 ### Fixed
 - **立创 EDA 网页版面板请求 404**：`iframe/panel.html` 的轻桥地址改为仅当宿主为 `127.0.0.1` / `localhost` / `::1` 时复用同源，其余宿主（含 `https://pro.lceda.cn`）一律回落 `http://127.0.0.1:18765`，不再把 `/api/scan` 打到远端站点。
 - **`extension.json` 空 `uuid`** 补为合法 32 位十六进制 `f8427e0874b450ef9bfdd3e588d401e6`。
 - **`docs/CLI_REFERENCE.md` 8 处 404 死链**（`docs/docs/...` 与根目录 `LICENSE`）全部改为相对 `docs/` 的正确路径，并把文中过期数字（393 项 / 13 条规则 / v0.1.0）同步至 557 项 / 15 条规则 / v0.7.1。
 - **预生成演示页过时**：用当前代码重新生成 `docs/demo/workbench.html`（case1：3 fatal → 0）与 `docs/demo/ra6e2_real_board_workbench.html`（RA6E2：18 fatal），内嵌 3 / 28 处 `"headroom": {}` 全部替换为真实四向净空。
+- **非可编辑安装（wheel / `action.yml` / `pre-commit`）缺失配置必崩**：在 `src/dfm_agent/_bundled/` 内置 7 套工艺 YAML、`jlc_spec_2026.json` 与 `panel.html` 并配置 `[tool.setuptools.package-data]`，`config.py`/`server.py` 优先使用仓库根目录并自动无缝回退包内资产（含逐字节防漂移单测）。
+- **`action.yml` 与 `extractor.load_geometry(snapshot=...)` 传入 `.epcb2`/`.eprj3` 崩溃**：`load_geometry`/`load_board_size` 自动兼容 `.epcb2`/`.eprj3`；`action.yml` 改为通过 `env:` 传参杜绝 Shell 注入、按后缀自动切换 `--project`/`--geometry` 并新增物理查表参数透传；`precommit.py` 同步补齐 `jlc_hdi` 与物理查表参数。
 
 ### Changed
 - 版本统一升级至 **v0.7.1**（`pyproject.toml` / `dfm_agent.__version__` / 扩展 `extension.json` / `package.json` / 文档）。

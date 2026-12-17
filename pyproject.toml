@@ -22,6 +22,9 @@ dfm-guard-precommit = "dfm_agent.precommit:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+dfm_agent = ["_bundled/config/*.yaml", "_bundled/data/*.json", "_bundled/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"

@@ -778,8 +778,12 @@ def load_board_size(
         (width_mm, height_mm, source)  source 为 "static" / "cli" / "snapshot"
     """
     if snapshot:
-        geo = from_json_file(snapshot)
-        return geo.board.width, geo.board.height, "snapshot"
+        sp = Path(snapshot)
+        if sp.is_dir() or sp.suffix.lower() in (".epcb2", ".eprj3"):
+            project = snapshot
+        else:
+            geo = from_json_file(snapshot)
+            return geo.board.width, geo.board.height, "snapshot"
 
     if project:
         from .epcb2 import parse_epcb2
@@ -840,8 +844,16 @@ def load_geometry(
     snapshot: str | Path | None = None,
     exe: str | None = None,
 ) -> Geometry:
-    """统一入口：优先离线快照；--project 在无客户端时自动降级离线解析 .epcb2。"""
+    """统一入口：优先离线快照（自动兼容 .json / .epcb2 / .eprj3）；--project 在无客户端时自动降级离线解析 .epcb2。"""
     if snapshot:
+        sp = Path(snapshot)
+        if sp.is_dir() or sp.suffix.lower() in (".epcb2", ".eprj3"):
+            offline = _load_geometry_offline_epcb2(sp)
+            if offline is not None:
+                return offline[0]
+            if sp.suffix.lower() == ".eprj3" or sp.is_dir():
+                return from_project(sp, LcedaCli(exe=exe) if exe else None)
+            raise ExtractError(f"离线解析工程文件失败: {sp}")
         return from_json_file(snapshot)
     if project:
         p = Path(project)

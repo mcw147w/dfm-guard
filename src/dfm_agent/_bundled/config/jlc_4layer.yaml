@@ -1,0 +1,66 @@
+# 嘉立创 4 层及以上（1oz 常规彩色油墨）工艺预设
+# 依据来源：https://www.jlc.com/portal/vtechnology.html
+# 官方原文：「最小线宽/线距（1oz）多层板 0.09/0.09mm」「外径比内径大 0.10mm（单边环宽 0.05mm）」
+
+manufacturer: JLC
+version: "2026.12-4layer"
+source_url: "https://www.jlc.com/portal/vtechnology.html"
+profile_layers: 4
+
+min_pad_to_pad_mm: 0.10
+min_via_to_pad_mm: 0.10
+min_via_to_via_mm: 0.10
+min_hole_to_hole_mm: 0.20
+min_annular_ring_mm: 0.05
+min_via_drill_mm: 0.15           # 常规过孔最小成品孔径（官方 0.15 mm）
+min_via_pad_mm: 0.25             # 常规过孔最小外径（官方 0.25 mm）
+min_npth_annular_ring_mm: 0.45   # 无铜孔带铜环时最小单边环宽（官方 0.45 mm）
+castellated_min_board_mm: 10.0   # 半孔单板最小长宽下限（官方 10×10 mm）
+castellated_min_drill_mm: 0.50   # 半孔最小钻孔径（官方 0.50 mm）
+castellated_copper_clearance_mm: 1.00  # 半孔到非半孔异网铜最小间距（官方 1.00 mm）
+min_silk_text_height_mm: 1.00    # 丝印字符高度良率提示下限
+min_pth_annular_ring_mm: 0.15    # 多层有铜插件孔单边焊环极限（官方 0.15 / 建议 0.20）
+min_pth_hole_to_hole_mm: 0.45    # 插件孔孔边到孔边最小间隙
+min_drill_to_copper_mm: 0.20
+min_soldermask_bridge_mm: 0.10
+soldermask_expansion_mm: 0.0
+min_trace_width_mm: 0.09
+min_board_edge_margin_mm: 0.20
+min_track_to_track_mm: 0.09
+min_track_to_pad_mm: 0.10
+
+min_auto_confidence: 0.80        # 低于该置信度的修复动作自动降级为 MANUAL 转人工
+paste_aperture_ratio_min: 0.90
+paste_aperture_ratio_max: 1.10
+min_panel_spacing_mm: 1.60
+min_panel_rail_mm: 3.00
+min_panel_rail_smt_mm: 5.00
+vcut_min_tab_mm: 2.00
+vcut_clearance_mm: 0.40
+
+# ---- 物理查表规则（IPC-2221 载流 / 用户配置电压差间距；空映射=静默不报不猜） ----
+current_temp_rise_c: 20.0        # 允许温升（℃），IPC-2221 载流查表默认 20℃
+current_copper_oz: 1.0           # 铜厚（oz），1oz≈1.37mil
+net_currents: {}                 # 网络名 -> 电流(A) 映射，如 {VBAT: 2.0}；留空静默
+net_voltages: {}                 # 网络名 -> 电压(V) 映射，如 {HV_48V: 48.0, GND: 0.0}；留空静默
+voltage_clearance_tiers: []      # 电压差档位列表，如 [{min_delta_v: 40, min_clearance_mm: 0.50}]
+voltage_clearance_pairs: {}      # 指定网络对最小间距，如 {"HV_48V|GND": 0.60}
+voltage_clearance_standard: "ipc2221b"  # 电压差间距标准：ipc2221b（Table 6-1 双源核验）或 user
+voltage_surface_class: "B4"      # IPC-2221B 导体类别：B4(阻焊外层) / B2(裸铜外层) / B1(内层)
+
+severity:
+  clearance_pad_pad: fatal
+  clearance_track: fatal
+  clearance_via_via: fatal
+  via_annular_ring: fatal
+  drill_to_copper: fatal
+  soldermask_bridge: fatal
+  board_edge_margin: fatal
+  via_to_pad: fatal
+  trace_width: fatal
+  paste_aperture: cost
+  silk_on_pad: cost
+  panel_spacing: cost
+  vcut_margin: cost
+  trace_current: fatal
+  creepage_clearance: fatal

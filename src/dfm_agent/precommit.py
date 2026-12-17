@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from .config import ConfigError, load_config
+from .config import ConfigError, apply_physics_overrides, load_config, parse_net_value_pairs
 from .extractor import ExtractError, load_geometry
 from .scanner import scan
 
@@ -44,8 +44,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--profile",
         default=None,
-        help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_black_mask / jlc_2oz / jlc_2026q1",
+        help="内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1",
     )
+    parser.add_argument("--net-current", action="append", default=None, metavar="NET=A", help="可选：声明网络电流(A)触发 IPC-2221 载流查表")
+    parser.add_argument("--net-voltage", action="append", default=None, metavar="NET=V", help="可选：声明网络电压(V)触发 IPC-2221B 电压间距查表")
+    parser.add_argument("--temp-rise", type=float, default=None, metavar="C", help="可选：IPC-2221 载流允许温升 ℃")
+    parser.add_argument("--surface-class", choices=["B1", "B2", "B4"], default=None, help="可选：IPC-2221B 导体类别")
     parser.add_argument(
         "--baseline",
         default=None,
@@ -65,6 +69,17 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         cfg = load_config(args.config, profile=args.profile)
+        overrides: dict = {}
+        if args.net_current:
+            overrides["net_currents"] = parse_net_value_pairs(args.net_current, label="--net-current")
+        if args.net_voltage:
+            overrides["net_voltages"] = parse_net_value_pairs(args.net_voltage, label="--net-voltage")
+        if args.temp_rise is not None:
+            overrides["current_temp_rise_c"] = args.temp_rise
+        if args.surface_class:
+            overrides["voltage_surface_class"] = args.surface_class
+        if overrides:
+            cfg = apply_physics_overrides(cfg, overrides)
     except ConfigError as exc:
         print(f"[dfm-guard pre-commit 配置错误] {exc}", file=sys.stderr)
         return 2
