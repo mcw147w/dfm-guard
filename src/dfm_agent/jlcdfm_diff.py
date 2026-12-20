@@ -3,7 +3,7 @@
 支持导入官方 JLCDFM（或人工按 JLCDFM 导出的 CSV / JSON 报告），
 与 dfm-guard 扫描结果按规范化规则类别做三向差分：
   - both（双方共同检出）
-  - official_only（仅官方 JLCDFM 检出 — 标明是否超出 13 条内置规则范围）
+  - official_only（仅官方 JLCDFM 检出 — 标明是否超出 13 条工艺几何规则范围）
   - dfm_guard_only（仅 dfm-guard 检出 — 需复核是否为阈值更严或误报）
 
 可输出结构化 JSON 与零外部依赖的离线三栏 HTML 对账报告。
@@ -19,7 +19,7 @@ from typing import Any
 
 from .models import ScanResult, Severity
 
-# 官方 JLCDFM 常见检查项名称（中/英）到 dfm-guard 13 条规则 ID 的映射
+# 官方 JLCDFM 常见检查项名称（中/英）到 dfm-guard 13 条工艺几何规则 ID 的映射
 JLCDFM_RULE_ALIASES: dict[str, str] = {
     # 线距 / 铜距
     "clearance_track": "clearance_track",
@@ -243,9 +243,9 @@ def compare_jlcdfm(
             "rule_id": rid,
             "in_builtin_scope": rid in BUILTIN_RULE_IDS,
             "reason": (
-                "属于 13 条内置规则范围但 dfm-guard 未报（需排查漏报或阈值差异）"
+                "属于 13 条工艺几何规则范围但 dfm-guard 未报（需排查漏报或阈值差异）"
                 if rid in BUILTIN_RULE_IDS
-                else "超出 dfm-guard 13 条内置规则范围（官方 JLCDFM 扩展产线项，可通过 --rules-dir 自定义扩展）"
+                else "超出 dfm-guard 13 条工艺几何规则范围（官方 JLCDFM 扩展产线项，可通过 --rules-dir 自定义扩展）"
             ),
             "official_count": len(off_by_rule[rid]),
             "official_items": off_by_rule[rid],
@@ -326,9 +326,9 @@ def render_jlcdfm_diff_html(diff: dict[str, Any]) -> str:
         for entry in diff["official_only"]:
             rid = html.escape(entry["rule_id"])
             scope_tag = (
-                '<span class="badge sev-fatal">13条内置范围内·需查漏报</span>'
+                '<span class="badge sev-fatal">13条工艺几何范围内·需查漏报</span>'
                 if entry["in_builtin_scope"]
-                else '<span class="badge sev-delay">13条范围外·产线扩展项</span>'
+                else '<span class="badge sev-delay">13条工艺几何范围外·产线扩展项</span>'
             )
             samples = "".join(
                 f"<li>{_badge(x['severity'])} [{html.escape(x['raw_rule'])}] {html.escape(x['message'] or ', '.join(x['objects']))}</li>"
@@ -407,7 +407,7 @@ def render_jlcdfm_diff_html(diff: dict[str, Any]) -> str:
 <body>
 <header>
   <h1>dfm-guard vs 官方 JLCDFM 三向对账报告</h1>
-  <p>工程：<strong>{board}</strong> · 预设：<strong>{prof}</strong> · 定位：dfm-guard 是下单前的离线第一道网（13 条可审计核心规则），官方 JLCDFM 为产线终判。</p>
+  <p>工程：<strong>{board}</strong> · 预设：<strong>{prof}</strong> · 定位：dfm-guard 是下单前的离线第一道网（15 条内置规则：13 工艺几何 + 2 物理查表），官方 JLCDFM 为产线终判。</p>
 </header>
 <section class="kpi-row">
   <div class="kpi"><div class="v" style="color:var(--green)">{s['both_rule_count']}</div><div class="k">双方共同检出规则类</div></div>

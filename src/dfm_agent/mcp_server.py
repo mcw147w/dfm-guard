@@ -66,6 +66,20 @@ from .validate import validate_file
 from .yinyang import render_yin_yang_html, solve_yin_yang
 
 PROTOCOL_VERSION = "2024-11-05"
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _resolve_input_path(path_str: str | Path) -> Path:
+    """解析输入路径：优先当前工作目录（绝对/相对原样），相对路径不存在时回退仓库根目录（与 server.py 口径一致）。"""
+    raw = str(path_str)
+    p = Path(raw).expanduser()
+    if p.exists():
+        return p
+    if not p.is_absolute():
+        alt = _REPO_ROOT / p
+        if alt.exists():
+            return alt
+    return p
 
 
 def _tool_definitions() -> list[dict[str, Any]]:
@@ -128,8 +142,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "geometry_path": {"type": "string", "description": "extracted.json 路径（启用板边 DFM 联动）"},
-                    "project_path": {"type": "string", "description": ".eprj3 工程路径（静态快速读板框）"},
+                    "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3，启用板边 DFM 联动）"},
+                    "project_path": {"type": "string", "description": ".eprj3 / .epcb2 工程路径（静态快速读板框）"},
                     "board_w": {"type": "number", "description": "直接指定单板宽 mm（可选）"},
                     "board_h": {"type": "number", "description": "直接指定单板高 mm（可选）"},
                     "qty": {"type": "integer", "default": 30, "description": "目标打样/量产片数"},
@@ -191,8 +205,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "geometry_path": {"type": "string", "description": "extracted.json 路径（可选）"},
-                    "project_path": {"type": "string", "description": ".eprj3 工程路径（可选）"},
+                    "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3，启用板边 DFM 联动）"},
+                    "project_path": {"type": "string", "description": ".eprj3 / .epcb2 工程路径（静态快速读板框）"},
                     "board_w": {"type": "number", "description": "单板宽 mm（可选）"},
                     "board_h": {"type": "number", "description": "单板高 mm（可选）"},
                     "panel_w": {"type": "number", "default": 200.0},
@@ -363,7 +377,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
 
 
 def _load_any_geometry(path_str: str):
-    p = Path(str(path_str))
+    p = _resolve_input_path(path_str)
     if not p.exists():
         raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
     suf = p.suffix.lower()
@@ -375,7 +389,8 @@ def _load_any_geometry(path_str: str):
 
 
 def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
-    geo = _load_any_geometry(args["geometry_path"])
+    geo_path = _resolve_input_path(args["geometry_path"])
+    geo = _load_any_geometry(str(geo_path))
     cfg = apply_physics_overrides(load_config(None, profile=args.get("profile")), args)
     det = bool(args.get("deterministic", True))
     if args.get("apply_fixes"):
@@ -388,20 +403,20 @@ def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
         }
         if args.get("sarif_out"):
             from .sarif import write_sarif
-            out_run["sarif_report"] = str(write_sarif(run.after, args["sarif_out"], artifact_uri=str(args["geometry_path"])))
+            out_run["sarif_report"] = str(write_sarif(run.after, args["sarif_out"], artifact_uri=str(geo_path)))
         if args.get("junit_out"):
             from .junit import write_junit
-            out_run["junit_report"] = str(write_junit(run.after, args["junit_out"], artifact_uri=str(args["geometry_path"]), deterministic=det))
+            out_run["junit_report"] = str(write_junit(run.after, args["junit_out"], artifact_uri=str(geo_path), deterministic=det))
         return out_run
     res = scan(geo, cfg=cfg, with_fixes=True)
     out = res.to_dict(deterministic=det)
     out["clusters"] = [c.to_dict() for c in cluster(res.violations)]
     if args.get("sarif_out"):
         from .sarif import write_sarif
-        out["sarif_report"] = str(write_sarif(res, args["sarif_out"], artifact_uri=str(args["geometry_path"])))
+        out["sarif_report"] = str(write_sarif(res, args["sarif_out"], artifact_uri=str(geo_path)))
     if args.get("junit_out"):
         from .junit import write_junit
-        out["junit_report"] = str(write_junit(res, args["junit_out"], artifact_uri=str(args["geometry_path"]), deterministic=det))
+        out["junit_report"] = str(write_junit(res, args["junit_out"], artifact_uri=str(geo_path), deterministic=det))
     return out
 
 
@@ -444,10 +459,15 @@ def _call_dfm_rules(args: dict[str, Any]) -> dict[str, Any]:
 def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     geo = None
     if args.get("geometry_path"):
-        geo = from_json_file(args["geometry_path"])
+        geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
         bw, bh = geo.board.width, geo.board.height
     elif args.get("project_path"):
-        bw, bh, _ = load_board_size(project=args["project_path"])
+        pp = _resolve_input_path(args["project_path"])
+        if pp.is_file() and pp.suffix.lower() == ".epcb2":
+            geo = _load_any_geometry(str(pp))
+            bw, bh = geo.board.width, geo.board.height
+        else:
+            bw, bh, _ = load_board_size(project=str(pp))
     elif args.get("board_w") and args.get("board_h"):
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
@@ -577,9 +597,9 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
-    src = args["source_project"]
+    src = _resolve_input_path(args["source_project"])
     out_dir = args["out_dir"]
-    bw, bh, _ = load_board_size(project=src)
+    bw, bh, _ = load_board_size(project=str(src))
     cut = CutType(args.get("cut", "vcut"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
         1.6 if cut == CutType.STAMP else 0.0
@@ -593,9 +613,9 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
     )
     res = solve_grid(bw, bh, spec)
     gen_path = generate_panel_project(
-        src, out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
+        str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
     )
-    src_root = Path(src).parent if Path(src).is_file() else Path(src)
+    src_root = src.parent if src.is_file() else src
     val = None
     try:
         orig_epcb = next(src_root.rglob("*.epcb2"))
@@ -610,7 +630,8 @@ def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
     paths = args.get("project_paths") or []
     if not paths:
         raise ValueError("project_paths 不能为空")
-    sources = [load_source_board(p, name=f"Board{i}_{Path(p).stem}") for i, p in enumerate(paths, 1)]
+    resolved = [_resolve_input_path(p) for p in paths]
+    sources = [load_source_board(str(rp), name=f"Board{i}_{rp.stem}") for i, rp in enumerate(resolved, 1)]
     cut = CutType(args.get("cut", "stamp"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
         1.6 if cut == CutType.STAMP else 0.0
@@ -630,19 +651,19 @@ def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
-    geo = from_json_file(args["geometry_path"])
+    geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
     cfg = load_config(None)
     run = run_with_fixes(geo, cfg=cfg)
-    src = args["source_project"]
+    src = _resolve_input_path(args["source_project"])
     wb = write_fixes_to_project(
-        src, args["out_dir"], run.applied,
+        str(src), args["out_dir"], run.applied,
         overwrite=bool(args.get("overwrite", False)),
     )
     val = None
     if wb.orig_epcb2 and wb.target_epcb2:
         val = validate_compare(wb.orig_epcb2, wb.target_epcb2).to_dict()
     else:
-        src_root = Path(src).parent if Path(src).is_file() else Path(src)
+        src_root = src.parent if src.is_file() else src
         try:
             orig_epcb = next(src_root.rglob("*.epcb2"))
             val = validate_compare(orig_epcb, wb.epcb2_files[0]).to_dict()
@@ -652,17 +673,24 @@ def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
+    file_path = _resolve_input_path(args["file_path"])
     if args.get("before_path"):
-        return validate_compare(args["before_path"], args["file_path"]).to_dict()
-    return validate_file(args["file_path"]).to_dict()
+        before_path = _resolve_input_path(args["before_path"])
+        return validate_compare(str(before_path), str(file_path)).to_dict()
+    return validate_file(str(file_path)).to_dict()
 
 
 def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     if args.get("geometry_path"):
-        geo = from_json_file(args["geometry_path"])
+        geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
         bw, bh = geo.board.width, geo.board.height
     elif args.get("project_path"):
-        bw, bh, _ = load_board_size(project=args["project_path"])
+        pp = _resolve_input_path(args["project_path"])
+        if pp.is_file() and pp.suffix.lower() == ".epcb2":
+            geo = _load_any_geometry(str(pp))
+            bw, bh = geo.board.width, geo.board.height
+        else:
+            bw, bh, _ = load_board_size(project=str(pp))
     elif args.get("board_w") and args.get("board_h"):
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
@@ -794,7 +822,11 @@ def _call_dfm_diff(args: dict[str, Any]) -> dict[str, Any]:
     from .diff import diff_files, write_diff_html
 
     cfg = load_config(profile=args.get("profile"))
-    rep = diff_files(args["before_path"], args["after_path"], cfg=cfg)
+    rep = diff_files(
+        str(_resolve_input_path(args["before_path"])),
+        str(_resolve_input_path(args["after_path"])),
+        cfg=cfg,
+    )
     data = rep.to_dict()
     if args.get("html_out"):
         data["html_report"] = str(write_diff_html(rep, args["html_out"]))
@@ -804,7 +836,7 @@ def _call_dfm_diff(args: dict[str, Any]) -> dict[str, Any]:
 def _call_dfm_local_context(args: dict[str, Any]) -> dict[str, Any]:
     from .local_context import extract_scan_contexts
 
-    p = Path(str(args["geometry_path"]))
+    p = _resolve_input_path(args["geometry_path"])
     geo = _load_any_geometry(str(p))
     cfg = apply_physics_overrides(load_config(None, profile=args.get("profile")), args)
     res = scan(geo, cfg=cfg, with_fixes=True)

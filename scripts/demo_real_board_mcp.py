@@ -4,7 +4,7 @@
   1. 直读真实开源 `.epcb2`（RA6E2 改版 PCB1_1.epcb2）→ 毫秒级拦截 18 处 0.051 mm 异网短路风险（fatal）；
   2. 调用 `dfm_local_context` 提取 3 mm 局部物理拓扑（位号 / 敏感网络 / ±X±Y 净空余量 / 改板建议）；
   3. 演示 v0.6/v0.7 物理查表（IPC-2221 2A 载流线宽 + IPC-2221B 48V 压差间距）；
-  4. 调用 `panelize_solve` 求解 294 器件 4 层开源板 ≤100×100mm 特价框拼板方案。
+  4. 调用 `panelize_solve` 直读真实开源板 `breath555` `.epcb2`（开启板边 DFM 联动），求解 ≤100×100mm 特价框拼板方案。
 
 运行方式：
     python scripts/demo_real_board_mcp.py
@@ -22,7 +22,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RA6E2_BAD = ROOT / "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"
-FOUR_LAYER = ROOT / "third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2"
+BREATH555 = ROOT / "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2"
 CASE4_CUR = ROOT / "cases/case4_physics_current/extracted.json"
 CASE5_HV = ROOT / "cases/case5_physics_creepage/extracted.json"
 
@@ -131,18 +131,29 @@ def main() -> int:
         assert phys_cur["summary"]["by_rule"].get("trace_current") == 2
         assert phys_hv["summary"]["by_rule"].get("creepage_clearance") == 1
 
-        # Step 4: 294 器件 4 层开源板拼板求解（卡进 ≤100×100mm 特价框）
+        # Step 4: 真实开源板 breath555 直读拼板求解（开启板边 DFM 联动，卡进 ≤100×100mm 特价框）
         pz = cli.call_tool(
             "panelize_solve",
-            {"board_w": 88.0, "board_h": 44.1, "qty": 30, "layers": 4, "cut": "vcut", "rail": 5.0},
+            {"geometry_path": str(BREATH555), "qty": 30, "layers": 2, "cut": "vcut", "rail": 5.0},
         )
+        dfm_chk = pz.get("dfm_check") or {}
         top1 = pz["top_plans"][0]
+        util_pct = round(float(top1["utilization"]) * 100.0, 1)
         print(
-            f"\n[Step 4] 4 层板拼板降本 TOP-1: {top1['title']} | "
+            f"\n[Step 4] 真实开源板 breath555 (pcb1.epcb2) 拼板降本 TOP-1: {top1['title']} | "
             f"{top1['cols']}×{top1['rows']} ({top1['per_panel']} 片/拼) | "
-            f"{top1['panel_w']}×{top1['panel_h']} mm | 100×100 特价框={top1['within_100x100']}"
+            f"{top1['panel_w']}×{top1['panel_h']} mm | 利用率 {util_pct}% | "
+            f"约 ¥{top1['unit_cost_cny']:.2f}/片 | 100×100 特价框={top1['within_100x100']}"
         )
+        print(
+            f"         板边 DFM 联动: geometry_checked={dfm_chk.get('geometry_checked')} | "
+            f"vcut_safe={dfm_chk.get('vcut_safe')} | 推荐工艺={dfm_chk.get('recommended_cut')} | "
+            f"冲突 {dfm_chk.get('conflict_count')} 处"
+        )
+        assert pz["dfm_check"]["geometry_checked"] is True
         assert len(pz["top_plans"]) >= 1
+        assert top1["within_100x100"] is True
+        assert top1["dfm_safe"] is True
 
         print("\n✅ 真实开源板 MCP 4 步实战闭环全部通过！")
         return 0

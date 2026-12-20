@@ -73,12 +73,13 @@ function buildIndexJs() {
 
   const bundle =
     `/* Auto-built from src/index.ts (zero-dependency IIFE bundle for EasyEDA Pro .eext) */\n` +
-    `var edaExtension = (function () {\n` +
+    `var edaEsbuildExportName = (function () {\n` +
     `  'use strict';\n` +
     `${body}\n` +
     `  return { ${exportedNames.join(', ')} };\n` +
     `})();\n` +
-    `if (typeof module !== 'undefined' && module.exports) { module.exports = edaExtension; }\n`;
+    `var edaExtension = edaEsbuildExportName;\n` +
+    `if (typeof module !== 'undefined' && module.exports) { module.exports = edaEsbuildExportName; }\n`;
 
   const distDir = path.join(EXT_ROOT, 'dist');
   fs.mkdirSync(distDir, { recursive: true });
@@ -114,14 +115,25 @@ async function smokeTestBundle(bundle) {
     },
   };
   vm.runInNewContext(bundle, sandbox, { filename: 'dist/index.js' });
-  const api = sandbox.module.exports;
+  // 立创 EDA 官方 pro-api-sdk（config/esbuild.common.ts）强制按全局 edaEsbuildExportName 取扩展入口
+  if (!sandbox.edaEsbuildExportName || typeof sandbox.edaEsbuildExportName !== 'object') {
+    throw new Error('dist/index.js 未按官方加载器约定暴露全局 edaEsbuildExportName');
+  }
+  if (sandbox.edaEsbuildExportName !== sandbox.module.exports) {
+    throw new Error('module.exports 与 edaEsbuildExportName 不一致');
+  }
+  const api = sandbox.edaEsbuildExportName;
 
-  // 验证 extension.json 中声明的每个菜单函数均已导出
+  // 验证 extension.json 中声明的每个菜单函数与 activate 均已由 edaEsbuildExportName 导出
+  const requiredFns = new Set(['activate']);
   for (const menu of manifest.headerMenus.pcb) {
     for (const item of menu.menuItems) {
-      if (typeof api[item.registerFn] !== 'function') {
-        throw new Error(`extension.json 声明的入口函数未导出: ${item.registerFn}`);
-      }
+      requiredFns.add(item.registerFn);
+    }
+  }
+  for (const fn of requiredFns) {
+    if (typeof api[fn] !== 'function') {
+      throw new Error(`edaEsbuildExportName 缺少入口函数: ${fn}`);
     }
   }
 
@@ -177,7 +189,7 @@ async function smokeTestBundle(bundle) {
   await api.panelizeCurrentPcb();
   await api.auditSmt6Layer();
   api.aboutDfmGuard();
-  console.log(`[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（策略 A 图元高亮 + 策略 B 区域缩放，触发 ${calls.length} 次宿主调用）`);
+  console.log(`[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（edaEsbuildExportName 入口 + 策略 A 图元高亮 + 策略 B 区域缩放，触发 ${calls.length} 次宿主调用）`);
 }
 
 const CRC_TABLE = (() => {

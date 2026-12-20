@@ -535,3 +535,102 @@ def test_v072_extension_focus_highlight_and_bridge_raw_location_mil() -> None:
     assert st_json == 200
     data_json = json.loads(raw_json)
     assert all("raw_location_mil" not in v for v in data_json["violations"])
+
+
+def test_v072_mcp_relative_paths_from_external_cwd_and_epcb2_panelize(tmp_path: Path) -> None:
+    """外部工作目录拉起 MCP：相对路径自动回退仓库根，panelize_solve 直读 .epcb2 并开启板边 DFM 联动。"""
+    env = {**__import__("os").environ, "PYTHONPATH": str(REPO_ROOT / "src"), "PYTHONUTF8": "1"}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "dfm_agent", "mcp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        cwd=str(tmp_path),
+        env=env,
+    )
+    assert proc.stdin and proc.stdout
+    rid = 0
+
+    def _rpc(method: str, params: dict | None = None) -> dict:
+        nonlocal rid
+        rid += 1
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}) + "\n")
+        proc.stdin.flush()
+        line = proc.stdout.readline()
+        assert line, f"MCP 服务提前退出: {proc.stderr.read() if proc.stderr else ''}"
+        return json.loads(line)
+
+    def _call(name: str, arguments: dict) -> dict:
+        resp = _rpc("tools/call", {"name": name, "arguments": arguments})
+        res = resp["result"]
+        assert res.get("isError") is not True, res["content"][0]["text"]
+        return json.loads(res["content"][0]["text"])
+
+    try:
+        init = _rpc("initialize", {"protocolVersion": "2024-11-05", "clientInfo": {"name": "pytest", "version": "1"}})
+        assert init["result"]["serverInfo"]["name"] == "dfm-guard"
+        assert len(_rpc("tools/list")["result"]["tools"]) == 14
+
+        ra6e2 = "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"
+        scan_res = _call("dfm_scan", {"geometry_path": ra6e2, "profile": "jlc_default"})
+        assert scan_res["summary"]["fatal"] == 18
+
+        ctx_res = _call("dfm_local_context", {"geometry_path": ra6e2, "radius_mm": 3.0, "max_items": 3})
+        assert ctx_res["context_count"] >= 1
+        assert ctx_res["board_name"] == "PCB1_1.epcb2"
+
+        breath = "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2"
+        pz = _call("panelize_solve", {"geometry_path": breath, "qty": 30, "layers": 2, "cut": "vcut", "rail": 5.0})
+        assert pz["dfm_check"]["geometry_checked"] is True
+        assert pz["dfm_check"]["vcut_safe"] is False
+        assert pz["dfm_check"]["recommended_cut"] == "stamp"
+        top1 = pz["top_plans"][0]
+        assert top1["within_100x100"] is True
+        assert top1["dfm_safe"] is True
+        assert pz["board"]["w"] == pytest.approx(68.0, abs=0.05)
+        assert pz["board"]["h"] == pytest.approx(32.0, abs=0.05)
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=15)
+
+
+def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
+    """立创 EDA pro-api-sdk 加载器强制读取全局 edaEsbuildExportName；有兼容 Node 时实跑构建并验证产物。"""
+    import shutil
+
+    ext = REPO_ROOT / "extensions/lceda-dfm-guard"
+    build_script = ext / "scripts/build_eext.mjs"
+    build_src = build_script.read_text(encoding="utf-8")
+    assert "var edaEsbuildExportName = (function () {" in build_src
+    assert "var edaExtension = edaEsbuildExportName;" in build_src
+    assert "sandbox.edaEsbuildExportName" in build_src
+
+    node = shutil.which("node")
+    can_build = False
+    if node:
+        try:
+            ver_out = subprocess.run(
+                [node, "--version"], capture_output=True, text=True, timeout=10
+            ).stdout.strip()
+            parts = ver_out.lstrip("v").split(".")
+            can_build = (int(parts[0]), int(parts[1])) >= (22, 6)
+        except Exception:  # noqa: BLE001
+            can_build = False
+    if can_build:
+        proc = subprocess.run(
+            [node, str(build_script)],
+            cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        assert "edaEsbuildExportName" in proc.stdout
+        dist_txt = (ext / "dist" / "index.js").read_text(encoding="utf-8")
+        assert "var edaEsbuildExportName = (function () {" in dist_txt
+        assert "var edaExtension = edaEsbuildExportName;" in dist_txt
+        assert "module.exports = edaEsbuildExportName" in dist_txt
+    else:
+        dist_index = ext / "dist" / "index.js"
+        if dist_index.is_file():
+            dist_txt = dist_index.read_text(encoding="utf-8")
+            assert "var edaEsbuildExportName = (function () {" in dist_txt

@@ -7,7 +7,7 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.7.2
 
-[![tests](https://img.shields.io/badge/tests-561%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-563%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -25,7 +25,7 @@
   python scripts/demo_30s.py
   python scripts/demo_real_board_mcp.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **561 项**测试（干净 `.[dev]` 实测 **553 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **554 passed, 7 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **563 项**测试（干净 `.[dev]` 实测 **555 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **556 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -102,7 +102,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **561 collected**（干净 `.[dev]` **553 passed / 8 skipped**；含 `.[dev,bench]` **554 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **563 collected**（干净 `.[dev]` **555 passed / 8 skipped**；含 `.[dev,bench]` **556 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -123,11 +123,11 @@ dfm-guard mcp
 
 | 真实开源板（`third_party/`） | 尺寸与层数 | 解析 + 扫描耗时 | DFM 门禁实测结果 | 拼板降本推荐（`≤100×100` 特价框） |
 |---|---|---:|---|---|
-| **RA6E2 MCU 开发板（改版 `PCB1_1`）** | `51.4×20.8 mm` · 2 层 | **~156 ms** | 提前拦截 **18 处**异网走线 `0.051–0.076 mm` 短路风险（`fatal`） | 1×1（`61×31 mm`，特价框内，约 ¥0.78/片） |
-| **RA6E2 MCU 开发板（正式版 `PCB1`，含 45° LQFP-48）** | `51.4×20.8 mm` · 2 层 | **~129 ms** | **`0 fatal`**（64 项丝印/线宽 `cost` 提示） | 1×1（`61×31 mm`，特价框内，约 ¥0.78/片） |
-| **294 器件 4 层开源板（4.7 MB）** | `88.0×44.1 mm` · 4 层 | **< 1 s** | **`0 fatal`**（52 项 `cost` 提示，719 焊盘 / 2,475 走线） | **1×2（`98×98 mm`，2 片/拼卡进特价框，约 ¥2.21/片）** |
-| **555 呼吸灯开源板** | `62.6×28.1 mm` · 2 层 | **~65 ms** | **`0 fatal`**（17 项 `cost` 提示） | **1×3（`73×98 mm`，3 片/拼卡进特价框，约 ¥0.97/片）** |
-| **丝印压盘对照板（`eprj3-doctor`）** | `26.3×17.8 mm` · 2 层 | **~12 ms** | **`0 fatal`**，精准检出 2 处丝印压盘（`cost`） | **3×5（`89×99 mm`，15 片/拼卡进特价框，约 ¥0.24/片）** |
+| **RA6E2 MCU 开发板（改版 `PCB1_1`）** | `53.3×22.9 mm` · 2 层 | **~127 ms** | 提前拦截 **18 处**异网走线 `0.051–0.076 mm` 短路风险（`fatal`） | 1×1（`63.3×32.9 mm`，特价框内，约 ¥0.85/片） |
+| **RA6E2 MCU 开发板（正式版 `PCB1`，含 45° LQFP-48）** | `53.3×22.9 mm` · 2 层 | **~126 ms** | **`0 fatal`**（64 项丝印/线宽 `cost` 提示） | 1×1（`63.3×32.9 mm`，特价框内，约 ¥0.85/片） |
+| **294 器件 4 层开源板（4.7 MB）** | `96.5×49.5 mm` · 4 层 | **~0.9 s** | **`0 fatal`**（52 项 `cost` 提示，719 焊盘 / 2,475 走线） | 2×3（`203.0×158.6 mm`，6 片/拼，约 ¥2.47/片；单板加 5 mm 工艺边后超 `≤100×100` 特价框） |
+| **555 呼吸灯开源板** | `68.0×32.0 mm` · 2 层 | **~65 ms** | **`0 fatal`**（17 项 `cost` 提示） | **1×2（`78.0×75.6 mm`，2 片/拼卡进特价框，约 ¥1.21/片；板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔）** |
+| **丝印压盘对照板（`eprj3-doctor`）** | `37.5×23.9 mm` · 2 层 | **~17 ms** | **`0 fatal`**，精准检出 2 处丝印压盘（`cost`） | **2×3（`84.9×81.6 mm`，6 片/拼卡进特价框，约 ¥0.47/片）** |
 
 > **AI 语义改板协同（`dfm_local_context`）**：遇到转人工（`MANUAL`）或复杂违例时，Agent 调用 MCP 工具 `dfm_local_context` 即可拿到半径 `3 mm` 内的器件位号、差分/电源/时钟敏感网络标签与四向（±X / ±Y）可用净空余量，结合电路语义给出可落地的改板建议，而非泛泛报错。
 > **适用边界**：引擎面向 **2–4 层常规板与 AI 生成板**的下单前只读门禁；36 MB 超复杂 6 层主板（如 Intel H610）压测记录已归档至 [基准压测](docs/BENCHMARKS.md) 与 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md)，量产终审请以嘉立创官方 JLCDFM 为准。
@@ -215,7 +215,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **561 项**）：干净 `pip install -e ".[dev]"` 环境为 **553 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **554 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **563 项**）：干净 `pip install -e ".[dev]"` 环境为 **555 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **556 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ### 开发与提交说明
 

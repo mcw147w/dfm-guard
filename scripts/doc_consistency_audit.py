@@ -207,6 +207,7 @@ check(
 )
 
 print("\n=== K. 规则数全仓防回退 ===")
+demo_index = (ROOT / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
 rule_docs = [
     ("README.md", readme),
     ("SKILL.md", skill),
@@ -214,6 +215,7 @@ rule_docs = [
     ("docs/DIFFERENTIATION.md", (ROOT / "docs" / "DIFFERENTIATION.md").read_text(encoding="utf-8")),
     ("docs/COVERAGE_MATRIX.md", (ROOT / "docs" / "COVERAGE_MATRIX.md").read_text(encoding="utf-8")),
     ("docs/CLI_REFERENCE.md", (ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")),
+    ("docs/demo/index.html", demo_index),
 ]
 stale_rule_patterns = [
     r"13 条内置规则",
@@ -221,6 +223,7 @@ stale_rule_patterns = [
     r"13 条核心规则",
     r"(?<!原 )(?:11|12) 条工艺规则",
     r"(?:11|12)/12 条工艺规则",
+    r"13\s*条\s*(?:2026\s*)?嘉立创(?:产线)?工艺(?:规则|红线|边界)?(?!几何)",
 ]
 stale_rule_hits: list[str] = []
 for doc_name, doc_txt in rule_docs:
@@ -228,9 +231,13 @@ for doc_name, doc_txt in rule_docs:
         for m in re.finditer(pat, doc_txt):
             stale_rule_hits.append(f"{doc_name}: {m.group(0)}")
 check(
-    "6 份主文档无过时规则数旧口径（13 条内置规则 / 13 条核心几何子集 / 11/12 条工艺规则）",
+    "主文档与静态演示页无过时规则数旧口径（13 条内置规则 / 13 条核心几何子集 / 11/12 条工艺规则 / 13 条嘉立创工艺）",
     len(stale_rule_hits) == 0,
     f"发现: {stale_rule_hits[:5]}",
+)
+check(
+    "docs/demo/index.html 写明 15 条内置规则口径",
+    re.search(r"15\s*条(?:内置规则|规则扫描)", demo_index) is not None,
 )
 
 print("\n=== L. MCP 工具数动态核验 ===")
@@ -245,26 +252,30 @@ mcp_docs = [
     ("docs/CLI_REFERENCE.md", (ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")),
     ("docs/SHOWCASE_DATA.md", (ROOT / "docs" / "SHOWCASE_DATA.md").read_text(encoding="utf-8")),
     ("docs/VIDEO-SCRIPT.md", (ROOT / "docs" / "VIDEO-SCRIPT.md").read_text(encoding="utf-8")),
+    ("docs/demo/index.html", demo_index),
 ]
 for doc_name, doc_txt in mcp_docs:
     ok = re.search(rf"{actual_mcp_tools}\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt) is not None
     check(f"{doc_name} 写明 {actual_mcp_tools} 工具", ok)
 residual_mcp_hits: list[str] = []
 for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit), *mcp_docs]:
-    for m in re.finditer(r"13\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt):
+    for m in re.finditer(r"(?:12|13)\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt):
         residual_mcp_hits.append(f"{doc_name}: {m.group(0)}")
-check("文档中 0 处残留「13 工具」/「13 个确定性工具」", len(residual_mcp_hits) == 0, f"发现: {residual_mcp_hits[:5]}")
+check("文档中 0 处残留「12/13 工具」/「12/13 个确定性工具」", len(residual_mcp_hits) == 0, f"发现: {residual_mcp_hits[:5]}")
 
 print("\n=== M. 工艺预设套数动态核验 ===")
 from dfm_agent.config import available_profiles
 
 actual_profiles = len(available_profiles())
 check(f"内置工艺预设实际 {actual_profiles} 套", actual_profiles == 7, f"实际 {actual_profiles}")
-for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit)]:
+for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit), ("docs/demo/index.html", demo_index)]:
     ok = re.search(rf"{actual_profiles}\s*套(?:内置|嘉立创|官方)?工艺预设", doc_txt) is not None
     check(f"{doc_name} 写明 {actual_profiles} 套工艺预设", ok)
-    stale_profiles = re.findall(r"(?:[56]\s*套(?:内置|嘉立创|官方)?工艺预设|[五六]套工艺预设)", doc_txt)
-    check(f"{doc_name} 无 5/6 套工艺预设残留", len(stale_profiles) == 0, f"发现: {stale_profiles[:5]}")
+    stale_profiles = re.findall(
+        r"(?:[456]\s*套(?:内置|嘉立创|官方)?工艺(?:预设|档位)|[四五六]套工艺(?:预设|档位))",
+        doc_txt,
+    )
+    check(f"{doc_name} 无旧工艺预设/档位套数残留", len(stale_profiles) == 0, f"发现: {stale_profiles[:5]}")
 
 print("\n=== N. 版本号全仓一致核验 ===")
 _ver_match = re.search(
