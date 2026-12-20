@@ -486,3 +486,52 @@ def test_action_yml_and_precommit_physics_support() -> None:
         str(REPO_ROOT / "cases/case4_physics_current/extracted.json"),
     ])
     assert rc == 1
+
+
+def test_v072_extension_focus_highlight_and_bridge_raw_location_mil() -> None:
+    """v0.7.2 真机定位高亮回归：官方 SDK 命名空间 + 策略 A/B 兜底 + /api/scan 原始 mil 坐标。"""
+    ext = REPO_ROOT / "extensions/lceda-dfm-guard"
+    index_ts = (ext / "src/index.ts").read_text(encoding="utf-8")
+    panel_html = (ext / "iframe/panel.html").read_text(encoding="utf-8")
+
+    # 1. 扩展源码：使用官方 dmt_EditorControl / pcb_SelectControl 命名空间，不再误用 pcb_Document
+    assert "pcb_Document" not in index_ts
+    assert "dmt_EditorControl" in index_ts
+    assert "zoomToSelectedPrimitives" in index_ts
+    assert "pcb_SelectControl" in index_ts
+    assert "clearSelected" in index_ts
+    assert "doSelectPrimitives" in index_ts
+    assert "raw_location_mil" in index_ts
+    assert "rawLocMil" in index_ts
+
+    # 2. IFrame 面板：优先获取 window.eda / window.parent.eda，策略 A → B → C 完整
+    assert "window.eda || (window.parent && window.parent.eda)" in panel_html
+    assert "pcb_SelectControl" in panel_html
+    assert "clearSelected" in panel_html
+    assert "doSelectPrimitives" in panel_html
+    assert "dmt_EditorControl" in panel_html
+    assert "zoomToSelectedPrimitives" in panel_html
+    assert "zoomToRegion" in panel_html
+    assert "raw_location_mil" in panel_html
+    assert "已定位并高亮违例图元" in panel_html
+    assert "window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects, raw_location_mil: rawLocMil }, '*')" in panel_html
+
+    # 3. /api/scan 对真实 .epcb2 违例增量透传 raw_location_mil（e1097/e1115 原始画布 mil 坐标）
+    board = "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"
+    st, _, raw = handle_api_request(
+        "POST", "/api/scan", {"geometry_path": board, "profile": "jlc_default", "include_local_context": False}
+    )
+    assert st == 200
+    data = json.loads(raw)
+    assert data["summary"]["fatal"] == 18
+    hit = next(v for v in data["violations"] if "e1097" in v["objects"] and "e1115" in v["objects"])
+    assert hit["location"] == {"x": 21.768, "y": 6.477}
+    assert hit["raw_location_mil"] == pytest.approx([4916.63, -2845.0], abs=0.05)
+
+    # 4. 非 .epcb2/.eprj3（JSON 快照）不附加原始 mil 字段，保持既有契约
+    st_json, _, raw_json = handle_api_request(
+        "POST", "/api/scan", {"geometry_path": "cases/case1_clearance/extracted.json", "include_local_context": False}
+    )
+    assert st_json == 200
+    data_json = json.loads(raw_json)
+    assert all("raw_location_mil" not in v for v in data_json["violations"])

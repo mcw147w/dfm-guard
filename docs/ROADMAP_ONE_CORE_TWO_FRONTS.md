@@ -8,7 +8,7 @@
 ## 一、生产端三层身份与边界
 
 1. **设计侧 CI 门禁**（已就绪）：在 `git commit` / PR / 流水线里跑确定性扫描，通过退出码、基线抑制（`--baseline`）、SARIF v2.1.0 与 JUnit XML 拦住新增致命工艺问题。
-2. **下单前预检**（已就绪）：13 条嘉立创工艺规则 + SMT 贴片预审 + 拼板安全校验 + 离线单文件 HTML / 交互式浏览器体验页。
+2. **下单前预检**（已就绪）：15 条内置规则（13 条工艺几何 + 2 条物理查表）+ SMT 贴片预审 + 拼板安全校验 + 离线单文件 HTML / 交互式浏览器体验页。
 3. **SMT / 拼板备料预审**（持续补齐）：Mark 点、钢网厚度、6 层免费盘中孔邻近插件孔、半孔 × V-CUT 边级冲突校验；工厂 CAM 最终口径只做透明对账，**永不越位**。
 
 ---
@@ -17,7 +17,7 @@
 
 | 核心资产 | 当前状态 | 交付物与门禁 |
 |---|---|---|
-| **规则对账表（13 条 + SMT + 拼板）** | ✅ 已建表 | `docs/RULE-TO-JLC-SPEC.md`：每条规则映射嘉立创官方工艺页原文、URL 与生效日期；4 项待官方核实口径透明单列，不靠猜测上线 |
+| **规则对账表（15 条内置规则：13 条工艺几何 + 2 条物理查表，另含 SMT + 拼板）** | ✅ 已建表 | `docs/RULE-TO-JLC-SPEC.md`：每条规则映射嘉立创官方工艺页原文、URL 与生效日期；4 项待官方核实口径透明单列，不靠猜测上线 |
 | **标注语料库与混淆矩阵门禁** | ✅ 47 块已标注（39 块官方开源 DFM 扩展实测 + 人工复核 / 合成基线），继续向 50–100 板扩充 | `data/jlcdfm_ground_truth_template.yaml` + `scripts/confusion_matrix.py --strict` + `docs/CONFUSION_MATRIX.md`；**验收红线：致命漏报 FN = 0，致命误报 FP < 5%** |
 | **确定性 CI / IDE 交付** | ✅ 已落地 | `--deterministic` 逐字节稳定输出、SARIF v2.1.0、JUnit XML（`--junit`）、`.pre-commit-hooks.yaml`、3 OS × Python 3.10–3.12 矩阵 CI |
 | **修复动作分级与事务回滚** | ✅ 已落地 | `safe`（走线加宽/过孔环宽等，copy-first 写回 + 事务回滚 + 官方 `format validate` 校验）vs `review`（移动贴片焊盘/丝印改写，降级转人工）；`FixRun.action_breakdown` 透明披露自动/人工占比 |
@@ -60,6 +60,6 @@
 |---|---|---|
 | 致命漏报（Mortal FN） | **必须 = 0** | `python scripts/confusion_matrix.py --strict` |
 | 致命误报率（Mortal FP Rate） | **< 5.0%**（每条误报附归因） | `python scripts/confusion_matrix.py --strict` |
-| 规则引擎契约 | 13 条规则、全配置驱动、零重依赖 | `python scripts/doc_consistency_audit.py` |
+| 规则引擎契约 | 15 条内置规则（13 条工艺几何 + 2 条物理查表）、全配置驱动、零重依赖 | `python scripts/doc_consistency_audit.py` |
 | 跨平台矩阵 CI | Linux / Windows / macOS × Python 3.10–3.12 全绿 | `.github/workflows/ci.yml` |
 | 单板扫描性能预算 | 基准板 `< 2.0 s`（实测 45 份第三方语料（20 份真实开源导出 + 25 份合成盲测） p95 = 60.43 ms） | `tests/test_production_gate_v10.py` |

@@ -103,7 +103,14 @@ async function smokeTestBundle(bundle) {
       sys_Dialog: { showInformationMessage: (msg, title) => calls.push(['dialog', title]) },
       sys_IFrame: { openIFrame: async (u, w, h, id) => { calls.push(['iframe', u, id]); return true; } },
       dmt_Pcb: { getCurrentPcbInfo: async () => ({ name: 'RA6E2_MCU' }) },
-      pcb_Document: { zoomToRegion: (l, r, t, b) => calls.push(['zoom', l, r, t, b]) },
+      dmt_EditorControl: {
+        zoomToRegion: (l, r, t, b) => calls.push(['zoom-region', l, r, t, b]),
+        zoomToSelectedPrimitives: () => calls.push(['zoom-selected']),
+      },
+      pcb_SelectControl: {
+        clearSelected: () => calls.push(['clear-selected']),
+        doSelectPrimitives: (ids) => { calls.push(['select-primitives', ...ids]); return true; },
+      },
     },
   };
   vm.runInNewContext(bundle, sandbox, { filename: 'dist/index.js' });
@@ -119,13 +126,58 @@ async function smokeTestBundle(bundle) {
   }
 
   api.activate();
-  api.focusCoordinate(12.5, 8.0);
+
+  // 策略 A 冒烟：原生图元 ID（含 U1:e1234 形式）→ clearSelected → doSelectPrimitives → zoomToSelectedPrimitives + Toast
+  calls.length = 0;
+  await api.focusCoordinate(21.768, 6.477, 4.0, ['e1097', 'U1:e1115'], [4916.63, -2845.0]);
+  const namesA = calls.map((c) => c[0]);
+  for (const key of ['clear-selected', 'select-primitives', 'zoom-selected']) {
+    if (!namesA.includes(key)) throw new Error(`宿主冒烟测试缺少策略 A 调用: ${key}（实际: ${namesA.join(',')}）`);
+  }
+  const selCall = calls.find((c) => c[0] === 'select-primitives');
+  if (!selCall || selCall[1] !== 'e1097' || selCall[2] !== 'e1115') {
+    throw new Error(`doSelectPrimitives 未收到原生图元 ID: ${JSON.stringify(selCall)}`);
+  }
+  if (!calls.some((c) => c[0] === 'toast' && String(c[1]).includes('已定位并高亮违例图元: e1097, e1115'))) {
+    throw new Error('策略 A 未弹出高亮成功 Toast');
+  }
+
+  // 策略 B 冒烟：无可用原生图元 ID 时使用服务端透传的 raw_location_mil 区域缩放
+  calls.length = 0;
+  await api.focusCoordinate(21.768, 6.477, 4.0, ['PAD_R1_2'], [4916.63, -2845.0]);
+  const zoomB = calls.find((c) => c[0] === 'zoom-region');
+  if (!zoomB) throw new Error('宿主冒烟测试缺少策略 B zoomToRegion 调用');
+  const [, left, right, top, bottom] = zoomB;
+  if (
+    Math.abs(left - (4916.63 - 120)) > 1e-6 ||
+    Math.abs(right - (4916.63 + 120)) > 1e-6 ||
+    Math.abs(top - (-2845.0 + 120)) > 1e-6 ||
+    Math.abs(bottom - (-2845.0 - 120)) > 1e-6
+  ) {
+    throw new Error(`zoomToRegion 视窗坐标不正确: ${JSON.stringify([left, right, top, bottom])}`);
+  }
+
+  // 策略 B 回退：无 raw_location_mil 时由 mm / 0.0254 反推原始 mil
+  calls.length = 0;
+  await api.focusCoordinate(25.4, -25.4, 4.0);
+  const zoomB2 = calls.find((c) => c[0] === 'zoom-region');
+  if (!zoomB2) throw new Error('宿主冒烟测试缺少 mm 回退 zoomToRegion 调用');
+  if (
+    Math.abs(zoomB2[1] - (1000 - 120)) > 1e-6 ||
+    Math.abs(zoomB2[2] - (1000 + 120)) > 1e-6 ||
+    Math.abs(zoomB2[3] - (-1000 + 120)) > 1e-6 ||
+    Math.abs(zoomB2[4] - (-1000 - 120)) > 1e-6
+  ) {
+    throw new Error(`mm 回退 zoomToRegion 坐标不正确: ${JSON.stringify(zoomB2)}`);
+  }
+
+  calls.length = 0;
   await api.openWorkbenchPanel();
   await api.scanCurrentPcb();
   await api.panelizeCurrentPcb();
   await api.auditSmt6Layer();
   api.aboutDfmGuard();
-  console.log(`[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（触发 ${calls.length} 次宿主调用）`);
+  console.log(`[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（策略 A 图元高亮 + 策略 B 区域缩放，触发 ${calls.length} 次宿主调用）`);
 }
 
 const CRC_TABLE = (() => {

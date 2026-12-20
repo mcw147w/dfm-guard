@@ -1,6 +1,6 @@
 # 嘉立创 JLCDFM 规则覆盖矩阵与自定义规则扩展指南
 
-> **定位声明**：官方 JLCDFM 覆盖数百项产线工艺与 CAM 细则，是下单前的权威终判；`dfm-guard` **不追求堆规则数量**，而是提供一个**可审计、确定性、可进 CI/MCP 的 13 条核心几何子集**（下单前离线第一道网），并通过 `--rules-dir` 自定义规则 SDK 与 `dfm-guard diff-jlcdfm` 三向对账机制与官方 JLCDFM 形成互补。
+> **定位声明**：官方 JLCDFM 覆盖数百项产线工艺与 CAM 细则，是下单前的权威终判；`dfm-guard` **不追求堆规则数量**，而是提供一个**可审计、确定性、可进 CI/MCP 的 15 条内置规则（13 条工艺几何 + 2 条物理查表）**（下单前离线第一道网），并通过 `--rules-dir` 自定义规则 SDK 与 `dfm-guard diff-jlcdfm` 三向对账机制与官方 JLCDFM 形成互补。
 >
 > **参考官方规范来源**（核对日期：2026-04）：
 > - 嘉立创 PCB 工艺能力参数表：https://www.jlc.com/portal/vtechnology.html
@@ -75,7 +75,7 @@ class CompanyMinViaDrillRule(Rule):
         return out
 ```
 
-运行方式（内置 13 条规则保持纯净不变，自定义规则仅对本次调用生效）：
+运行方式（内置 15 条规则保持纯净不变，自定义规则仅对本次调用生效）：
 
 ```bash
 dfm-guard rules --rules-dir my_rules/

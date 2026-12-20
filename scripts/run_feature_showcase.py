@@ -10,7 +10,7 @@
   4. 全模式 CAD/CAM（DXF / Gerber .GKO / Excellon .DRL / 一键下单工艺包 ZIP）图元与孔数实测
   5. 多复杂度板卡 SMT 贴片可制造性预审（smt_audit）实测
   6. SARIF v2.1.0 导出实测（GitHub Code Scanning 原生集成）
-  7. 13 工具 MCP Server JSON-RPC 2.0 端到端调用耗时与成功率实测
+  7. 14 工具 MCP Server JSON-RPC 2.0 端到端调用耗时与成功率实测（工具数与规则数动态读取）
   8. 6 档板厚（0.4~1.6mm）与 2026 官网 V-CUT 红线边界实测
 """
 
@@ -42,7 +42,7 @@ from dfm_agent.multi_panel import BoardItem, solve_multi_board
 from dfm_agent.panelize import CutType, PanelSpec, solve_grid
 from dfm_agent.pipeline import run_with_fixes
 from dfm_agent.sarif import to_sarif
-from dfm_agent.scanner import scan
+from dfm_agent.scanner import available_rules, scan
 from dfm_agent.smt_audit import audit_smt_readiness
 from dfm_agent.yinyang import solve_yin_yang
 
@@ -237,9 +237,12 @@ def _section_6_sarif_and_mcp() -> list[str]:
     res_off = scan(geo_off)
     sarif_obj = to_sarif(res_off, artifact_uri="cases/official/board.epcb2")
     sarif_bytes = len(json.dumps(sarif_obj, ensure_ascii=False))
+    tools_resp = handle_request({"jsonrpc": "2.0", "id": 0, "method": "tools/list", "params": {}})
+    n_tools = len(tools_resp["result"]["tools"])
+    n_rules = len(available_rules())
 
     lines = [
-        "## 六、SARIF v2.1.0 与 13 工具 MCP Server 全链路实测",
+        f"## 六、SARIF v2.1.0 与 {n_tools} 工具 MCP Server 全链路实测",
         "",
         f"- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `{sarif_obj['version']}` JSON（`{sarif_bytes:,}` 字节），注册 `{len(sarif_obj['runs'][0]['tool']['driver']['rules'])}` 条规则元数据，输出 `{len(sarif_obj['runs'][0]['results'])}` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。",
         "",
@@ -253,8 +256,8 @@ def _section_6_sarif_and_mcp() -> list[str]:
         tmp = Path(td)
         calls = [
             ("initialize", {"jsonrpc": "2.0", "id": 1, "method": "initialize"}, "AI 宿主握手协议协商"),
-            ("tools/list", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, "拉取 12 个确定性工具定义"),
-            ("dfm_rules", {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "dfm_rules", "arguments": {}}}, "查询 12 条嘉立创工艺规则"),
+            ("tools/list", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, f"拉取 {n_tools} 个确定性工具定义"),
+            ("dfm_rules", {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "dfm_rules", "arguments": {}}}, f"查询 {n_rules} 条内置规则"),
             ("dfm_scan", {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "dfm_scan", "arguments": {"geometry_path": "cases/official/extracted.json"}}}, "官方 4 层板全规则扫描 + 聚类"),
             ("panelize_solve", {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "panelize_solve", "arguments": {"board_w": 45, "board_h": 32, "panel_w": 100, "panel_h": 100}}}, "单板拼板求解 + TOP-3 方案"),
             ("panelize_yin_yang", {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "panelize_yin_yang", "arguments": {"board_w": 40, "board_h": 28, "panel_w": 100, "panel_h": 100}}}, "双面 SMT 阴阳拼 + 省钢网计算"),
@@ -302,10 +305,12 @@ def _section_7_thickness_boundary() -> list[str]:
 
 
 def main() -> int:
+    tools_resp = handle_request({"jsonrpc": "2.0", "id": 0, "method": "tools/list", "params": {}})
+    n_tools = len(tools_resp["result"]["tools"])
     header = [
         "# dfm-guard 全功能实战运用与实测数据集",
         "",
-        "本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 13 工具 MCP Server 的**全部核心功能实测数据**。",
+        f"本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 {n_tools} 工具 MCP Server 的**全部核心功能实测数据**。",
         "",
     ]
     parts = (

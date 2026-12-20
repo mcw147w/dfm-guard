@@ -115,7 +115,7 @@
   </div>
 
   <section id="pane-scan" class="box">
-    <div class="muted">点击“DFM 扫描”连接 <code>http://127.0.0.1:18765</code>。点击任意违例将向立创 EDA 发送坐标定位消息。</div>
+    <div class="muted">点击“DFM 扫描”连接 <code>http://127.0.0.1:18765</code>。点击任意违例将在立创 EDA 画布高亮选中违例图元并自动缩放居中。</div>
   </section>
 
   <section id="pane-panel" class="box" style="display:none">
@@ -199,11 +199,19 @@ function esc(s) {
 
 let lastViolations = [];
 
+function violationXY(v) {
+  const loc = v && v.location;
+  if (Array.isArray(loc)) return [Number(loc[0] || 0), Number(loc[1] || 0)];
+  if (loc && typeof loc === 'object') return [Number(loc.x || 0), Number(loc.y || 0)];
+  return [0, 0];
+}
+
 function focusViolationByIndex(idx) {
   const v = lastViolations[idx];
   if (!v) return;
-  const loc = v.location || [0, 0];
-  focusOnCanvas(Number(loc[0] || 0), Number(loc[1] || 0), Array.isArray(v.objects) ? v.objects : []);
+  const xy = violationXY(v);
+  const rawMil = Array.isArray(v.raw_location_mil) ? v.raw_location_mil : null;
+  focusOnCanvas(xy[0], xy[1], Array.isArray(v.objects) ? v.objects : [], rawMil);
 }
 
 function showTab(tab) {
@@ -227,9 +235,96 @@ async function checkHealth() {
   return false;
 }
 
-function focusOnCanvas(x, y, objects) {
+function getEdaApi() {
   try {
-    window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects }, '*');
+    if (window.eda) return window.eda;
+  } catch (e) {}
+  try {
+    if (window.parent && window.parent.eda) return window.parent.eda;
+  } catch (e) {}
+  return null;
+}
+
+function showToast(message) {
+  const edaApi = getEdaApi();
+  try {
+    if (edaApi && edaApi.sys_Message && typeof edaApi.sys_Message.showToastMessage === 'function') {
+      edaApi.sys_Message.showToastMessage(message, 'info', 3);
+      return;
+    }
+  } catch (e) {}
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'dfm-guard:toast', message }, '*');
+    }
+  } catch (e) {}
+}
+
+function extractPrimitiveIds(objects) {
+  const out = [];
+  for (const raw of (objects || [])) {
+    if (typeof raw !== 'string') continue;
+    const s = raw.trim();
+    if (!s) continue;
+    const seg = s.includes(':') ? s.slice(s.lastIndexOf(':') + 1).trim() : s;
+    if (/^e\d+$/i.test(seg) && out.indexOf(seg) < 0) out.push(seg);
+  }
+  return out;
+}
+
+function toRawMil(x, y, rawLocMil) {
+  if (Array.isArray(rawLocMil) && rawLocMil.length >= 2 &&
+      Number.isFinite(Number(rawLocMil[0])) && Number.isFinite(Number(rawLocMil[1]))) {
+    return [Number(rawLocMil[0]), Number(rawLocMil[1])];
+  }
+  return [Number(x || 0) / 0.0254, Number(y || 0) / 0.0254];
+}
+
+async function focusOnCanvas(x, y, objects, rawLocMil) {
+  let edaApi = null;
+  try {
+    edaApi = window.eda || (window.parent && window.parent.eda);
+  } catch (e) {
+    try { edaApi = window.eda || null; } catch (e2) {}
+  }
+  const primitiveIds = extractPrimitiveIds(objects);
+
+  // 策略 A（首选）：用原生 primitiveId 选中图元并缩放至选中图元，零坐标偏移精准高亮
+  if (edaApi && edaApi.pcb_SelectControl &&
+      typeof edaApi.pcb_SelectControl.doSelectPrimitives === 'function' && primitiveIds.length) {
+    try {
+      if (typeof edaApi.pcb_SelectControl.clearSelected === 'function') {
+        await edaApi.pcb_SelectControl.clearSelected();
+      }
+      const ok = await edaApi.pcb_SelectControl.doSelectPrimitives(primitiveIds);
+      if (ok !== false) {
+        if (edaApi.dmt_EditorControl && typeof edaApi.dmt_EditorControl.zoomToSelectedPrimitives === 'function') {
+          await edaApi.dmt_EditorControl.zoomToSelectedPrimitives();
+        }
+        showToast(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`);
+        return;
+      }
+    } catch (e) {
+      // 策略 A 未命中时继续走策略 B 区域缩放兜底
+    }
+  }
+
+  // 策略 B（兜底）：原始画布 mil 坐标区域缩放（halfMil=120，约 3 mm 视窗）
+  const raw = toRawMil(x, y, rawLocMil);
+  if (edaApi && edaApi.dmt_EditorControl && typeof edaApi.dmt_EditorControl.zoomToRegion === 'function') {
+    try {
+      const halfMil = 120;
+      await edaApi.dmt_EditorControl.zoomToRegion(
+        raw[0] - halfMil, raw[0] + halfMil, raw[1] + halfMil, raw[1] - halfMil
+      );
+      showToast(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`);
+      return;
+    } catch (e) {}
+  }
+
+  // 策略 C：外部浏览器 / 测试宿主兼容
+  try {
+    window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects, raw_location_mil: rawLocMil }, '*');
   } catch (e) {}
 }
 
@@ -280,7 +375,7 @@ async function runScan() {
     }
     lastViolations = Array.isArray(d.violations) ? d.violations : [];
     const items = lastViolations.map((v, i) => {
-      const loc = v.location || [0, 0];
+      const xy = violationXY(v);
       const ctx = ctxMap[(v.objects || []).join(',')] || '';
       return `<div class="item" onclick="focusViolationByIndex(${i})">
         <div style="display:flex;justify-content:space-between;align-items:center">
@@ -288,7 +383,7 @@ async function runScan() {
           <span class="badge sev-${esc(v.severity)}">${esc(String(v.severity || '').toUpperCase())}</span>
         </div>
         <div style="margin-top:4px">${esc(v.message)}</div>
-        <div class="muted" style="margin-top:3px">坐标: (${Number(loc[0] || 0).toFixed(2)}, ${Number(loc[1] || 0).toFixed(2)}) mm · 对象: ${esc((v.objects || []).join(', '))}</div>
+        <div class="muted" style="margin-top:3px">坐标: (${xy[0].toFixed(2)}, ${xy[1].toFixed(2)}) mm · 对象: ${esc((v.objects || []).join(', '))}</div>
         ${ctx ? `<div class="ctx">3mm 局部拓扑：${esc(ctx)}</div>` : ''}
       </div>`;
     }).join('');

@@ -1,6 +1,6 @@
 # dfm-guard 全功能实战运用与实测数据集
 
-本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 13 工具 MCP Server 的**全部核心功能实测数据**。
+本文档由 `python scripts/run_feature_showcase.py` **端到端实时运行生成**，涵盖 `dfm-guard` 从 DFM 预检、多工艺预设、根因聚类、自动修复、改版防回归、SMT 贴片审计、CAD/CAM 一键工艺包到 14 工具 MCP Server 的**全部核心功能实测数据**。
 
 ## 一、4 套嘉立创工艺预设（`--profile`）横向实测对比
 
@@ -8,10 +8,10 @@
 
 | 测试工程 | `jlc_default` (2L绿油) | `jlc_4layer` (4L高密) | `jlc_black_mask` (黑油) | `jlc_2oz` (2oz厚铜) | 工程运用价值 |
 |---|---|---|---|---|---|
-| 官方 4 层参考板 | 0 项 (fatal 0) · 66.9ms | 0 项 (fatal 0) · 75.7ms | 0 项 (fatal 0) · 67.3ms | 651 项 (fatal 651) · 97.3ms | 切换厚铜/黑油多捕获 **651 项** 隐藏工艺风险 |
-| case1_clearance | 3 项 (fatal 3) · 1.0ms | 4 项 (fatal 4) · 0.7ms | 4 项 (fatal 4) · 0.5ms | 4 项 (fatal 4) · 0.5ms | 切换厚铜/黑油多捕获 **1 项** 隐藏工艺风险 |
-| case2_mask | 3 项 (fatal 1) · 0.4ms | 4 项 (fatal 2) · 0.4ms | 4 项 (fatal 2) · 0.4ms | 4 项 (fatal 2) · 0.4ms | 切换厚铜/黑油多捕获 **1 项** 隐藏工艺风险 |
-| case3_baseline | 0 项 (fatal 0) · 0.5ms | 0 项 (fatal 0) · 0.5ms | 0 项 (fatal 0) · 0.5ms | 0 项 (fatal 0) · 0.5ms | 全工艺档位零违例通过 |
+| 官方 4 层参考板 | 0 项 (fatal 0) · 69.5ms | 0 项 (fatal 0) · 74.0ms | 0 项 (fatal 0) · 70.8ms | 651 项 (fatal 651) · 91.2ms | 切换厚铜/黑油多捕获 **651 项** 隐藏工艺风险 |
+| case1_clearance | 3 项 (fatal 3) · 1.1ms | 3 项 (fatal 3) · 0.6ms | 4 项 (fatal 4) · 0.6ms | 4 项 (fatal 4) · 0.5ms | 切换厚铜/黑油多捕获 **1 项** 隐藏工艺风险 |
+| case2_mask | 3 项 (fatal 1) · 0.5ms | 3 项 (fatal 1) · 0.5ms | 4 项 (fatal 2) · 0.5ms | 4 项 (fatal 2) · 0.6ms | 切换厚铜/黑油多捕获 **1 项** 隐藏工艺风险 |
+| case3_baseline | 0 项 (fatal 0) · 0.5ms | 0 项 (fatal 0) · 0.7ms | 0 项 (fatal 0) · 0.5ms | 0 项 (fatal 0) · 0.5ms | 全工艺档位零违例通过 |
 
 ## 二、根因聚类（`group`）压缩比与自动修复闭环（`run --apply`）实测
 
@@ -19,10 +19,10 @@
 
 | 测试工程 | 原始违例 | 聚类根因组 | 压缩比 | 修复前 fatal | 修复后 fatal | 新增回归 | 修复闭环耗时 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| case1_clearance | 3 | 3 | **1.0:1** | 3 | **0** | 0 | 11.6 ms |
-| case2_mask | 3 | 3 | **1.0:1** | 1 | **0** | 0 | 6.6 ms |
-| case3_baseline | 0 | 0 | **—** | 0 | **0** | 0 | 2.4 ms |
-| 官方 4 层参考板 | 0 | 0 | **—** | 0 | **0** | 0 | 71.8 ms |
+| case1_clearance | 3 | 3 | **1.0:1** | 3 | **0** | 0 | 13.0 ms |
+| case2_mask | 3 | 3 | **1.0:1** | 1 | **0** | 0 | 9.9 ms |
+| case3_baseline | 0 | 0 | **—** | 0 | **0** | 0 | 3.3 ms |
+| 官方 4 层参考板 | 0 | 0 | **—** | 0 | **0** | 0 | 78.5 ms |
 
 ## 三、改版防回归基线拦截（`baseline save / diff`）实测演练
 
@@ -52,24 +52,24 @@
 | 0.40mm 超细间距 QFN 板 | 50.0×40.0 | 13 | 1 | 0.40 mm | 11 | **0.10 mm** | **72/100** |
 | 超小传感器模块 (18×14mm) | 18.0×14.0 | 4 | 0 | — | 0 | **0.12 mm** | **85/100** |
 
-## 六、SARIF v2.1.0 与 13 工具 MCP Server 全链路实测
+## 六、SARIF v2.1.0 与 14 工具 MCP Server 全链路实测
 
-- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `2.1.0` JSON（`5,372` 字节），注册 `13` 条规则元数据，输出 `0` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。
+- **SARIF v2.1.0 实测（官方 4 层板）**：导出标准 `2.1.0` JSON（`6,484` 字节），注册 `15` 条规则元数据，输出 `0` 条带 `(x, y)` 毫米坐标的 GitHub Code Scanning 告警。
 
 ### MCP Server（`dfm-guard mcp`）JSON-RPC 2.0 实测调用表
 
 | MCP 工具 / 方法 | 调用场景 | 实测耗时 (ms) | 响应体积 (B) | 状态 |
 |---|---|---:|---:|:---:|
 | `initialize` | AI 宿主握手协议协商 | **0.0** | 160 | ✅ PASS |
-| `tools/list` | 拉取 12 个确定性工具定义 | **0.0** | 10,082 | ✅ PASS |
-| `dfm_rules` | 查询 12 条嘉立创工艺规则 | **2.0** | 3,224 | ✅ PASS |
-| `dfm_scan` | 官方 4 层板全规则扫描 + 聚类 | **97.0** | 733 | ✅ PASS |
+| `tools/list` | 拉取 14 个确定性工具定义 | **0.0** | 11,916 | ✅ PASS |
+| `dfm_rules` | 查询 15 条内置规则 | **2.9** | 3,894 | ✅ PASS |
+| `dfm_scan` | 官方 4 层板全规则扫描 + 聚类 | **97.4** | 777 | ✅ PASS |
 | `panelize_solve` | 单板拼板求解 + TOP-3 方案 | **0.7** | 4,731 | ✅ PASS |
 | `panelize_yin_yang` | 双面 SMT 阴阳拼 + 省钢网计算 | **0.2** | 1,814 | ✅ PASS |
-| `panelize_multi_board` | 多板混拼 Guillotine 求解 | **0.6** | 2,198 | ✅ PASS |
-| `panelize_export_fab_package` | 一键打包 6 件套板厂工艺包 ZIP | **1.2** | 258 | ✅ PASS |
-| `dfm_cost_quote` | 4 表面处理 × 5 批量阶梯比价 | **0.3** | 3,940 | ✅ PASS |
-| `dfm_smt_audit` | 官方 4 层板 SMT 贴片就绪审计 | **18.4** | 4,395 | ✅ PASS |
+| `panelize_multi_board` | 多板混拼 Guillotine 求解 | **1.2** | 2,198 | ✅ PASS |
+| `panelize_export_fab_package` | 一键打包 6 件套板厂工艺包 ZIP | **2.8** | 276 | ✅ PASS |
+| `dfm_cost_quote` | 4 表面处理 × 5 批量阶梯比价 | **0.4** | 3,940 | ✅ PASS |
+| `dfm_smt_audit` | 官方 4 层板 SMT 贴片就绪审计 | **21.5** | 4,395 | ✅ PASS |
 
 ## 七、6 档板厚（0.4～1.6mm）与 2026 官网 V-CUT 工艺红线实测
 

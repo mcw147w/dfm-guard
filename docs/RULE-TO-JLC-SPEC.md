@@ -4,6 +4,8 @@
 
 本文档将 `dfm-guard` 的 **13 条核心规则、SMT 贴片预审与拼板硬约束** 逐条对齐至嘉立创公开工艺页面原文、出处链接、口径定义与生效日期，便于审计与按季度跟进官方工艺变更。
 
+> **补充说明**：本文档对账的是 **13 条嘉立创工艺几何规则**；另 2 条物理查表规则（`trace_current` / `creepage_clearance`）对账 IPC-2221 / IPC-2221B，详见 [IPC2221_CROSSCHECK.md](IPC2221_CROSSCHECK.md) 与 [IPC2221B_CLEARANCE_CROSSCHECK.md](IPC2221B_CLEARANCE_CROSSCHECK.md)。
+
 ---
 
 ## 一、13 条核心 DFM 规则对账表

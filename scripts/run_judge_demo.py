@@ -92,7 +92,7 @@ def main() -> int:
     print(f"  推荐方案: {top.title} | {top.panel_w:.1f}×{top.panel_h:.1f}mm ({top.per_panel}片/板) | 100×100特价框={top.within_100x100} | 利用率 {top.utilization*100:.1f}%")
     print(f"  SMT 工艺边: {craft['rail_mm']}mm | Mark 点 {len(craft['fiducials'])} 枚（非对称防呆） | 定位孔 {len(craft['tooling_holes'])} 枚")
 
-    # Act 5: 零依赖 MCP Server 13 工具握手
+    # Act 5: 零依赖 MCP Server 14 工具握手
     print("\n[Act 5/5] 零依赖 stdio MCP Server（JSON-RPC 2.0）")
     resp = handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
     tools = resp["result"]["tools"]

@@ -3,7 +3,7 @@
  *
  * 设计原则：
  * 1. 通过本地零依赖轻桥 `dfm-guard serve`（仅监听 127.0.0.1:18765）在立创 EDA 内嵌 IFrame 面板中
- *    完成 15 条内置规则（13 工艺几何 + 2 物理查表）扫描、违例定位（zoomToRegion）、局部物理拓扑改板建议与 ≤100×100mm 特价框拼板求解。
+ *    完成 15 条内置规则（13 工艺几何 + 2 物理查表）扫描、违例定位高亮（pcb_SelectControl + dmt_EditorControl）、局部物理拓扑改板建议与 ≤100×100mm 特价框拼板求解。
  * 2. 若本地轻桥未启动或运行在旧版沙箱，自动优雅降级为一键可复制的 CLI 命令指引。
  */
 
@@ -23,8 +23,13 @@ declare const eda: {
   dmt_Pcb?: {
     getCurrentPcbInfo?: () => Promise<{ name?: string; uuid?: string } | undefined>;
   };
-  pcb_Document?: {
+  dmt_EditorControl?: {
     zoomToRegion?: (left: number, right: number, top: number, bottom: number) => Promise<void> | void;
+    zoomToSelectedPrimitives?: () => Promise<void> | void;
+  };
+  pcb_SelectControl?: {
+    clearSelected?: () => Promise<void> | void;
+    doSelectPrimitives?: (primitiveIds: string[]) => Promise<boolean> | boolean | Promise<void> | void;
   };
 };
 
@@ -55,11 +60,60 @@ async function resolveCurrentPcbName(): Promise<string> {
   return 'board.eprj3';
 }
 
-export function focusCoordinate(xMm: number, yMm: number, spanMm = 4.0): void {
-  const half = Math.max(1.0, spanMm / 2.0);
+function extractPrimitiveIds(objects?: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of objects || []) {
+    if (typeof raw !== 'string') continue;
+    const s = raw.trim();
+    if (!s) continue;
+    const seg = s.includes(':') ? s.slice(s.lastIndexOf(':') + 1).trim() : s;
+    if (/^e\d+$/i.test(seg) && !out.includes(seg)) out.push(seg);
+  }
+  return out;
+}
+
+export async function focusCoordinate(
+  xMm: number,
+  yMm: number,
+  spanMm = 4.0,
+  objects?: string[],
+  rawLocMil?: [number, number],
+): Promise<void> {
+  void spanMm;
+  const primitiveIds = extractPrimitiveIds(objects);
+
+  // 策略 A（首选）：原生图元高亮选中 + 缩放至选中图元（零坐标偏移）
+  if (primitiveIds.length && eda.pcb_SelectControl?.doSelectPrimitives) {
+    try {
+      await eda.pcb_SelectControl.clearSelected?.();
+      const ok = await eda.pcb_SelectControl.doSelectPrimitives(primitiveIds);
+      if (ok !== false) {
+        await eda.dmt_EditorControl?.zoomToSelectedPrimitives?.();
+        eda.sys_Message?.showToastMessage(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`, 'info', 2);
+        return;
+      }
+    } catch {
+      // 策略 A 未命中时回退策略 B 区域缩放
+    }
+  }
+
+  // 策略 B（兜底）：原始画布 mil 坐标区域缩放（halfMil=120，约 3 mm 视窗）
+  const raw: [number, number] =
+    Array.isArray(rawLocMil) &&
+    rawLocMil.length >= 2 &&
+    Number.isFinite(Number(rawLocMil[0])) &&
+    Number.isFinite(Number(rawLocMil[1]))
+      ? [Number(rawLocMil[0]), Number(rawLocMil[1])]
+      : [xMm / 0.0254, yMm / 0.0254];
+  const halfMil = 120;
   try {
-    eda.pcb_Document?.zoomToRegion?.(xMm - half, xMm + half, yMm + half, yMm - half);
-    eda.sys_Message?.showToastMessage(`已定位至 (${xMm.toFixed(2)}, ${yMm.toFixed(2)}) mm`, 'info', 2);
+    await eda.dmt_EditorControl?.zoomToRegion?.(
+      raw[0] - halfMil,
+      raw[0] + halfMil,
+      raw[1] + halfMil,
+      raw[1] - halfMil,
+    );
+    eda.sys_Message?.showToastMessage(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`, 'info', 2);
   } catch {
     // 忽略不支持画布缩放的旧版客户端
   }
@@ -69,11 +123,16 @@ export function activate(): void {
   // 监听 IFrame 面板发来的点击定位消息（如宿主支持 window）
   try {
     const g = globalThis as unknown as {
-      addEventListener?: (ev: string, fn: (e: { data?: { type?: string; x?: number; y?: number } }) => void) => void;
+      addEventListener?: (
+        ev: string,
+        fn: (e: {
+          data?: { type?: string; x?: number; y?: number; objects?: string[]; raw_location_mil?: [number, number] };
+        }) => void,
+      ) => void;
     };
     g.addEventListener?.('message', (ev) => {
       if (ev?.data?.type === 'dfm-guard:focus' && typeof ev.data.x === 'number' && typeof ev.data.y === 'number') {
-        focusCoordinate(ev.data.x, ev.data.y);
+        void focusCoordinate(ev.data.x, ev.data.y, 4.0, ev.data.objects, ev.data.raw_location_mil);
       }
     });
   } catch {

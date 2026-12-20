@@ -206,6 +206,101 @@ check(
     ((link_proc.stdout or "") + (link_proc.stderr or "")).strip()[:500],
 )
 
+print("\n=== K. 规则数全仓防回退 ===")
+rule_docs = [
+    ("README.md", readme),
+    ("SKILL.md", skill),
+    ("docs/SUBMIT.md", submit),
+    ("docs/DIFFERENTIATION.md", (ROOT / "docs" / "DIFFERENTIATION.md").read_text(encoding="utf-8")),
+    ("docs/COVERAGE_MATRIX.md", (ROOT / "docs" / "COVERAGE_MATRIX.md").read_text(encoding="utf-8")),
+    ("docs/CLI_REFERENCE.md", (ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")),
+]
+stale_rule_patterns = [
+    r"13 条内置规则",
+    r"13 条核心几何子集",
+    r"13 条核心规则",
+    r"(?<!原 )(?:11|12) 条工艺规则",
+    r"(?:11|12)/12 条工艺规则",
+]
+stale_rule_hits: list[str] = []
+for doc_name, doc_txt in rule_docs:
+    for pat in stale_rule_patterns:
+        for m in re.finditer(pat, doc_txt):
+            stale_rule_hits.append(f"{doc_name}: {m.group(0)}")
+check(
+    "6 份主文档无过时规则数旧口径（13 条内置规则 / 13 条核心几何子集 / 11/12 条工艺规则）",
+    len(stale_rule_hits) == 0,
+    f"发现: {stale_rule_hits[:5]}",
+)
+
+print("\n=== L. MCP 工具数动态核验 ===")
+from dfm_agent.mcp_server import handle_request as _mcp_handle_request
+
+_tools_resp = _mcp_handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+actual_mcp_tools = len((_tools_resp or {}).get("result", {}).get("tools", []))
+check(f"MCP Server 实际注册 {actual_mcp_tools} 个工具", actual_mcp_tools == 14, f"实际 {actual_mcp_tools}")
+mcp_docs = [
+    ("SKILL.md", skill),
+    ("docs/DIFFERENTIATION.md", (ROOT / "docs" / "DIFFERENTIATION.md").read_text(encoding="utf-8")),
+    ("docs/CLI_REFERENCE.md", (ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")),
+    ("docs/SHOWCASE_DATA.md", (ROOT / "docs" / "SHOWCASE_DATA.md").read_text(encoding="utf-8")),
+    ("docs/VIDEO-SCRIPT.md", (ROOT / "docs" / "VIDEO-SCRIPT.md").read_text(encoding="utf-8")),
+]
+for doc_name, doc_txt in mcp_docs:
+    ok = re.search(rf"{actual_mcp_tools}\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt) is not None
+    check(f"{doc_name} 写明 {actual_mcp_tools} 工具", ok)
+residual_mcp_hits: list[str] = []
+for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit), *mcp_docs]:
+    for m in re.finditer(r"13\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt):
+        residual_mcp_hits.append(f"{doc_name}: {m.group(0)}")
+check("文档中 0 处残留「13 工具」/「13 个确定性工具」", len(residual_mcp_hits) == 0, f"发现: {residual_mcp_hits[:5]}")
+
+print("\n=== M. 工艺预设套数动态核验 ===")
+from dfm_agent.config import available_profiles
+
+actual_profiles = len(available_profiles())
+check(f"内置工艺预设实际 {actual_profiles} 套", actual_profiles == 7, f"实际 {actual_profiles}")
+for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit)]:
+    ok = re.search(rf"{actual_profiles}\s*套(?:内置|嘉立创|官方)?工艺预设", doc_txt) is not None
+    check(f"{doc_name} 写明 {actual_profiles} 套工艺预设", ok)
+    stale_profiles = re.findall(r"(?:[56]\s*套(?:内置|嘉立创|官方)?工艺预设|[五六]套工艺预设)", doc_txt)
+    check(f"{doc_name} 无 5/6 套工艺预设残留", len(stale_profiles) == 0, f"发现: {stale_profiles[:5]}")
+
+print("\n=== N. 版本号全仓一致核验 ===")
+_ver_match = re.search(
+    r'^version\s*=\s*"([^"]+)"',
+    (ROOT / "pyproject.toml").read_text(encoding="utf-8"),
+    re.M,
+)
+ver = _ver_match.group(1) if _ver_match else ""
+check(f"pyproject.toml 版本可解析（{ver or '空'}）", bool(ver))
+import dfm_agent
+
+check(f"dfm_agent.__version__ == {ver}", dfm_agent.__version__ == ver, f"实际 {dfm_agent.__version__}")
+for doc_name in ("README.md", "docs/SUBMIT.md", "docs/CLI_REFERENCE.md", "docs/VIDEO-SCRIPT.md"):
+    doc_txt = (ROOT / doc_name).read_text(encoding="utf-8")
+    check(f"{doc_name} 含当前版本 {ver}", ver in doc_txt)
+_ext_dir = ROOT / "extensions" / "lceda-dfm-guard"
+_manifest = json.loads((_ext_dir / "extension.json").read_text(encoding="utf-8"))
+_pkg = json.loads((_ext_dir / "package.json").read_text(encoding="utf-8"))
+check(f"extension.json version == {ver}", _manifest.get("version") == ver, f"实际 {_manifest.get('version')}")
+check(f"package.json version == {ver}", _pkg.get("version") == ver, f"实际 {_pkg.get('version')}")
+check(
+    f"extensions/lceda-dfm-guard/README.md 含当前版本 {ver}",
+    ver in (_ext_dir / "README.md").read_text(encoding="utf-8"),
+)
+check(
+    f"src/index.ts EXT_VERSION == {ver}",
+    re.search(rf"EXT_VERSION\s*=\s*['\"]{re.escape(ver)}['\"]", (_ext_dir / "src" / "index.ts").read_text(encoding="utf-8"))
+    is not None,
+)
+
+print("\n=== O. README 早期离线提交作者说明 ===")
+check(
+    "README 含早期离线提交作者说明（离线环境 + 真实身份 + 不重写历史）",
+    "提交历史说明" in readme and "离线" in readme and "真实" in readme and "不重写" in readme,
+)
+
 print("\n" + "=" * 50)
 if FAILS:
     print(f"发现 {len(FAILS)} 项不一致:")

@@ -96,6 +96,72 @@ def _load_any_geometry(path_str: str):
     return from_json_file(p)
 
 
+def _epcb2_origin_mil(path_str: str) -> tuple[float, float] | None:
+    """从 .epcb2 / .eprj3 解析元数据反推原始画布 mil 原点偏移。
+
+    离线解析后的板内局部坐标（mm）= 原始 mil × 0.0254 - 板框原点(mm) + 归位平移(mm)，
+    因此 raw_mil = local_mm / 0.0254 + origin_mil，供立创 EDA 画布原生 mil 坐标精确定位。
+    """
+    p = Path(path_str)
+    if not p.exists() and not p.is_absolute():
+        alt = _REPO_ROOT / p
+        if alt.exists():
+            p = alt
+    if not p.exists():
+        return None
+    candidates: list[Path] = []
+    if p.is_file() and p.suffix.lower() == ".epcb2":
+        candidates = [p]
+    else:
+        root = p.parent if p.is_file() else p
+        pcb_dir = root / "pcb"
+        if pcb_dir.is_dir():
+            candidates.extend(sorted(pcb_dir.rglob("*.epcb2")))
+        for f in sorted(root.rglob("*.epcb2")):
+            if f not in candidates:
+                candidates.append(f)
+    for f in candidates:
+        try:
+            res = parse_epcb2(f)
+        except Exception:  # noqa: BLE001
+            continue
+        if not res.board_ok or res.width_mm <= 0 or res.height_mm <= 0:
+            continue
+        shift = res.origin_shift_mm or [0.0, 0.0]
+        origin_x_mm = res.x0_mm - float(shift[0])
+        origin_y_mm = res.y0_mm - float(shift[1])
+        return (round(origin_x_mm / 0.0254, 4), round(origin_y_mm / 0.0254, 4))
+    return None
+
+
+def _attach_raw_location_mil(out: dict[str, Any], origin_mil: tuple[float, float] | None) -> None:
+    """给 /api/scan 违例增量附上原始画布 mil 坐标（不影响既有字段与 CLI/MCP 输出契约）。"""
+    if origin_mil is None:
+        return
+    ox, oy = origin_mil
+    groups: list[list[dict[str, Any]]] = []
+    if isinstance(out.get("violations"), list):
+        groups.append(out["violations"])
+    for key in ("before", "after"):
+        sub = out.get(key)
+        if isinstance(sub, dict) and isinstance(sub.get("violations"), list):
+            groups.append(sub["violations"])
+    for violations in groups:
+        for v in violations:
+            if not isinstance(v, dict):
+                continue
+            loc = v.get("location")
+            if (
+                isinstance(loc, dict)
+                and isinstance(loc.get("x"), (int, float))
+                and isinstance(loc.get("y"), (int, float))
+            ):
+                v["raw_location_mil"] = [
+                    round(float(loc["x"]) / 0.0254 + ox, 2),
+                    round(float(loc["y"]) / 0.0254 + oy, 2),
+                ]
+
+
 def handle_api_request(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, str, bytes]:
     """纯函数式路由分发，便于单测与 HTTP Handler 复用。"""
     clean_path = path.split("?", 1)[0].rstrip("/") or "/"
@@ -148,6 +214,11 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             profile = payload.get("profile") or None
             cfg = apply_physics_overrides(load_config(None, profile=profile), payload)
             geo = _load_any_geometry(geo_path)
+            origin_mil = (
+                _epcb2_origin_mil(geo_path)
+                if Path(geo_path).suffix.lower() in (".epcb2", ".eprj3")
+                else None
+            )
             if payload.get("apply_fixes"):
                 run = run_with_fixes(geo, cfg=cfg)
                 det = bool(payload.get("deterministic", True))
@@ -164,6 +235,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                     out["local_contexts"] = extract_scan_contexts(
                         after_geo, run.after, radius_mm=float(payload.get("radius_mm", 3.0)), max_items=10
                     )
+                _attach_raw_location_mil(out, origin_mil)
                 return _json_resp(HTTPStatus.OK, {"ok": True, **out})
 
             res = scan(geo, cfg=cfg, with_fixes=True)
@@ -173,6 +245,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 out["local_contexts"] = extract_scan_contexts(
                     geo, res, radius_mm=float(payload.get("radius_mm", 3.0)), max_items=10
                 )
+            _attach_raw_location_mil(out, origin_mil)
             return _json_resp(HTTPStatus.OK, {"ok": True, **out})
 
         if clean_path == "/api/local-context":
