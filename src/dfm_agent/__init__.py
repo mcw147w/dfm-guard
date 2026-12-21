@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 mcw147w | Provenance-Canary: DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W
 """dfm-guard: 嘉立创产线工艺边界的板级 DFM 预检 Agent。
 
 # 嘉立创EDA AI生态热身赛

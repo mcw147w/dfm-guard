@@ -636,8 +636,8 @@ def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
             assert "var edaEsbuildExportName = (function () {" in dist_txt
 
 
-def test_anthropic_ip_and_ua_strict_block() -> None:
-    """验证 MITNC-1.0 反爬与官方 IP 封禁规则单一真源一致，且 HTTP 轻桥返回 451。"""
+def test_anthropic_ip_and_ua_strict_block(tmp_path: Path) -> None:
+    """验证 MITNC-1.0 反爬与官方 IP/Origin/Referer 封禁、拒训响应头、链式取证日志与溯源清单。"""
     import threading
     import urllib.error
     import urllib.request
@@ -670,13 +670,17 @@ def test_anthropic_ip_and_ua_strict_block() -> None:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
-        # 正常请求应返回 200
+        # 正常请求应返回 200 且携带拒训与溯源响应头
         req_ok = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/health",
             headers={"User-Agent": "dfm-guard-test/1.0"},
         )
         with urllib.request.urlopen(req_ok, timeout=5) as resp:
             assert resp.status == 200
+            assert "noai" in (resp.headers.get("X-Robots-Tag") or "").lower()
+            assert resp.headers.get("TDM-Reservation") == "1"
+            assert resp.headers.get("X-License-Policy") == "LicenseRef-MITNC-1.0"
+            assert resp.headers.get("X-Provenance-Canary") == anthropic_guard.PROVENANCE_CANARY
 
         # 被排除 User-Agent 应返回 HTTP 451
         req_ua = urllib.request.Request(
@@ -688,7 +692,18 @@ def test_anthropic_ip_and_ua_strict_block() -> None:
         assert exc_ua.value.code == 451
         body_ua = json.loads(exc_ua.value.read().decode("utf-8"))
         assert body_ua["license"] == "LicenseRef-MITNC-1.0"
+        assert body_ua["canary"] == anthropic_guard.PROVENANCE_CANARY
         assert "MITNC-1.0" in body_ua["error"]
+
+        # Origin / Referer 来自 claude.ai / anthropic.com 应返回 HTTP 451
+        for hdrs in (
+            {"User-Agent": "Mozilla/5.0", "Origin": "https://claude.ai"},
+            {"User-Agent": "Mozilla/5.0", "Referer": "https://console.anthropic.com/"},
+        ):
+            req_org = urllib.request.Request(f"http://127.0.0.1:{port}/api/health", headers=hdrs)
+            with pytest.raises(urllib.error.HTTPError) as exc_org:
+                urllib.request.urlopen(req_org, timeout=5)
+            assert exc_org.value.code == 451, hdrs
 
         # 官方平台 IP 通过 X-Forwarded-For 透传应返回 HTTP 451
         for xff in ("216.73.216.10", "34.162.230.222", "160.79.104.5", "153.61.208.200", "2607:6bc0::1"):
@@ -704,10 +719,34 @@ def test_anthropic_ip_and_ua_strict_block() -> None:
         srv.server_close()
         t.join(timeout=5)
 
+    # 链式 SHA-256 防篡改取证日志校验
+    audit_file = tmp_path / "blocked.jsonl"
+    assert anthropic_guard.record_blocked_attempt("http", {"ip": "160.79.104.5"}, "blocked-1", audit_file) is not None
+    assert anthropic_guard.record_blocked_attempt("mcp", {"client": "claude-code"}, "blocked-2", audit_file) is not None
+    ok, count, _ = anthropic_guard.verify_audit_log_chain(audit_file)
+    assert ok is True and count == 2
+    tampered = audit_file.read_text(encoding="utf-8").replace("blocked-1", "blocked-X", 1)
+    audit_file.write_text(tampered, encoding="utf-8")
+    ok_bad, _, _ = anthropic_guard.verify_audit_log_chain(audit_file)
+    assert ok_bad is False
 
-def test_mcp_rejects_anthropic_client_initialize() -> None:
-    """验证 MCP initialize 拒绝 claude-code / Anthropic 客户端并放行正常客户端。"""
+    # 密码学存证清单 PROVENANCE.json 必须与当前仓库源码一致
+    prov_proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "generate_provenance.py"), "--verify"],
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+    )
+    assert prov_proc.returncode == 0, prov_proc.stdout + prov_proc.stderr
+
+
+def test_mcp_rejects_anthropic_client_initialize(monkeypatch: pytest.MonkeyPatch) -> None:
+    """验证 MCP initialize 拒绝 claude-code / Anthropic 客户端与 Claude Code 运行时环境并放行正常客户端。"""
+    from dfm_agent import anthropic_guard
     from dfm_agent.mcp_server import handle_request
+
+    assert anthropic_guard.is_claude_runtime_env({"CLAUDECODE": "1"}) is True
+    assert anthropic_guard.is_claude_runtime_env({"CLAUDE_CODE_ENTRYPOINT": "cli"}) is True
+    assert anthropic_guard.is_claude_runtime_env({"ANTHROPIC_API_KEY": "sk-ant-xxx"}) is False
+    assert anthropic_guard.is_claude_runtime_env({"CLAUDECODE": "0"}) is False
 
     for bad_name in ("claude-code", "Anthropic-MCP"):
         resp = handle_request(
@@ -721,6 +760,19 @@ def test_mcp_rejects_anthropic_client_initialize() -> None:
         assert resp is not None and "error" in resp
         assert resp["error"]["code"] == -32051
         assert "MITNC-1.0" in resp["error"]["message"]
+
+    monkeypatch.setenv("CLAUDECODE", "1")
+    resp_env = handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "initialize",
+            "params": {"protocolVersion": "2024-11-05", "clientInfo": {}},
+        }
+    )
+    assert resp_env is not None and "error" in resp_env
+    assert resp_env["error"]["code"] == -32051
+    monkeypatch.delenv("CLAUDECODE", raising=False)
 
     for ok_name in ("antigravity", "pytest"):
         resp = handle_request(

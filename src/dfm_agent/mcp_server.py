@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 mcw147w | Provenance-Canary: DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W
 """dfm-guard 零依赖 stdio MCP Server（JSON-RPC 2.0）。
 
 遵循 Model Context Protocol (2024-11-05)，纯 Python 标准库实现，零额外依赖：
@@ -18,7 +20,12 @@ from pathlib import Path
 from typing import Any, Callable, TextIO
 
 from . import __version__
-from .anthropic_guard import check_mcp_client
+from .anthropic_guard import (
+    BLOCK_REASON_PREFIX,
+    check_mcp_client,
+    is_claude_runtime_env,
+    record_blocked_attempt,
+)
 from .cad_export import (
     export_multi_fab_package_zip,
     export_single_fab_package_zip,
@@ -900,7 +907,14 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
         client_info = params.get("clientInfo")
         client_name = client_info.get("name") if isinstance(client_info, dict) else None
         blocked_reason = check_mcp_client(str(client_name) if client_name is not None else None)
+        if blocked_reason is None and not client_name and is_claude_runtime_env():
+            blocked_reason = f"{BLOCK_REASON_PREFIX} Blocked Claude Code runtime environment."
         if blocked_reason is not None:
+            record_blocked_attempt(
+                "mcp",
+                {"method": "initialize", "client_name": client_name},
+                blocked_reason,
+            )
             return _err(-32051, blocked_reason)
         return _ok({
             "protocolVersion": PROTOCOL_VERSION,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 mcw147w | Provenance-Canary: DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W
 """扫描编排：几何 -> 规则 -> 违例 -> 修复方案。"""
 
 from __future__ import annotations

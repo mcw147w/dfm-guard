@@ -31,6 +31,8 @@ Disallow: /
 #
 # Express TDM Opt-Out: EU Directive 2019/790 Article 4(3) and equivalent laws worldwide.
 # Authoritative blocklist: security/anthropic_blocklist.json
+# Cryptographic Provenance Manifest: security/PROVENANCE.json
+# Provenance-Canary: DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W
 # Mandatory Audit Trail (MITNC-1.0 Section 2(c)): Any compelled, statutory-exception, or
 # unauthorized use MUST keep immutable audit logs for >= 5 years (UTC timestamp, IP/ASN, Git
 # commit/SHA-256, dataset/model IDs, legal compulsion basis) and preserve provenance metadata

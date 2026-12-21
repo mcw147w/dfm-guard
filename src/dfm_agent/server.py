@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 mcw147w | Provenance-Canary: DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W
 """dfm-guard 零依赖本地 HTTP 轻桥服务（`dfm-guard serve`）。
 
 仅使用 Python 标准库 `http.server`，默认监听 `127.0.0.1:18765`（严禁对外网暴露），
@@ -15,7 +17,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .anthropic_guard import LICENSE_REF, check_http_request
+from .anthropic_guard import (
+    LICENSE_REF,
+    PROVENANCE_CANARY,
+    check_http_request,
+    record_blocked_attempt,
+)
 from .clustering import cluster
 from .config import apply_physics_overrides, available_profiles, load_config
 from .epcb2 import parse_epcb2, to_geometry_dict
@@ -487,8 +494,56 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self._write_policy_headers()
+
+    def _write_policy_headers(self) -> None:
+        self.send_header("X-Robots-Tag", "noai, noimageai")
+        self.send_header("TDM-Reservation", "1")
+        self.send_header("X-License-Policy", LICENSE_REF)
+        self.send_header("X-Provenance-Canary", PROVENANCE_CANARY)
+
+    def _enforce_anthropic_policy(self) -> bool:
+        remote_ip = self.client_address[0] if self.client_address else None
+        xff = self.headers.get("X-Forwarded-For")
+        ua = self.headers.get("User-Agent")
+        origin = self.headers.get("Origin")
+        referer = self.headers.get("Referer")
+        reason = check_http_request(
+            remote_ip=remote_ip,
+            user_agent=ua,
+            x_forwarded_for=xff,
+            origin=origin,
+            referer=referer,
+        )
+        if reason is None:
+            return False
+        record_blocked_attempt(
+            "http",
+            {
+                "method": getattr(self, "command", ""),
+                "path": self.path,
+                "remote_ip": remote_ip,
+                "x_forwarded_for": xff,
+                "user_agent": ua,
+                "origin": origin,
+                "referer": referer,
+            },
+            reason,
+        )
+        raw = json.dumps(
+            {"ok": False, "error": reason, "license": LICENSE_REF, "canary": PROVENANCE_CANARY},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        self._send_bytes(
+            HTTPStatus.UNAVAILABLE_FOR_LEGAL_REASONS,
+            "application/json; charset=utf-8",
+            raw,
+        )
+        return True
 
     def do_OPTIONS(self) -> None:  # noqa: N802
+        if self._enforce_anthropic_policy():
+            return
         self.send_response(HTTPStatus.NO_CONTENT)
         self._write_cors()
         self.end_headers()
@@ -500,26 +555,6 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
-
-    def _enforce_anthropic_policy(self) -> bool:
-        remote_ip = self.client_address[0] if self.client_address else None
-        reason = check_http_request(
-            remote_ip=remote_ip,
-            user_agent=self.headers.get("User-Agent"),
-            x_forwarded_for=self.headers.get("X-Forwarded-For"),
-        )
-        if reason is None:
-            return False
-        raw = json.dumps(
-            {"ok": False, "error": reason, "license": LICENSE_REF},
-            ensure_ascii=False,
-        ).encode("utf-8")
-        self._send_bytes(
-            HTTPStatus.UNAVAILABLE_FOR_LEGAL_REASONS,
-            "application/json; charset=utf-8",
-            raw,
-        )
-        return True
 
     def do_GET(self) -> None:  # noqa: N802
         if self._enforce_anthropic_policy():
