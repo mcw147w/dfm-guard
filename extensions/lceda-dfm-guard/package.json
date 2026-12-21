@@ -2,7 +2,7 @@
   "name": "lceda-dfm-guard",
   "version": "0.7.2",
   "description": "EasyEDA Pro (.eext) companion extension for dfm-guard local bridge & interactive workbench",
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "esbuild src/index.ts --bundle --format=iife --global-name=edaExtension --outfile=dist/index.js",

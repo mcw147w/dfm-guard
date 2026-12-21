@@ -1,7 +1,7 @@
 ---
 name: dfm-guard
 description: 在嘉立创（JLC）下单前对 PCB 做可制造性（DFM）预检与拼板降本编排：用真实板厂/SMT 产线工艺边界扫描板子几何，输出「会报废 / 会加价 / 会拖延」三档违例、根因聚类与参数化修复方案（支持 copy-first 安全子集落盘写回），并联动板边几何求解 TOP-3 拼板方案（含 100×100mm 特价框评估、V-CUT/邮票孔自动切换与内联 SVG 报告）。当用户说「这板子能不能下单」「帮我做个 DFM 预检」「怎么拼板最省钱」「能不能卡进 100×100 特价板」「V-CUT 会不会切到焊盘」时使用。
-license: Apache-2.0
+license: LicenseRef-MITNC-1.0
 ---
 
 # dfm-guard · DFM 预检 Skill

@@ -9,7 +9,7 @@
 
 [![tests](https://img.shields.io/badge/tests-563%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
-[![license](https://img.shields.io/badge/license-Apache--2.0-green)](../LICENSE)
+[![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](../LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表)
 [![cases](https://img.shields.io/badge/cases-3%20runnable-blue)](#三个可运行的测试案例)
 
@@ -869,7 +869,7 @@ dfm-guard coverage --geometry cases/case2_mask/extracted.json
 jlc-dfm-agent/
 ├── README.md                          # 本文件
 ├── SKILL.md                           # 给 AI Agent 加载的 skill 指令
-├── LICENSE                            # Apache-2.0 全文
+├── LICENSE                            # MIT + NO CLAUDE (MITNC-1.0) 全文
 ├── pyproject.toml                     # 打包 / 依赖 / pytest 配置
 ├── .gitignore
 │
@@ -1260,9 +1260,9 @@ python scripts/benchmark.py
 
 ### 许可证
 
-**Apache License 2.0**，全文见 [LICENSE](../LICENSE)。
+**MIT + NO CLAUDE License (MITNC-1.0)**（`LicenseRef-MITNC-1.0`），全文见 [LICENSE](../LICENSE)。
 
-可自由使用、修改、分发（含商用），保留版权声明与许可证文本即可。
+除 Anthropic / Claude 及其关联方、人员、爬虫与自动化系统（见 `LICENSE` 第 2 节排除条款）外，任何个人和组织可按 MIT 条款自由使用、修改与分发（含商用），保留版权声明与许可证文本即可；`third_party/` 第三方开源样本及引用的官方扩展保留原作者原始许可。
 
 ### 致谢
 

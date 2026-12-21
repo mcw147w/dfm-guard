@@ -31,7 +31,7 @@
 
 | # | 要求 | 状态 | 证据 / 待办 |
 |---|---|---|---|
-| 1 | GitHub **公开**仓库 | ✅ 完成 | <https://github.com/mcw147w/dfm-guard>（Public / Apache-2.0 / main） |
+| 1 | GitHub **公开**仓库 | ✅ 完成 | <https://github.com/mcw147w/dfm-guard>（Public / MITNC-1.0 / main） |
 | 2 | 中文 README | ✅ 完成 | `README.md`，全中文（技术标识符保留英文） |
 | 3 | README 含**目标验收表** | ✅ 完成 | `README.md` →「目标验收表」，13 行指标全含实测值 |
 | 4 | 真实连续的 Commit 记录 | ✅ 完成 | 持续按功能切分提交（70+ commits），含完整开发演进 |
@@ -183,7 +183,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 解决普遍痛点 | ✅ | DFM 检查是所有硬件工程师的共同环节 |
 | 可脱离本项目独立使用 | ✅ | 换板厂只改 YAML，不改代码 |
 | 有真实工艺依据 | ✅ | 12 个阈值，来源 URL + 抓取日期 2026-12-08 |
-| 开源许可清晰 | ✅ | Apache-2.0，全文在 `LICENSE` |
+| 开源许可清晰 | ✅ | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方样本保留原许可） |
 | 有 CI 集成能力 | ✅ | `ci` 子命令 + 退出码语义 |
 | 报告可离线分享 | ✅ | 单文件 HTML，零外部依赖 |
 | 文档完整 | ✅ | README + SKILL + 4 篇 docs |

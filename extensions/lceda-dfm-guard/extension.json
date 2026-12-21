@@ -8,7 +8,7 @@
   "engines": {
     "eda": "^2.2.0"
   },
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/mcw147w/dfm-guard"
