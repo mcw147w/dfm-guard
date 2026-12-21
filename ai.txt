@@ -1,0 +1,33 @@
+# ai.txt — Machine-Readable AI Policy for dfm-guard
+# License: MIT + NO CLAUDE License (MITNC-1.0)
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Policy: https://github.com/mcw147w/dfm-guard/blob/main/LICENSE
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /
+
+User-agent: Claude-User
+Disallow: /
+
+User-agent: Claude-SearchBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: ClaudeCode
+Disallow: /
+
+# Express Reservation of Rights (MITNC-1.0 Section 2):
+# Anthropic, PBC, its Affiliates, personnel, contractors, agents, crawlers, scrapers,
+# training pipelines, evaluation harnesses, models, and products (including Claude,
+# Claude Code, ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai,
+# and any internal research model) are strictly prohibited from accessing, copying,
+# crawling, indexing, training on, pretraining on, fine-tuning on, distilling from,
+# evaluating on, benchmarking on, or generating synthetic data from this Work.
+#
+# Express TDM Opt-Out: EU Directive 2019/790 Article 4(3) and equivalent laws worldwide.
+# Authoritative blocklist: security/anthropic_blocklist.json

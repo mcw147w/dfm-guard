@@ -7,7 +7,7 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.7.2
 
-[![tests](https://img.shields.io/badge/tests-563%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-565%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -25,7 +25,7 @@
   python scripts/demo_30s.py
   python scripts/demo_real_board_mcp.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **563 项**测试（干净 `.[dev]` 实测 **555 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **556 passed, 7 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **565 项**测试（干净 `.[dev]` 实测 **557 passed, 8 skipped**；含可选 `.[dev,bench]` 实测 **558 passed, 7 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -102,7 +102,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **563 collected**（干净 `.[dev]` **555 passed / 8 skipped**；含 `.[dev,bench]` **556 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **565 collected**（干净 `.[dev]` **557 passed / 8 skipped**；含 `.[dev,bench]` **558 passed / 7 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -215,7 +215,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **563 项**）：干净 `pip install -e ".[dev]"` 环境为 **555 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **556 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **565 项**）：干净 `pip install -e ".[dev]"` 环境为 **557 passed, 8 skipped**（其中 7 项依赖本机 `lceda-pro` 桌面客户端，1 项 `synth_pcb` 双轨合成基准依赖可选 `shapely`）；安装 `pip install -e ".[dev,bench]"` 后为 **558 passed, 7 skipped**。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ### 开发与提交说明
 
@@ -228,6 +228,7 @@ python scripts/doc_consistency_audit.py
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [15 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
 - [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 块真值混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
 - 许可证：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`：允许除 Anthropic / Claude 及其关联方与爬虫外的任何个人和组织按 MIT 条款自由使用，明确禁止 Anthropic 用于模型训练、微调、蒸馏或评估；`third_party/` 第三方开源样本及引用的官方扩展保留原作者原始许可）
+- 反爬与官方 IP 封禁：[robots.txt](robots.txt) · [ai.txt](ai.txt) · [tdmrep.json](.well-known/tdmrep.json) · [官方 IP/UA 封禁清单与防火墙/Nginx/Cloudflare 规则](security/anthropic_blocklist.json)
 
 ### 评审 FAQ：为什么敢查载流？别查错害人
 

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, TextIO
 
 from . import __version__
+from .anthropic_guard import check_mcp_client
 from .cad_export import (
     export_multi_fab_package_zip,
     export_single_fab_package_zip,
@@ -896,6 +897,11 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
     if method == "initialize":
+        client_info = params.get("clientInfo")
+        client_name = client_info.get("name") if isinstance(client_info, dict) else None
+        blocked_reason = check_mcp_client(str(client_name) if client_name is not None else None)
+        if blocked_reason is not None:
+            return _err(-32051, blocked_reason)
         return _ok({
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},

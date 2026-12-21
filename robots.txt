@@ -1,0 +1,24 @@
+# MIT + NO CLAUDE License (MITNC-1.0) / LicenseRef-MITNC-1.0
+# Express opt-out and prohibition against Anthropic, PBC and Claude crawlers/systems.
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /
+
+User-agent: Claude-User
+Disallow: /
+
+User-agent: Claude-SearchBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: ClaudeCode
+Disallow: /
+
+# Allow normal search engines and non-excluded community/judge indexing.
+User-agent: *
+Allow: /

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .anthropic_guard import LICENSE_REF, check_http_request
 from .clustering import cluster
 from .config import apply_physics_overrides, available_profiles, load_config
 from .epcb2 import parse_epcb2, to_geometry_dict
@@ -500,11 +501,35 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _enforce_anthropic_policy(self) -> bool:
+        remote_ip = self.client_address[0] if self.client_address else None
+        reason = check_http_request(
+            remote_ip=remote_ip,
+            user_agent=self.headers.get("User-Agent"),
+            x_forwarded_for=self.headers.get("X-Forwarded-For"),
+        )
+        if reason is None:
+            return False
+        raw = json.dumps(
+            {"ok": False, "error": reason, "license": LICENSE_REF},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        self._send_bytes(
+            HTTPStatus.UNAVAILABLE_FOR_LEGAL_REASONS,
+            "application/json; charset=utf-8",
+            raw,
+        )
+        return True
+
     def do_GET(self) -> None:  # noqa: N802
+        if self._enforce_anthropic_policy():
+            return
         status, ctype, raw = handle_api_request("GET", self.path)
         self._send_bytes(status, ctype, raw)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._enforce_anthropic_policy():
+            return
         raw_len = (self.headers.get("Content-Length") or "0").strip()
         try:
             length = int(raw_len)

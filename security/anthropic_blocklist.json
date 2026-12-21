@@ -1,0 +1,49 @@
+{
+  "license": "LicenseRef-MITNC-1.0",
+  "policy": "MITNC-1.0 Section 2 - Strict Anthropic/Claude Exclusion & TDM Opt-Out",
+  "updated_at": "2026-12-21",
+  "sources": [
+    "https://claude.com/crawling/bots.json",
+    "https://platform.claude.com/docs/en/api/ip-addresses"
+  ],
+  "crawler_feed_creation_time": "2026-12-19T23:26:35Z",
+  "asn": [
+    "AS399358"
+  ],
+  "crawler_ipv4_cidrs": [
+    "216.73.216.0/22",
+    "153.61.208.192/27",
+    "34.162.230.222/32",
+    "34.162.244.71/32",
+    "34.162.191.81/32",
+    "34.162.86.102/32",
+    "136.79.143.251/32",
+    "136.83.20.215/32",
+    "34.162.111.78/32",
+    "34.162.90.102/32",
+    "34.162.27.34/32",
+    "34.152.124.140/32",
+    "34.153.21.190/32",
+    "34.186.252.4/32",
+    "34.162.153.71/32"
+  ],
+  "platform_ipv4_cidrs": [
+    "160.79.104.0/21",
+    "153.61.208.0/20"
+  ],
+  "platform_ipv6_cidrs": [
+    "2607:6bc0::/32"
+  ],
+  "blocked_user_agents": [
+    "claudebot",
+    "claude-web",
+    "claude-user",
+    "claude-searchbot",
+    "anthropic-ai",
+    "claudecode"
+  ],
+  "blocked_mcp_clients": [
+    "claude",
+    "anthropic"
+  ]
+}

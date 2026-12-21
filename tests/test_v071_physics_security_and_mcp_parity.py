@@ -634,3 +634,102 @@ def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
         if dist_index.is_file():
             dist_txt = dist_index.read_text(encoding="utf-8")
             assert "var edaEsbuildExportName = (function () {" in dist_txt
+
+
+def test_anthropic_ip_and_ua_strict_block() -> None:
+    """验证 MITNC-1.0 反爬与官方 IP 封禁规则单一真源一致，且 HTTP 轻桥返回 451。"""
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from dfm_agent import anthropic_guard
+    from dfm_agent.server import create_server
+
+    blocklist = json.loads((REPO_ROOT / "security" / "anthropic_blocklist.json").read_text(encoding="utf-8"))
+    assert blocklist["license"] == "LicenseRef-MITNC-1.0"
+    assert tuple(blocklist["crawler_ipv4_cidrs"]) == anthropic_guard.CRAWLER_IPV4_CIDRS
+    assert tuple(blocklist["platform_ipv4_cidrs"]) == anthropic_guard.PLATFORM_IPV4_CIDRS
+    assert tuple(blocklist["platform_ipv6_cidrs"]) == anthropic_guard.PLATFORM_IPV6_CIDRS
+    assert tuple(blocklist["blocked_user_agents"]) == anthropic_guard.BLOCKED_UA_TOKENS
+    assert tuple(blocklist["blocked_mcp_clients"]) == anthropic_guard.BLOCKED_MCP_CLIENT_TOKENS
+
+    for ip in (
+        "216.73.216.10",
+        "34.162.230.222",
+        "160.79.104.5",
+        "153.61.208.200",
+        "2607:6bc0::1",
+        "203.0.113.1, 160.79.104.9",
+    ):
+        assert anthropic_guard.is_blocked_ip(ip) is True, ip
+    assert anthropic_guard.is_blocked_ip("127.0.0.1") is False
+    assert anthropic_guard.is_blocked_ip("::1") is False
+
+    srv = create_server(host="127.0.0.1", port=0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        # 正常请求应返回 200
+        req_ok = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/health",
+            headers={"User-Agent": "dfm-guard-test/1.0"},
+        )
+        with urllib.request.urlopen(req_ok, timeout=5) as resp:
+            assert resp.status == 200
+
+        # 被排除 User-Agent 应返回 HTTP 451
+        req_ua = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/health",
+            headers={"User-Agent": "ClaudeBot/1.0 (+https://claude.ai)"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_ua:
+            urllib.request.urlopen(req_ua, timeout=5)
+        assert exc_ua.value.code == 451
+        body_ua = json.loads(exc_ua.value.read().decode("utf-8"))
+        assert body_ua["license"] == "LicenseRef-MITNC-1.0"
+        assert "MITNC-1.0" in body_ua["error"]
+
+        # 官方平台 IP 通过 X-Forwarded-For 透传应返回 HTTP 451
+        for xff in ("216.73.216.10", "34.162.230.222", "160.79.104.5", "153.61.208.200", "2607:6bc0::1"):
+            req_ip = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/health",
+                headers={"User-Agent": "Mozilla/5.0", "X-Forwarded-For": xff},
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_ip:
+                urllib.request.urlopen(req_ip, timeout=5)
+            assert exc_ip.value.code == 451, xff
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=5)
+
+
+def test_mcp_rejects_anthropic_client_initialize() -> None:
+    """验证 MCP initialize 拒绝 claude-code / Anthropic 客户端并放行正常客户端。"""
+    from dfm_agent.mcp_server import handle_request
+
+    for bad_name in ("claude-code", "Anthropic-MCP"):
+        resp = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05", "clientInfo": {"name": bad_name, "version": "1.0"}},
+            }
+        )
+        assert resp is not None and "error" in resp
+        assert resp["error"]["code"] == -32051
+        assert "MITNC-1.0" in resp["error"]["message"]
+
+    for ok_name in ("antigravity", "pytest"):
+        resp = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05", "clientInfo": {"name": ok_name, "version": "1.0"}},
+            }
+        )
+        assert resp is not None and "result" in resp
+        assert resp["result"]["serverInfo"]["name"] == "dfm-guard"
