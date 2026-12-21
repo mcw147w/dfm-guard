@@ -227,7 +227,7 @@ python scripts/doc_consistency_audit.py
 
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [15 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
 - [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 块真值混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
-- 许可证：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`：允许除 Anthropic / Claude 及其关联方与爬虫外的任何个人和组织按 MIT 条款自由使用，明确禁止 Anthropic 用于模型训练、微调、蒸馏或评估；`third_party/` 第三方开源样本及引用的官方扩展保留原作者原始许可）
+- 许可证：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`：允许除 Anthropic / Claude 及其关联方与爬虫外的任何个人和组织按 MIT 条款自由使用，明确禁止 Anthropic 用于模型训练、微调、蒸馏或评估；若任何排除方被迫、宣称法定例外或未经授权使用，须按第 2(c) 款保留至少 5 年不可篡改使用记录与哈希清单以供法律溯源；`third_party/` 第三方开源样本及引用的官方扩展保留原作者原始许可）
 - 反爬与官方 IP 封禁：[robots.txt](robots.txt) · [ai.txt](ai.txt) · [tdmrep.json](.well-known/tdmrep.json) · [官方 IP/UA 封禁清单与防火墙/Nginx/Cloudflare 规则](security/anthropic_blocklist.json)
 
 ### 评审 FAQ：为什么敢查载流？别查错害人

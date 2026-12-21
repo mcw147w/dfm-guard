@@ -31,3 +31,7 @@ Disallow: /
 #
 # Express TDM Opt-Out: EU Directive 2019/790 Article 4(3) and equivalent laws worldwide.
 # Authoritative blocklist: security/anthropic_blocklist.json
+# Mandatory Audit Trail (MITNC-1.0 Section 2(c)): Any compelled, statutory-exception, or
+# unauthorized use MUST keep immutable audit logs for >= 5 years (UTC timestamp, IP/ASN, Git
+# commit/SHA-256, dataset/model IDs, legal compulsion basis) and preserve provenance metadata
+# for legal traceability and disclosure within 15 days.
