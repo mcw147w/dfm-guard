@@ -418,27 +418,26 @@ def test_bundled_resources_in_sync_and_wheel_fallback(tmp_path: Path) -> None:
     # 1. pyproject.toml 必须声明打包 _bundled 资产，防止 pip install . / action.yml / pre-commit 缺配置崩溃
     pyp = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "[tool.setuptools.package-data]" in pyp
+    assert "setuptools>=77.0.3" in pyp  # PEP 639 license / license-files
     assert "_bundled/config/*.yaml" in pyp
     assert "_bundled/data/*.json" in pyp
     assert "_bundled/*.html" in pyp
 
-    # 2. 根目录资源与包内 _bundled 必须逐字节同步（忽略换行符）
-    def _norm(p: Path) -> bytes:
-        return p.read_bytes().replace(b"\r\n", b"\n")
-
+    # 2. 根目录资源与包内 _bundled 必须逐字节同步
     root_yamls = sorted((REPO_ROOT / "config").glob("*.yaml"))
-    assert root_yamls
+    assert len(root_yamls) == 7
+    assert {p.name for p in root_yamls} == {p.name for p in _BUNDLED_CONFIG_DIR.glob("*.yaml")}
     for yf in root_yamls:
         bf = _BUNDLED_CONFIG_DIR / yf.name
         assert bf.is_file(), f"缺少包内内置配置: {bf}"
-        assert _norm(yf) == _norm(bf), f"配置与 _bundled 漂移: {yf.name}"
+        assert yf.read_bytes() == bf.read_bytes(), f"配置与 _bundled 漂移: {yf.name}"
 
     assert _BUNDLED_JLC_SPEC_PATH.is_file()
-    assert _norm(REPO_ROOT / "data/jlc_spec_2026.json") == _norm(_BUNDLED_JLC_SPEC_PATH)
+    assert (REPO_ROOT / "data/jlc_spec_2026.json").read_bytes() == _BUNDLED_JLC_SPEC_PATH.read_bytes()
 
     bundled_panel = REPO_ROOT / "src/dfm_agent/_bundled/panel.html"
     assert bundled_panel.is_file()
-    assert _norm(REPO_ROOT / "extensions/lceda-dfm-guard/iframe/panel.html") == _norm(bundled_panel)
+    assert (REPO_ROOT / "extensions/lceda-dfm-guard/iframe/panel.html").read_bytes() == bundled_panel.read_bytes()
 
     # 3. 模拟 site-packages 脱离仓库根：自动回退至 _bundled 并可正常加载配置
     missing_dir = tmp_path / "nonexistent_repo_config"
@@ -615,7 +614,8 @@ def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
                 [node, "--version"], capture_output=True, text=True, timeout=10
             ).stdout.strip()
             parts = ver_out.lstrip("v").split(".")
-            can_build = (int(parts[0]), int(parts[1])) >= (22, 6)
+            major, minor = map(int, parts[:2])
+            can_build = (major == 22 and minor >= 13) or (major, minor) >= (23, 2)
         except Exception:  # noqa: BLE001
             can_build = False
     if can_build:

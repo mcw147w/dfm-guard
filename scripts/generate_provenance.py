@@ -24,17 +24,31 @@ FIXED_PATHS = (
     "LICENSE",
     "robots.txt",
     "ai.txt",
+    ".well-known/tdmrep.json",
+    "docs/robots.txt",
+    "docs/.well-known/tdmrep.json",
+    "pyproject.toml",
+    "data/jlc_spec_2026.json",
     "security/anthropic_blocklist.json",
+    "security/cloudflare-waf-rule.txt",
+    "security/nginx-deny-anthropic.conf",
+    "security/windows-firewall-block-anthropic.ps1",
+    "scripts/generate_provenance.py",
+    "extensions/lceda-dfm-guard/extension.json",
+    "extensions/lceda-dfm-guard/package.json",
+    "extensions/lceda-dfm-guard/scripts/build_eext.mjs",
+    "extensions/lceda-dfm-guard/src/index.ts",
+    "extensions/lceda-dfm-guard/iframe/panel.html",
 )
 
 
 def _collect_paths() -> list[Path]:
-    paths: list[Path] = []
-    for rel in FIXED_PATHS:
-        p = ROOT / rel
-        if p.is_file():
-            paths.append(p)
+    paths = [ROOT / rel for rel in FIXED_PATHS]
     pkg_dir = ROOT / "src" / "dfm_agent"
+    paths.extend((ROOT / "config").glob("*.yaml"))
+    paths.extend((pkg_dir / "_bundled/config").glob("*.yaml"))
+    paths.extend((pkg_dir / "_bundled/data").glob("*.json"))
+    paths.append(pkg_dir / "_bundled/panel.html")
     for p in sorted(pkg_dir.rglob("*.py")):
         if "__pycache__" in p.parts:
             continue
@@ -104,6 +118,8 @@ def verify_manifest() -> int:
             diffs.append(f"sha256 mismatch: {path}")
     if expected.get("root_sha256") != actual["root_sha256"]:
         diffs.append("root_sha256 mismatch")
+    if expected != actual and not diffs:
+        diffs.append("manifest metadata, normalized byte counts or file order mismatch")
     if diffs:
         print(f"[FAIL] Provenance verification failed ({len(diffs)} issue(s)):", file=sys.stderr)
         for d in diffs[:20]:

@@ -59,6 +59,7 @@
         <label for="profile">嘉立创工艺预设</label>
         <select id="profile">
           <option value="jlc_default">jlc_default (2L 常规)</option>
+          <option value="jlc_2026q1">jlc_2026q1 (季度快照)</option>
           <option value="jlc_4layer">jlc_4layer (4L 0.09mm)</option>
           <option value="jlc_6layer">jlc_6layer (6L 免费盘中孔)</option>
           <option value="jlc_hdi">jlc_hdi (HDI 微孔)</option>
@@ -228,11 +229,17 @@ async function checkHealth() {
     const d = await r.json();
     if (d.ok) {
       st.innerHTML = `<span class="dot ok"></span>在线 v${esc(d.version)} (${d.rules_count} 规则)`;
+      await loadBoards();
       return true;
     }
   } catch (e) {}
-  st.innerHTML = '<span class="dot err"></span>未连接 · 请运行 <code>dfm-guard serve</code>';
+  st.innerHTML = '<span class="dot err"></span>未连接 · 请检查 <code>dfm-guard serve</code> 和本地网络权限';
   return false;
+}
+
+function bridgeError() {
+  return `<div style="color:var(--fatal)">无法连接 ${esc(BRIDGE)}。请确认 <code>dfm-guard serve</code> 已启动，` +
+    `并检查宿主的本地网络访问权限。也可在浏览器中直接打开 <code>${esc(BRIDGE)}/panel</code>。</div>`;
 }
 
 function getEdaApi() {
@@ -267,17 +274,17 @@ function extractPrimitiveIds(objects) {
     const s = raw.trim();
     if (!s) continue;
     const seg = s.includes(':') ? s.slice(s.lastIndexOf(':') + 1).trim() : s;
-    if (/^e\d+$/i.test(seg) && out.indexOf(seg) < 0) out.push(seg);
+    if (/^(?:e\d+|[0-9a-f]{16})$/i.test(seg) && out.indexOf(seg) < 0) out.push(seg);
   }
   return out;
 }
 
 function toRawMil(x, y, rawLocMil) {
   if (Array.isArray(rawLocMil) && rawLocMil.length >= 2 &&
-      Number.isFinite(Number(rawLocMil[0])) && Number.isFinite(Number(rawLocMil[1]))) {
-    return [Number(rawLocMil[0]), Number(rawLocMil[1])];
+      Number.isFinite(rawLocMil[0]) && Number.isFinite(rawLocMil[1])) {
+    return [rawLocMil[0], rawLocMil[1]];
   }
-  return [Number(x || 0) / 0.0254, Number(y || 0) / 0.0254];
+  return [x / 0.0254, y / 0.0254];
 }
 
 async function focusOnCanvas(x, y, objects, rawLocMil) {
@@ -293,14 +300,10 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
   if (edaApi && edaApi.pcb_SelectControl &&
       typeof edaApi.pcb_SelectControl.doSelectPrimitives === 'function' && primitiveIds.length) {
     try {
-      if (typeof edaApi.pcb_SelectControl.clearSelected === 'function') {
-        await edaApi.pcb_SelectControl.clearSelected();
-      }
-      const ok = await edaApi.pcb_SelectControl.doSelectPrimitives(primitiveIds);
-      if (ok !== false) {
-        if (edaApi.dmt_EditorControl && typeof edaApi.dmt_EditorControl.zoomToSelectedPrimitives === 'function') {
-          await edaApi.dmt_EditorControl.zoomToSelectedPrimitives();
-        }
+      const cleared = await edaApi.pcb_SelectControl.clearSelected?.();
+      const selected = cleared !== false && await edaApi.pcb_SelectControl.doSelectPrimitives(primitiveIds);
+      if (selected !== false && typeof edaApi.dmt_EditorControl?.zoomToSelectedPrimitives === 'function' &&
+          await edaApi.dmt_EditorControl.zoomToSelectedPrimitives() !== false) {
         showToast(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`);
         return;
       }
@@ -311,14 +314,16 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
 
   // 策略 B（兜底）：原始画布 mil 坐标区域缩放（halfMil=120，约 3 mm 视窗）
   const raw = toRawMil(x, y, rawLocMil);
-  if (edaApi && edaApi.dmt_EditorControl && typeof edaApi.dmt_EditorControl.zoomToRegion === 'function') {
+  if (raw.every(Number.isFinite) && typeof edaApi?.dmt_EditorControl?.zoomToRegion === 'function') {
     try {
       const halfMil = 120;
-      await edaApi.dmt_EditorControl.zoomToRegion(
+      const zoomed = await edaApi.dmt_EditorControl.zoomToRegion(
         raw[0] - halfMil, raw[0] + halfMil, raw[1] + halfMil, raw[1] - halfMil
       );
-      showToast(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`);
-      return;
+      if (zoomed !== false) {
+        showToast(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`);
+        return;
+      }
     } catch (e) {}
   }
 
@@ -390,7 +395,7 @@ async function runScan() {
     box.innerHTML = `<div><strong>扫描完成：</strong>共 ${s.total || 0} 项（Fatal ${s.fatal || 0} / Cost ${s.cost || 0} / Delay ${s.delay || 0}）</div>` +
       (items || '<div style="color:var(--ok);margin-top:8px">0 项违例，符合所选嘉立创工艺边界。</div>');
   } catch (e) {
-    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+    box.innerHTML = bridgeError();
   }
 }
 
@@ -426,7 +431,7 @@ async function runPanelize() {
     box.innerHTML = `<div><strong>单板 ${d.board_w}×${d.board_h} mm（${d.layers} 层，目标 ${d.qty} 片）</strong></div>` +
       cards + `<div class="muted" style="margin-top:8px">${esc(d.cost_disclaimer)}</div>`;
   } catch (e) {
-    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+    box.innerHTML = bridgeError();
   }
 }
 
@@ -461,7 +466,7 @@ async function runMultiPanel() {
         <div class="muted" style="margin-top:6px">${esc(d.cost_disclaimer)}</div>
       </div>`;
   } catch (e) {
-    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+    box.innerHTML = bridgeError();
   }
 }
 
@@ -493,11 +498,11 @@ async function runSmtAudit() {
       Mark 点：${d.fiducial_count} 个 · 夹边风险焊盘：${d.edge_clamp_risk_count} · 盘中孔：${d.via_in_pad_count} · 微孔：${d.micro_drill_via_count}</div>
       ${warns || '<div style="color:var(--ok);margin-top:8px">无 SMT 产线阻断警告。</div>'}`;
   } catch (e) {
-    box.innerHTML = '<div style="color:var(--fatal)">无法连接 http://127.0.0.1:18765，请先在终端运行 <code>dfm-guard serve</code>。</div>';
+    box.innerHTML = bridgeError();
   }
 }
 
-checkHealth().then(ok => { if (ok) loadBoards(); });
+checkHealth();
 </script>
 </body>
 </html>

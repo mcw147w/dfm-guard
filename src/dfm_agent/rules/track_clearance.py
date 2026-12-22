@@ -19,6 +19,7 @@ from ..models import (
     Point,
     Severity,
     Violation,
+    copper_layer_key,
     is_copper_layer,
     is_through_pad,
     net_relation,
@@ -135,7 +136,7 @@ class ClearanceTrack(Rule):
         copper_tracks = [t for t in geo.tracks if is_copper_layer(t.layer)]
         by_layer: dict[str, list] = {}
         for t in copper_tracks:
-            by_layer.setdefault(t.layer, []).append(t)
+            by_layer.setdefault(copper_layer_key(t.layer), []).append(t)
 
         for layer, tracks in by_layer.items():
             boxes = [_track_aabb(t) for t in tracks]
@@ -195,7 +196,7 @@ class ClearanceTrack(Rule):
         # --- 走线 vs 焊盘（同层，空间网格 + 精确形状 AABB 无损剪枝）---
         m_t2p = limit_t2p + 1e-6
         if geo.pads:
-            track_layers = {t.layer for t in copper_tracks} | {"top", "bottom"}
+            track_layers = set(by_layer) | {"top", "bottom"}
             pads_by_layer: dict[str, list[tuple[int, Any, Any, tuple[float, float, float, float]]]] = {}
             for pi, pad in enumerate(geo.pads):
                 if not is_copper_layer(pad.layer):
@@ -207,7 +208,7 @@ class ClearanceTrack(Rule):
                     for lyr in track_layers:
                         pads_by_layer.setdefault(lyr, []).append((pi, pad, psh, pbox))
                 else:
-                    pads_by_layer.setdefault(pad.layer, []).append((pi, pad, psh, pbox))
+                    pads_by_layer.setdefault(copper_layer_key(pad.layer), []).append((pi, pad, psh, pbox))
 
             pad_grids: dict[str, dict[tuple[int, int], list[tuple[int, Any, Any, tuple[float, float, float, float]]]]] = {}
             for layer, entries in pads_by_layer.items():
@@ -220,7 +221,7 @@ class ClearanceTrack(Rule):
                 pad_grids[layer] = pg
 
             for t in copper_tracks:
-                pg = pad_grids.get(t.layer)
+                pg = pad_grids.get(copper_layer_key(t.layer))
                 if not pg:
                     continue
                 tbox = _track_aabb(t)

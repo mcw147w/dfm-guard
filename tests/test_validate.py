@@ -76,6 +76,18 @@ class TestCompareLogic:
         assert not c.clean
         assert "未校验" in c.summary()
 
+    def test_failed_validation_is_not_zero_delta(self, tmp_path, monkeypatch):
+        pcb = tmp_path / "board.epcb2"
+        pcb.touch()
+        for stdout in ("", "{}", '{"ok":false,"error":"no result"}'):
+            def invalid_response(*args, **kwargs):
+                return subprocess.CompletedProcess([], 1, stdout=stdout)
+            monkeypatch.setattr(subprocess, "run", invalid_response)
+            result = compare(pcb, pcb)
+            assert result.available and not result.clean
+            assert "未完成校验" in result.summary()
+        assert not CompareResult(available=True, before=_vr()).clean
+
     def test_summary_contains_numbers(self):
         c = CompareResult(available=True, before=_vr(total=20),
                           after=_vr(total=20))

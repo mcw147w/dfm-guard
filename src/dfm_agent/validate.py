@@ -113,8 +113,13 @@ def validate_file(path: str | Path, lenient: bool = True,
             reason=f"校验输出不可解析: {r.stdout[:160]}",
         )
 
-    val = payload.get("value") or payload
-    probs = val.get("problems") or []
+    val = payload.get("value", payload) if isinstance(payload, dict) else None
+    if not isinstance(val, dict) or not isinstance(val.get("ok"), bool):
+        return ValidateResult(available=True, ok=False, reason="校验器未返回有效的格式校验结果")
+    probs = val.get("problems", [])
+    if (not isinstance(probs, list) or not all(isinstance(p, dict) for p in probs)
+            or (not val["ok"] and not probs)):
+        return ValidateResult(available=True, ok=False, reason="校验器未返回有效的问题列表")
     return ValidateResult(
         available=True,
         ok=val.get("ok"),
@@ -156,6 +161,9 @@ class CompareResult:
     def clean(self) -> bool:
         """不新增问题、不新增错误、不新增错误码 = 干净。"""
         return (self.available
+                and self.before is not None and self.after is not None
+                and self.before.available and self.after.available
+                and not self.before.reason and not self.after.reason
                 and self.delta_total <= 0
                 and self.delta_errors <= 0
                 and not self.new_codes)
@@ -165,6 +173,8 @@ class CompareResult:
             return f"未校验（{self.reason or 'lceda-pro 不可用'}）"
         if not (self.before and self.after):
             return f"未校验（{self.reason or '缺少对比文件'}）"
+        if self.before.reason or self.after.reason:
+            return f"未完成校验（{self.before.reason or self.after.reason}）"
         parts = [
             f"原始 {self.before.total} 问题 / {self.before.errors} error",
             f"生成 {self.after.total} 问题 / {self.after.errors} error",

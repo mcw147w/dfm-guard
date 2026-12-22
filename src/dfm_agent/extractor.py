@@ -725,6 +725,7 @@ def from_lceda_payload(data: dict[str, Any]) -> Geometry:
         board=Board(width=bw, height=bh, layer_stack=layer_stack),
         pads=pads, vias=vias, tracks=tracks, silks=silks, nets=nets,
         unknown_pad_shapes=unknown_shapes,
+        canvas_origin_mil=(ox / mil, oy / mil),
     )
 
 
@@ -764,6 +765,17 @@ def from_project(project: str | Path, cli: LcedaCli | None = None) -> Geometry:
     return from_lceda_payload(payload)
 
 
+def _epcb2_candidates(p: Path) -> list[Path]:
+    """显式指定子板时只读该文件。工程优先选 pcb/ 中按路径排序的子板。"""
+    if not p.exists():
+        return []
+    if p.is_file() and p.suffix.lower() == ".epcb2":
+        return [p]
+    root = p.parent if p.is_file() else p
+    pcb_dir = root / "pcb"
+    return sorted(root.rglob("*.epcb2"), key=lambda f: (pcb_dir not in f.parents, f))
+
+
 def load_board_size(
     project: str | Path | None = None,
     snapshot: str | Path | None = None,
@@ -789,8 +801,7 @@ def load_board_size(
         from .epcb2 import parse_epcb2
 
         p = Path(project)
-        root = p.parent if p.is_file() else p
-        for f in root.rglob("*.epcb2"):
+        for f in _epcb2_candidates(p):
             try:
                 res = parse_epcb2(f)
             except Exception:
@@ -807,32 +818,18 @@ def load_board_size(
 
 def _load_geometry_offline_epcb2(project: str | Path) -> tuple[Geometry, Path] | None:
     """无客户端时自动从 .epcb2 或 .eprj3 工程目录离线解析完整几何。"""
-    from .epcb2 import parse_epcb2, to_geometry_dict
-
-    p = Path(project)
-    if not p.exists():
-        return None
-
-    candidates: list[Path] = []
-    if p.is_file() and p.suffix.lower() == ".epcb2":
-        candidates = [p]
-    else:
-        root = p.parent if p.is_file() else p
-        pcb_dir = root / "pcb"
-        if pcb_dir.is_dir():
-            candidates.extend(sorted(pcb_dir.rglob("*.epcb2")))
-        for f in sorted(root.rglob("*.epcb2")):
-            if f not in candidates:
-                candidates.append(f)
+    from .epcb2 import MM_PER_MIL, parse_epcb2, to_geometry_dict
 
     fallback_geo: tuple[Geometry, Path] | None = None
-    for f in candidates:
+    for f in _epcb2_candidates(Path(project)):
         try:
             res = parse_epcb2(f)
             geo = from_dict(to_geometry_dict(res))
         except Exception:
             continue
         if res.board_ok and res.width_mm > 0 and res.height_mm > 0:
+            dx, dy = res.origin_shift_mm or (0.0, 0.0)
+            geo.canvas_origin_mil = ((res.x0_mm - dx) / MM_PER_MIL, (res.y0_mm - dy) / MM_PER_MIL)
             return geo, f
         if fallback_geo is None:
             fallback_geo = (geo, f)

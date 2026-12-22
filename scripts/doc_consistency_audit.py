@@ -72,7 +72,27 @@ proc = subprocess.run(
 )
 m = re.search(r"(\d+) tests? collected", proc.stdout + proc.stderr)
 collected = int(m.group(1)) if m else -1
-check(f"收集到 {collected} 项测试", collected > 0)
+check(f"收集到 {collected} 项测试", proc.returncode == 0 and collected > 0, proc.stderr[:500])
+
+demo_pages = {
+    path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+    for path in sorted((ROOT / "docs/demo").rglob("*.html"))
+}
+demo_index = demo_pages["docs/demo/index.html"]
+test_docs = {
+    "README.md": readme, "docs/SUBMIT.md": submit,
+    "docs/CLI_REFERENCE.md": (ROOT / "docs/CLI_REFERENCE.md").read_text(encoding="utf-8"),
+    "docs/VIDEO-SCRIPT.md": (ROOT / "docs/VIDEO-SCRIPT.md").read_text(encoding="utf-8"),
+    **demo_pages,
+}
+for doc_name, doc_txt in test_docs.items():
+    totals = re.findall(r"(\d+)\s*collected|collected (\d+) items|tests-(\d+)%20collected", doc_txt)
+    counts = {int(a or b or c) for a, b, c in totals}
+    # Markdown 还会分文件列出测试数。演示页用「项测试」表示套件总数。
+    if doc_name.endswith(".html"):
+        counts.update(map(int, re.findall(r"(\d+)\s*项测试", doc_txt)))
+    if counts or doc_name == "docs/demo/index.html" or doc_name.endswith(".md"):
+        check(f"{doc_name} 测试数一致", counts == {collected}, f"发现 {sorted(counts)}")
 
 # README 里声称的测试总数（collected）须与 pytest --co 一致
 claimed_total = set(re.findall(r"(\d+)\s*(?:collected|项)", readme))
@@ -92,7 +112,9 @@ check(
     f"**{collected} collected**" in readme,
     f"README 表格未对齐 {collected}",
 )
-for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit)]:
+for doc_name, doc_txt in test_docs.items():
+    if not doc_name.endswith(".md"):
+        continue
     pairs = [(int(a), int(b)) for a, b in re.findall(r"(\d+)\s+passed\s*[,/]\s*(\d+)\s+skipped", doc_txt)]
     bad_pairs = [(a, b) for a, b in pairs if a + b != collected]
     check(
@@ -152,18 +174,16 @@ for cmd, label in [
     check(label, p.returncode == 0, f"exit={p.returncode}")
 
 print("\n=== G. 无本机路径泄露 ===")
-import glob
-
+local_path = re.compile(r"[A-Z]:[\\/]+(?:Users[\\/]+\d+|deeptutor|lceda-pro)\b", re.I)
 leaked = []
-for pattern in ("**/*.md", "**/*.py", "**/*.yaml", "**/*.toml"):
-    for f in ROOT.glob(pattern):
-        if any(x in str(f) for x in ("out", ".pytest_cache", ".git")):
-            continue
-        txt = f.read_text(encoding="utf-8", errors="ignore")
-        for bad in ("D:\\deeptutor", "D:\\lceda-pro", "C:\\Users\\29016"):
-            if bad in txt:
-                leaked.append(f"{f.relative_to(ROOT)}: {bad}")
-check("无本机绝对路径", len(leaked) == 0, str(leaked[:3]))
+text_suffixes = {".md", ".py", ".yaml", ".yml", ".toml", ".json", ".ts", ".mjs", ".html", ".ps1", ".txt"}
+ignored = {".git", ".venv", "venv", "dist", "build", "out", ".cowork-temp", "node_modules", "__pycache__"}
+for f in ROOT.rglob("*"):
+    if f.suffix not in text_suffixes or ignored.intersection(f.relative_to(ROOT).parts):
+        continue
+    if f.is_file() and local_path.search(f.read_text(encoding="utf-8", errors="ignore")):
+        leaked.append(f.relative_to(ROOT).as_posix())
+check("无本机绝对路径", not leaked, str(leaked[:3]))
 
 print("\n=== H. README 阈值块与 config 一致 ===")
 m = re.search(r"## 工艺阈值从哪来.*?```yaml\n(.*?)```", readme, re.S)
@@ -207,7 +227,6 @@ check(
 )
 
 print("\n=== K. 规则数全仓防回退 ===")
-demo_index = (ROOT / "docs" / "demo" / "index.html").read_text(encoding="utf-8")
 rule_docs = [
     ("README.md", readme),
     ("SKILL.md", skill),
@@ -215,7 +234,7 @@ rule_docs = [
     ("docs/DIFFERENTIATION.md", (ROOT / "docs" / "DIFFERENTIATION.md").read_text(encoding="utf-8")),
     ("docs/COVERAGE_MATRIX.md", (ROOT / "docs" / "COVERAGE_MATRIX.md").read_text(encoding="utf-8")),
     ("docs/CLI_REFERENCE.md", (ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")),
-    ("docs/demo/index.html", demo_index),
+    *demo_pages.items(),
 ]
 stale_rule_patterns = [
     r"13 条内置规则",
@@ -258,7 +277,7 @@ for doc_name, doc_txt in mcp_docs:
     ok = re.search(rf"{actual_mcp_tools}\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt) is not None
     check(f"{doc_name} 写明 {actual_mcp_tools} 工具", ok)
 residual_mcp_hits: list[str] = []
-for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit), *mcp_docs]:
+for doc_name, doc_txt in {**test_docs, **dict(mcp_docs)}.items():
     for m in re.finditer(r"(?:12|13)\s*个?\s*(?:确定性\s*)?(?:MCP\s*)?工具", doc_txt):
         residual_mcp_hits.append(f"{doc_name}: {m.group(0)}")
 check("文档中 0 处残留「12/13 工具」/「12/13 个确定性工具」", len(residual_mcp_hits) == 0, f"发现: {residual_mcp_hits[:5]}")
@@ -268,9 +287,10 @@ from dfm_agent.config import available_profiles
 
 actual_profiles = len(available_profiles())
 check(f"内置工艺预设实际 {actual_profiles} 套", actual_profiles == 7, f"实际 {actual_profiles}")
-for doc_name, doc_txt in [("README.md", readme), ("docs/SUBMIT.md", submit), ("docs/demo/index.html", demo_index)]:
-    ok = re.search(rf"{actual_profiles}\s*套(?:内置|嘉立创|官方)?工艺预设", doc_txt) is not None
-    check(f"{doc_name} 写明 {actual_profiles} 套工艺预设", ok)
+for doc_name, doc_txt in test_docs.items():
+    if doc_name in ("README.md", "docs/SUBMIT.md", "docs/demo/index.html"):
+        ok = re.search(rf"{actual_profiles}\s*套(?:内置|嘉立创|官方)?工艺预设", doc_txt) is not None
+        check(f"{doc_name} 写明 {actual_profiles} 套工艺预设", ok)
     stale_profiles = re.findall(
         r"(?:[456]\s*套(?:内置|嘉立创|官方)?工艺(?:预设|档位)|[四五六]套工艺(?:预设|档位))",
         doc_txt,
@@ -285,6 +305,9 @@ _ver_match = re.search(
 )
 ver = _ver_match.group(1) if _ver_match else ""
 check(f"pyproject.toml 版本可解析（{ver or '空'}）", bool(ver))
+for doc_name, doc_txt in demo_pages.items():
+    versions = set(re.findall(r"\bv(0\.\d+\.\d+)\b", doc_txt))
+    check(f"{doc_name} 无旧版本号", not versions - {ver}, f"发现 {sorted(versions)}")
 import dfm_agent
 
 check(f"dfm_agent.__version__ == {ver}", dfm_agent.__version__ == ver, f"实际 {dfm_agent.__version__}")

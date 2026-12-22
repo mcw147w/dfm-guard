@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import math
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,8 +26,8 @@ from .anthropic_guard import (
 )
 from .clustering import cluster
 from .config import apply_physics_overrides, available_profiles, load_config
-from .epcb2 import parse_epcb2, to_geometry_dict
-from .extractor import from_dict, from_json_file, load_geometry
+from .epcb2 import MM_PER_MIL
+from .extractor import load_geometry
 from .local_context import extract_scan_contexts
 from .multi_panel import (
     BoardItem,
@@ -35,7 +36,7 @@ from .multi_panel import (
     solve_multi_board,
 )
 from .panel_project import generate_panel_project
-from .panelize import CutType, PanelSpec, recommend_panel_plans
+from .panelize import CutType, PanelSpec, _make_uniform_packing, recommend_panel_plans
 from .pipeline import apply_fixes, run_with_fixes
 from .reporter import render_panel_svg
 from .scanner import available_rules, scan
@@ -97,49 +98,9 @@ def _load_any_geometry(path_str: str):
     suf = p.suffix.lower()
     if suf not in _ALLOWED_GEO_SUFFIXES:
         raise ValueError(f"不支持的文件类型: {suf or '(无后缀)'}（仅允许 .json / .epcb2 / .eprj3 或工程目录）")
-    if suf == ".epcb2":
-        return from_dict(to_geometry_dict(parse_epcb2(p)))
     if suf == ".eprj3":
-        return load_geometry(project=str(p))
-    return from_json_file(p)
-
-
-def _epcb2_origin_mil(path_str: str) -> tuple[float, float] | None:
-    """从 .epcb2 / .eprj3 解析元数据反推原始画布 mil 原点偏移。
-
-    离线解析后的板内局部坐标（mm）= 原始 mil × 0.0254 - 板框原点(mm) + 归位平移(mm)，
-    因此 raw_mil = local_mm / 0.0254 + origin_mil，供立创 EDA 画布原生 mil 坐标精确定位。
-    """
-    p = Path(path_str)
-    if not p.exists() and not p.is_absolute():
-        alt = _REPO_ROOT / p
-        if alt.exists():
-            p = alt
-    if not p.exists():
-        return None
-    candidates: list[Path] = []
-    if p.is_file() and p.suffix.lower() == ".epcb2":
-        candidates = [p]
-    else:
-        root = p.parent if p.is_file() else p
-        pcb_dir = root / "pcb"
-        if pcb_dir.is_dir():
-            candidates.extend(sorted(pcb_dir.rglob("*.epcb2")))
-        for f in sorted(root.rglob("*.epcb2")):
-            if f not in candidates:
-                candidates.append(f)
-    for f in candidates:
-        try:
-            res = parse_epcb2(f)
-        except Exception:  # noqa: BLE001
-            continue
-        if not res.board_ok or res.width_mm <= 0 or res.height_mm <= 0:
-            continue
-        shift = res.origin_shift_mm or [0.0, 0.0]
-        origin_x_mm = res.x0_mm - float(shift[0])
-        origin_y_mm = res.y0_mm - float(shift[1])
-        return (round(origin_x_mm / 0.0254, 4), round(origin_y_mm / 0.0254, 4))
-    return None
+        return load_geometry(project=p)
+    return load_geometry(snapshot=p)
 
 
 def _attach_raw_location_mil(out: dict[str, Any], origin_mil: tuple[float, float] | None) -> None:
@@ -165,8 +126,8 @@ def _attach_raw_location_mil(out: dict[str, Any], origin_mil: tuple[float, float
                 and isinstance(loc.get("y"), (int, float))
             ):
                 v["raw_location_mil"] = [
-                    round(float(loc["x"]) / 0.0254 + ox, 2),
-                    round(float(loc["y"]) / 0.0254 + oy, 2),
+                    round(float(loc["x"]) / MM_PER_MIL + ox, 2),
+                    round(float(loc["y"]) / MM_PER_MIL + oy, 2),
                 ]
 
 
@@ -222,11 +183,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             profile = payload.get("profile") or None
             cfg = apply_physics_overrides(load_config(None, profile=profile), payload)
             geo = _load_any_geometry(geo_path)
-            origin_mil = (
-                _epcb2_origin_mil(geo_path)
-                if Path(geo_path).suffix.lower() in (".epcb2", ".eprj3")
-                else None
-            )
+            origin_mil = geo.canvas_origin_mil
             if payload.get("apply_fixes"):
                 run = run_with_fixes(geo, cfg=cfg)
                 det = bool(payload.get("deterministic", True))
@@ -462,22 +419,36 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             pp = Path(proj_path)
             if not pp.exists() or (not pp.is_dir() and pp.suffix.lower() != ".eprj3"):
                 return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"无效的源工程路径: {proj_path}"})
-            cols = int(payload.get("cols") or 2)
-            rows = int(payload.get("rows") or 2)
-            spacing = float(payload.get("spacing") or 0.0)
-            rail = float(payload.get("rail") if payload.get("rail") is not None else 5.0)
-            if cols < 1 or rows < 1 or spacing < 0 or rail < 0:
-                return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "拼板参数 cols/rows 须 ≥1 且 spacing/rail 须 ≥0"})
-            res = generate_panel_project(
-                proj_path,
-                out_dir,
-                cols=cols,
-                rows=rows,
-                spacing=spacing,
-                rail=rail,
-                overwrite=bool(payload.get("overwrite", False)),
+            root = (pp.parent if pp.is_file() else pp).resolve()
+            dest = Path(out_dir).resolve()
+            # HTTP 仅创建新副本，不允许删除已有目录或递归复制到源工程内。
+            if dest.exists() or dest.is_relative_to(root):
+                raise ValueError("out_dir 必须是源工程外尚不存在的目录")
+            boards = list(root.rglob("*.epcb2"))
+            if len(boards) != 1 or not any(root.glob("*.eprj3")):
+                raise ValueError("拼板写回需要仅含一张 .epcb2 的 .eprj3 工程")
+            cols, rows = payload.get("cols", 2), payload.get("rows", 2)
+            if any(type(n) is not int or n < 1 for n in (cols, rows)):
+                raise ValueError("cols 和 rows 必须为正整数")
+            spacing = float(payload.get("spacing", 1.6 if payload.get("cut") == "stamp" else 0.0))
+            rail = float(payload.get("rail", 5.0))
+            if not all(math.isfinite(n) and n >= 0 for n in (spacing, rail)):
+                raise ValueError("spacing 和 rail 必须为非负有限数")
+            cut = CutType(payload.get("cut", "stamp" if spacing else "vcut"))
+            board = load_geometry(snapshot=boards[0]).board
+            if board.width <= 0 or board.height <= 0:
+                raise ValueError("无法确定单板尺寸")
+            spec = PanelSpec(
+                max_w=board.width * cols + spacing * (cols - 1) + 2 * rail,
+                max_h=board.height * rows + spacing * (rows - 1) + 2 * rail,
+                spacing=spacing, rail=rail, cut=cut, allow_rotate=False,
             )
-            return _json_resp(HTTPStatus.OK, {"ok": True, "result": res.to_dict() if hasattr(res, "to_dict") else str(res)})
+            issues = spec.validate()
+            if issues:
+                raise ValueError("，".join(issues))
+            packing = _make_uniform_packing(board.width, board.height, rows, cols, False, spec)
+            result = generate_panel_project(pp, dest, packing, spec)
+            return _json_resp(HTTPStatus.OK, {"ok": True, "result": str(result)})
 
         return _json_resp(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知接口: {clean_path}"})
     except Exception as exc:  # noqa: BLE001

@@ -26,6 +26,7 @@ from ..models import (
     Point,
     Severity,
     Violation,
+    copper_layer_key,
     is_copper_layer,
     is_inner_copper_layer,
     is_through_pad,
@@ -221,14 +222,14 @@ class ClearancePadPad(Rule):
         def _is_through(p) -> bool:
             return is_through_pad(p)
 
-        copper_layers = {p.layer for p in geo.pads if not _is_through(p)} | {"top", "bottom"}
+        copper_layers = {copper_layer_key(p.layer) for p in geo.pads if not _is_through(p)} | {"top", "bottom"}
         by_layer: dict[str, list] = {}
         for pad in geo.pads:
             if _is_through(pad):
                 for lyr in copper_layers:
                     by_layer.setdefault(lyr, []).append(pad)
             else:
-                by_layer.setdefault(pad.layer, []).append(pad)
+                by_layer.setdefault(copper_layer_key(pad.layer), []).append(pad)
 
         seen_pairs: set[tuple[str, str]] = set()
         for layer, pads in by_layer.items():
@@ -304,6 +305,7 @@ class ClearancePadPad(Rule):
             for zone in zones:
                 if len(zone.pts) < 3:
                     continue
+                zone_layer = copper_layer_key(zone.layer)
                 z_idx = _IndexedPolygon(list(zone.pts), cell=2.0)
                 zbox = z_idx.bbox
                 hole_polys: list[_IndexedPolygon] = [
@@ -321,12 +323,13 @@ class ClearancePadPad(Rule):
                 # 1) 铺铜 <-> 同层异网焊盘
                 for pidx in _query_grid(pad_grid, zbox, reach, prim_cell):
                     pad, ps = pad_entries[pidx]
-                    if (pad.layer != zone.layer and not _is_through(pad)) or copper_relation(pad.net, zone.net) != "diff":
+                    if (copper_layer_key(pad.layer) != zone_layer and not _is_through(pad)) or copper_relation(pad.net, zone.net) != "diff":
                         continue
                     pbox = pad_boxes[pidx]
                     if not _aabb_within(zbox, pbox, reach):
                         continue
-                    ctr = Point(pad.x, pad.y)
+                    # 凹焊盘中心可能位于无铜凹口，必须取实际铜边上的点判断包含。
+                    ctr = ps.pts[0] if isinstance(ps, Polygon) else Point(pad.x, pad.y)
                     hole_poly = _find_containing_hole(ctr)
                     if hole_poly is not None:
                         d = hole_poly.min_edge_distance(ps, pbox, reach)
@@ -377,7 +380,7 @@ class ClearancePadPad(Rule):
                 # 3) 铺铜 <-> 同层异网走线
                 for tidx in _query_grid(track_grid, zbox, reach, prim_cell):
                     tr, caps, tbox = track_entries[tidx]
-                    if tr.layer != zone.layer or copper_relation(tr.net, zone.net) != "diff":
+                    if copper_layer_key(tr.layer) != zone_layer or copper_relation(tr.net, zone.net) != "diff":
                         continue
                     if not _aabb_within(zbox, tbox, reach):
                         continue

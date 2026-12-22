@@ -14,6 +14,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ LICENSE_REF = "LicenseRef-MITNC-1.0"
 PROVENANCE_CANARY = "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W"
 AUDIT_LOG_ENV_VAR = "DFM_GUARD_AUDIT_LOG"
 _GENESIS_HASH = "0" * 64
+_AUDIT_LOCK = threading.Lock()
 
 BLOCK_REASON_PREFIX = (
     "Access denied under MIT + NO CLAUDE License (MITNC-1.0 Section 2 / LicenseRef-MITNC-1.0): "
@@ -197,7 +199,7 @@ def _hash_entry(payload: dict[str, Any]) -> str:
 def _read_last_chain_hash(path: Path) -> str:
     if not path.is_file():
         return _GENESIS_HASH
-    lines = [ln for ln in path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+    lines = [ln for ln in path.read_text(encoding="utf-8", errors="replace").split("\n") if ln.strip()]
     if not lines:
         return _GENESIS_HASH
     try:
@@ -222,20 +224,22 @@ def record_blocked_attempt(
         return None
     path = Path(target_raw)
     path.parent.mkdir(parents=True, exist_ok=True)
-    prev_hash = _read_last_chain_hash(path)
-    payload: dict[str, Any] = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "canary": PROVENANCE_CANARY,
-        "license": LICENSE_REF,
-        "channel": str(channel),
-        "reason": str(reason),
-        "details": details,
-        "prev_hash": prev_hash,
-    }
-    entry_sha256 = _hash_entry(payload)
-    record = {**payload, "entry_sha256": entry_sha256}
-    with path.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    # Serialize the entire read/append operation across HTTP worker threads.
+    with _AUDIT_LOCK:
+        prev_hash = _read_last_chain_hash(path)
+        payload: dict[str, Any] = {
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "canary": PROVENANCE_CANARY,
+            "license": LICENSE_REF,
+            "channel": str(channel),
+            "reason": str(reason),
+            "details": details,
+            "prev_hash": prev_hash,
+        }
+        entry_sha256 = _hash_entry(payload)
+        record = {**payload, "entry_sha256": entry_sha256}
+        with path.open("a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
     return record
 
 
@@ -244,7 +248,8 @@ def verify_audit_log_chain(log_path: str | Path) -> tuple[bool, int, str]:
     path = Path(log_path)
     if not path.is_file():
         return (False, 0, f"audit log not found: {path}")
-    lines = [ln for ln in path.read_text(encoding="utf-8", errors="strict").splitlines() if ln.strip()]
+    with _AUDIT_LOCK:
+        lines = [ln for ln in path.read_text(encoding="utf-8").split("\n") if ln.strip()]
     expected_prev = _GENESIS_HASH
     for idx, line in enumerate(lines, start=1):
         try:

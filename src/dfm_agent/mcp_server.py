@@ -5,7 +5,7 @@
 遵循 Model Context Protocol (2024-11-05)，纯 Python 标准库实现，零额外依赖：
   - 支持标准逐行 JSON（NDJSON）以及 Content-Length 帧头两种 stdio 传输格式
   - 不接入任何大模型，仅暴露确定性 DFM 检查、拼板求解、多板混拼与安全写回工具
-  - 适配 Claude Code / Antigravity / Cursor / Codex / DSH 等任意 MCP 宿主
+  - 适配 Antigravity / Cursor / Codex / DSH 等符合许可条件的 MCP 宿主
 
 启动方式：
     dfm-guard mcp
@@ -15,7 +15,9 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
@@ -58,7 +60,9 @@ from .multi_panel_project import (
 from .panel_project import generate_panel_project
 from .panelize import (
     CutType,
+    PackingResult,
     PanelSpec,
+    Row,
     check_panel_dfm,
     panel_cost,
     plan_smt_craft_rails,
@@ -79,8 +83,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _resolve_input_path(path_str: str | Path) -> Path:
     """解析输入路径：优先当前工作目录（绝对/相对原样），相对路径不存在时回退仓库根目录（与 server.py 口径一致）。"""
-    raw = str(path_str)
-    p = Path(raw).expanduser()
+    if not isinstance(path_str, (str, Path)) or not str(path_str).strip():
+        raise ValueError("输入路径不能为空")
+    p = Path(path_str).expanduser()
     if p.exists():
         return p
     if not p.is_absolute():
@@ -346,7 +351,6 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3）"},
                     "rail_mm": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
-                    "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
                     "profile": {"type": "string", "description": "可选内置嘉立创工艺预设：jlc_default / jlc_4layer / jlc_6layer / jlc_hdi / jlc_black_mask / jlc_2oz / jlc_2026q1"},
                 },
                 "required": ["geometry_path"],
@@ -382,6 +386,49 @@ def _tool_definitions() -> list[dict[str, Any]]:
             },
         },
     ]
+
+
+_INPUT_SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in _tool_definitions()}
+
+
+def _validate_input(value: Any, schema: dict[str, Any], field: str = "arguments") -> None:
+    """在拼板、报价和写文件前按工具声明检查输入，避免 int()/bool() 静默改值。"""
+    kind = schema["type"]
+    if kind == "object":
+        if not isinstance(value, dict):
+            raise ValueError(f"{field} 必须为对象")
+        for key in schema.get("required", ()):
+            if key not in value:
+                raise ValueError(f"{field} 缺少必填参数 {key}")
+        for key, item in schema.get("properties", {}).items():
+            if key in value:
+                _validate_input(value[key], item, f"{field}.{key}")
+    elif kind == "array":
+        if not isinstance(value, list):
+            raise ValueError(f"{field} 必须为列表")
+        if "items" in schema:
+            if not value:
+                raise ValueError(f"{field} 不能为空")
+            for i, item in enumerate(value):
+                _validate_input(item, schema["items"], f"{field}[{i}]")
+    elif kind == "string":
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field} 必须为非空字符串")
+        if "enum" in schema and value not in schema["enum"]:
+            raise ValueError(f"{field} 仅支持 {schema['enum']}")
+    elif kind == "boolean":
+        if not isinstance(value, bool):
+            raise ValueError(f"{field} 必须为布尔值")
+    elif kind in ("integer", "number"):
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{field} 必须为有限数值")
+        if kind == "integer" and not float(value).is_integer():
+            raise ValueError(f"{field} 必须为整数")
+        if field.endswith((".rail", ".rail_mm", ".spacing")):
+            if value < 0:
+                raise ValueError(f"{field} 不能为负数")
+        elif value <= 0:
+            raise ValueError(f"{field} 必须为正数")
 
 
 def _load_any_geometry(path_str: str):
@@ -467,7 +514,7 @@ def _call_dfm_rules(args: dict[str, Any]) -> dict[str, Any]:
 def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     geo = None
     if args.get("geometry_path"):
-        geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
+        geo = _load_any_geometry(args["geometry_path"])
         bw, bh = geo.board.width, geo.board.height
     elif args.get("project_path"):
         pp = _resolve_input_path(args["project_path"])
@@ -535,15 +582,17 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
             ))
 
     return {
+        "ok": result.ok,
+        "reason": result.reason,
         "board": {"w": bw, "h": bh},
         "dfm_check": dfm_chk.to_dict(),
         "top_plans": [p.to_dict() for p in top_plans],
         "smt_craft": (plan_smt_craft_rails(result.panel_w, result.panel_h, rail_mm=spec.rail, board_w=bw, board_h=bh, geo=geo) if result.ok else None),
         "html_report": html_out,
-        "dxf_export": dxf_out,
-        "gerber_export": gerber_out,
-        "drill_export": drill_out,
-        "fab_package_zip": pack_zip_out,
+        "dxf_export": dxf_out if result.ok else None,
+        "gerber_export": gerber_out if result.ok else None,
+        "drill_export": drill_out if result.ok else None,
+        "fab_package_zip": pack_zip_out if result.ok else None,
     }
 
 
@@ -597,10 +646,10 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
             ))
     out = res.to_dict()
     out["html_report"] = html_out
-    out["dxf_export"] = dxf_out
-    out["gerber_export"] = gerber_out
-    out["drill_export"] = drill_out
-    out["fab_package_zip"] = pack_zip_out
+    out["dxf_export"] = dxf_out if res.ok else None
+    out["gerber_export"] = gerber_out if res.ok else None
+    out["drill_export"] = drill_out if res.ok else None
+    out["fab_package_zip"] = pack_zip_out if res.ok else None
     return out
 
 
@@ -659,7 +708,7 @@ def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
-    geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
+    geo = _load_any_geometry(args["geometry_path"])
     cfg = load_config(None)
     run = run_with_fixes(geo, cfg=cfg)
     src = _resolve_input_path(args["source_project"])
@@ -689,8 +738,9 @@ def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
+    geo = None
     if args.get("geometry_path"):
-        geo = _load_any_geometry(str(_resolve_input_path(args["geometry_path"])))
+        geo = _load_any_geometry(args["geometry_path"])
         bw, bh = geo.board.width, geo.board.height
     elif args.get("project_path"):
         pp = _resolve_input_path(args["project_path"])
@@ -719,6 +769,14 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     layers = int(args.get("layers", 2))
     yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
 
+    # 阴阳拼会裁掉未配对的列或行，以最终落位的子板检查切线与板边。
+    rows = []
+    for _, slots in groupby(yy.slots, key=lambda slot: slot.row):
+        row = list(slots)
+        rows.append(Row(row[0].rotated, len(row), row[0].w, row[0].h))
+    layout = PackingResult(ok=yy.ok, rows=rows, total=yy.total_units, panel_w=yy.panel_w, panel_h=yy.panel_h)
+    dfm_check = check_panel_dfm(bw, bh, spec, result=layout, geo=geo, thickness_mm=t_mm)
+
     html_out = args.get("html_out")
     dxf_out = args.get("dxf_out")
     gerber_out = args.get("gerber_out")
@@ -742,11 +800,12 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
             ))
 
     out = yy.to_dict()
-    out["html_report"] = html_out
-    out["dxf_export"] = dxf_out
-    out["gerber_export"] = gerber_out
-    out["drill_export"] = drill_out
-    out["fab_package_zip"] = pack_zip_out
+    out["dfm_check"] = dfm_check.to_dict()
+    out["html_report"] = html_out if yy.ok else None
+    out["dxf_export"] = dxf_out if yy.ok else None
+    out["gerber_export"] = gerber_out if yy.ok else None
+    out["drill_export"] = drill_out if yy.ok else None
+    out["fab_package_zip"] = pack_zip_out if yy.ok else None
     return out
 
 
@@ -907,7 +966,7 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
         client_info = params.get("clientInfo")
         client_name = client_info.get("name") if isinstance(client_info, dict) else None
         blocked_reason = check_mcp_client(str(client_name) if client_name is not None else None)
-        if blocked_reason is None and not client_name and is_claude_runtime_env():
+        if blocked_reason is None and is_claude_runtime_env():
             blocked_reason = f"{BLOCK_REASON_PREFIX} Blocked Claude Code runtime environment."
         if blocked_reason is not None:
             record_blocked_attempt(
@@ -930,16 +989,17 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
 
     if method == "tools/call":
         name = params.get("name")
-        arguments = params.get("arguments") or {}
+        arguments = params.get("arguments", {})
         handler = _HANDLERS.get(str(name))
         if handler is None:
             return _err(-32602, f"未知工具: {name!r}")
         try:
+            _validate_input(arguments, _INPUT_SCHEMAS[name])
             data = handler(arguments)
             return _ok({
                 "content": [{
                     "type": "text",
-                    "text": json.dumps(data, ensure_ascii=False, indent=2),
+                    "text": json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False),
                 }],
                 "isError": False,
             })

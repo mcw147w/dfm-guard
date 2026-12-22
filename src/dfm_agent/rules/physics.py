@@ -16,6 +16,7 @@ from typing import Any
 
 from ..config import severity_for
 from ..geometry_engine import (
+    Polygon,
     pad_shape,
     shape_aabb,
     shape_distance,
@@ -28,6 +29,7 @@ from ..models import (
     Point,
     Severity,
     Violation,
+    copper_layer_key,
     is_copper_layer,
     is_inner_copper_layer,
     is_through_pad,
@@ -69,10 +71,6 @@ def is_internal_copper_layer(layer: str | None) -> bool:
         return True
     low = str(layer or "top").strip().lower()
     return low.startswith("mid")
-
-
-def _norm_layer(layer: str | None) -> str:
-    return str(layer or "top").strip().lower()
 
 
 def _safe_positive_float(raw: Any, default: float) -> float:
@@ -163,8 +161,10 @@ class TraceCurrent(Rule):
     def format_basis(self, cfg: dict[str, Any]) -> str:
         dt = _safe_positive_float(cfg.get("current_temp_rise_c", 20.0), 20.0)
         oz = _safe_positive_float(cfg.get("current_copper_oz", 1.0), 1.0)
+        inner_oz = _safe_positive_float(cfg.get("current_inner_copper_oz"), oz)
+        thickness = f"外层 {oz:g}oz、内层 {inner_oz:g}oz" if inner_oz > 0 and inner_oz != oz else f"{oz:g}oz"
         return (
-            f"IPC-2221 载流经验式查表（ΔT={dt:g}℃ / {oz:g}oz，k=0.048 外层 / 0.024 内层，"
+            f"IPC-2221 载流经验式查表（ΔT={dt:g}℃ / {thickness}，k=0.048 外层 / 0.024 内层，"
             "双源对照见 docs/IPC2221_CROSSCHECK.md）"
         )
 
@@ -219,13 +219,13 @@ class TraceCurrent(Rule):
                     measured=round(tr.width, 4),
                     limit=round(req_mm, 4),
                     message=(
-                        f"走线 {tr.id}（网络 {tr.net}{pwr_note}，{layer_tag}）实测线宽 {tr.width:.3f} mm，"
+                        f"走线 {tr.id}（网络 {tr.net}{pwr_note}，{layer_tag}）实测线宽 {tr.width:.4f} mm，"
                         f"声明电流 {current_a:g} A / ΔT={temp_rise_c:g}℃ / {eff_oz:g}oz "
-                        f"按 IPC-2221 查表需 ≥{req_mm:.3f} mm"
+                        f"按 IPC-2221 查表需 ≥{req_mm:.4f} mm"
                     ),
                     basis=basis,
                     location=_track_midpoint(tr.pts),
-                    fix_hint=f"将该段走线加宽至 ≥{req_mm:.2f} mm 或加铺铜/增厚至 2oz（IPC-2221 查表非热仿真）",
+                    fix_hint=f"将该段走线加宽至 ≥{req_mm:.4f} mm 或加铺铜/增厚至 2oz（IPC-2221 查表非热仿真）",
                 )
             )
         return out
@@ -299,10 +299,12 @@ def _zone_shape_distance(
     reach: float,
 ) -> float:
     """计算图元形状到铺铜多边形（含挖空洞 holes）的精确最短距离。"""
-    if ipoly.contains(center):
-        if not _in_zone_hole(zone, center):
+    # 凹多边形焊盘的中心可能落在无铜的凹口内。用实际铜边的顶点判包含，交叉仍由边距检测。
+    probe = shape.pts[0] if isinstance(shape, Polygon) else center
+    if ipoly.contains(probe):
+        if not _in_zone_hole(zone, probe):
             return 0.0
-        # 中心在铺铜挖空反焊盘内：距离为到各挖空洞边及外轮廓边的最小值
+        # 探测点在铺铜挖空反焊盘内：距离为到各挖空洞边及外轮廓边的最小值
         best = ipoly.min_edge_distance(shape, sbox, reach)
         for hole in (getattr(zone, "holes", None) or []):
             n = len(hole)
@@ -433,12 +435,12 @@ class CreepageClearance(Rule):
                     measured=round(dist, 4),
                     limit=round(req, 4),
                     message=(
-                        f"{oid_a}({net_a}) 与 {oid_b}({net_b}){dv_txt} 实测间距 {dist:.3f} mm，"
-                        f"小于电压差最小间距 {req:.3f} mm"
+                        f"{oid_a}({net_a}) 与 {oid_b}({net_b}){dv_txt} 实测间距 {dist:.4f} mm，"
+                        f"小于电压差最小间距 {req:.4f} mm"
                     ),
                     basis=source_basis,
                     location=loc,
-                    fix_hint=f"拉大 {oid_a} 与 {oid_b} 间距至 ≥{req:.2f} mm 或在高压侧开槽增加爬电距离",
+                    fix_hint=f"拉大 {oid_a} 与 {oid_b} 间距至 ≥{req:.4f} mm 或在高压侧开槽增加爬电距离",
                 )
             )
 
@@ -450,7 +452,7 @@ class CreepageClearance(Rule):
         pad_shapes = [pad_shape(p) for p in rel_pads]
         pad_boxes = [shape_aabb(s) for s in pad_shapes]
         pad_thru = [is_through_pad(p) for p in rel_pads]
-        pad_layers = [_norm_layer(p.layer) for p in rel_pads]
+        pad_layers = [copper_layer_key(p.layer) for p in rel_pads]
         pad_inner = [(not pad_thru[i]) and is_internal_copper_layer(rel_pads[i].layer) for i in range(len(rel_pads))]
         pad_nets = [p.net.strip().upper() for p in rel_pads]
 
@@ -472,7 +474,7 @@ class CreepageClearance(Rule):
             rel_tracks.append(t)
             track_shape_lists.append(shs)
             track_boxes.append(_track_total_aabb(shs))
-            track_layers.append(_norm_layer(t.layer))
+            track_layers.append(copper_layer_key(t.layer))
             track_inner.append(is_internal_copper_layer(t.layer))
             track_nets.append(nu)
 
@@ -493,7 +495,8 @@ class CreepageClearance(Rule):
                         continue
                     if not (pad_thru[i] or pad_thru[j] or pad_layers[i] == pad_layers[j]):
                         continue
-                    sc = "B1" if (pad_inner[i] and pad_inner[j]) else surface_class
+                    # 同层筛选后，只要一方是内层单层焊盘，另一方即使是通孔也只在该内层相遇。
+                    sc = "B1" if (pad_inner[i] or pad_inner[j]) else surface_class
                     req, dv, src_basis = _get_req(pad_nets[i], pad_nets[j], sc)
                     if req is None or not _aabb_within(pad_boxes[i], pad_boxes[j], req):
                         continue
@@ -601,7 +604,7 @@ class CreepageClearance(Rule):
         if rel_zones:
             for z in rel_zones:
                 znet = z.net.strip().upper()
-                zlyr = _norm_layer(z.layer)
+                zlyr = copper_layer_key(z.layer)
                 z_sc = "B1" if is_internal_copper_layer(z.layer) else surface_class
                 ipoly = _IndexedPolygon(z.pts, cell=cell)
                 zbox = ipoly.bbox

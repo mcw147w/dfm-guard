@@ -63,7 +63,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.7.2
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 557 passed, 8 skipped (clean .[dev]) / 558 passed, 7 skipped (with .[dev,bench]) — 565 collected
+python -m pytest tests/ -q      # 576 passed, 8 skipped (clean .[dev]) — 584 collected
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -81,7 +81,7 @@ $env:PYTHONUTF8 = "1"
 | 1:15–1:45 | **物理查表边界演示**：自然语言追问“给 `VBUS` 标 2A 电流、`HV_48V` 标 48V 电压再查一遍” | 触发 `trace_current`（IPC-2221）与 `creepage_clearance`（IPC-2221B）双源核验；未声明网络静默不猜 |
 | 1:45–2:20 | **一键拼板降本收尾**：让 AI 对真实开源板 `third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2` 求解 `≤100×100mm` 特价框方案 | `panelize_solve` 直读 `.epcb2` 开启板边 DFM 联动（`geometry_checked=true`）：板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔；TOP-1 `1×2`（`78.00×75.61 mm`，利用率 `73.8%`，约 ¥1.21/片）、阶梯成本对比与 `dfm_safe` 联动结果 |
 | 2:20–2:35 | **15 秒实机点亮硬证据**：切到已安装 `lceda-dfm-guard-0.7.2.eext` 的**嘉立创 EDA 专业版**，侧边栏工作台扫描同一真板，点击列表第一条违例 | 画布自动居中缩放并高亮选中短路走线 `e1097` / `e1115`（`pcb_SelectControl.doSelectPrimitives` + `dmt_EditorControl.zoomToSelectedPrimitives`） |
-| 2:35–3:00 | 展示 **560+ 项（当前 565 项）全绿单测**与 47 块真值分栏对账（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
+| 2:35–3:00 | 展示 **584 项测试（576 通过、8 跳过）**与 47 块真值分栏对账（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
 
 ### 2.3 录制要点
 
@@ -219,7 +219,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 565 项（干净 `.[dev]` 557 passed / 8 skipped，含 `.[dev,bench]` 558 passed / 7 skipped），含异形多边形板框、7 套内置工艺预设（含 `jlc_6layer`、`jlc_hdi` 与季度锁定快照 `jlc_2026q1`）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 伴侣扩展零依赖构建、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、14 工具 MCP Server 与写回 |
+| 测试覆盖 | ✅ | 584 项（干净 `.[dev]` 576 passed / 8 skipped），含异形多边形板框、7 套内置工艺预设（含 `jlc_6layer`、`jlc_hdi` 与季度锁定快照 `jlc_2026q1`）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 伴侣扩展零依赖构建、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、14 工具 MCP Server 与写回 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -251,7 +251,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 557 passed, 8 skipped (clean .[dev]) / 558 passed, 7 skipped (with .[dev,bench]) — 565 collected
+# 576 passed, 8 skipped (clean .[dev]) — 584 collected
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -324,7 +324,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 565 collected | 0 failed
+#    - 徽章显示 584 collected | 0 failed
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。

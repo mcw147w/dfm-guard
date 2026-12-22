@@ -10,6 +10,8 @@
 const BRIDGE_URL = 'http://127.0.0.1:18765';
 const EXT_VERSION = '0.7.2';
 
+type HostResult<T> = T | void | Promise<T | void>;
+
 declare const eda: {
   sys_Message?: {
     showToastMessage: (message: string, type?: string, timer?: number) => void;
@@ -18,28 +20,30 @@ declare const eda: {
     showInformationMessage: (content: string, title?: string, mainButtonTitle?: string) => void;
   };
   sys_IFrame?: {
-    openIFrame?: (url: string, width?: number, height?: number, id?: string) => Promise<boolean> | void;
+    openIFrame?: (url: string, width?: number, height?: number, id?: string) => HostResult<boolean>;
+  };
+  sys_ClientUrl?: {
+    request?: (url: string, method: 'GET') => Promise<Response>;
   };
   dmt_Pcb?: {
     getCurrentPcbInfo?: () => Promise<{ name?: string; uuid?: string } | undefined>;
   };
   dmt_EditorControl?: {
-    zoomToRegion?: (left: number, right: number, top: number, bottom: number) => Promise<void> | void;
-    zoomToSelectedPrimitives?: () => Promise<void> | void;
+    zoomToRegion?: (left: number, right: number, top: number, bottom: number) => HostResult<boolean>;
+    zoomToSelectedPrimitives?: () => HostResult<object | false>;
   };
   pcb_SelectControl?: {
-    clearSelected?: () => Promise<void> | void;
-    doSelectPrimitives?: (primitiveIds: string[]) => Promise<boolean> | boolean | Promise<void> | void;
+    clearSelected?: () => HostResult<boolean>;
+    doSelectPrimitives?: (primitiveIds: string[]) => HostResult<boolean>;
   };
 };
 
 async function probeBridge(): Promise<{ ok: boolean; version?: string; rules_count?: number }> {
   try {
-    if (typeof fetch !== 'function') {
-      return { ok: false };
-    }
-    const resp = await fetch(`${BRIDGE_URL}/api/health`);
-    if (!resp.ok) {
+    // 部分扩展主线程没有浏览器 fetch，使用宿主授权的网络接口。
+    const url = `${BRIDGE_URL}/api/health`;
+    const resp = typeof fetch === 'function' ? await fetch(url) : await eda.sys_ClientUrl?.request?.(url, 'GET');
+    if (!resp?.ok) {
       return { ok: false };
     }
     return (await resp.json()) as { ok: boolean; version?: string; rules_count?: number };
@@ -62,12 +66,13 @@ async function resolveCurrentPcbName(): Promise<string> {
 
 function extractPrimitiveIds(objects?: string[]): string[] {
   const out: string[] = [];
-  for (const raw of objects || []) {
+  if (!Array.isArray(objects)) return out;
+  for (const raw of objects) {
     if (typeof raw !== 'string') continue;
     const s = raw.trim();
     if (!s) continue;
     const seg = s.includes(':') ? s.slice(s.lastIndexOf(':') + 1).trim() : s;
-    if (/^e\d+$/i.test(seg) && !out.includes(seg)) out.push(seg);
+    if (/^(?:e\d+|[0-9a-f]{16})$/i.test(seg) && !out.includes(seg)) out.push(seg);
   }
   return out;
 }
@@ -85,10 +90,11 @@ export async function focusCoordinate(
   // 策略 A（首选）：原生图元高亮选中 + 缩放至选中图元（零坐标偏移）
   if (primitiveIds.length && eda.pcb_SelectControl?.doSelectPrimitives) {
     try {
-      await eda.pcb_SelectControl.clearSelected?.();
-      const ok = await eda.pcb_SelectControl.doSelectPrimitives(primitiveIds);
-      if (ok !== false) {
-        await eda.dmt_EditorControl?.zoomToSelectedPrimitives?.();
+      const cleared = await eda.pcb_SelectControl.clearSelected?.();
+      const selected = cleared !== false && await eda.pcb_SelectControl.doSelectPrimitives(primitiveIds);
+      // 旧宿主可能返回 void，明确返回 false 或没有缩放接口时继续尝试区域定位。
+      if (selected !== false && eda.dmt_EditorControl?.zoomToSelectedPrimitives &&
+          await eda.dmt_EditorControl.zoomToSelectedPrimitives() !== false) {
         eda.sys_Message?.showToastMessage(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`, 'info', 2);
         return;
       }
@@ -101,19 +107,22 @@ export async function focusCoordinate(
   const raw: [number, number] =
     Array.isArray(rawLocMil) &&
     rawLocMil.length >= 2 &&
-    Number.isFinite(Number(rawLocMil[0])) &&
-    Number.isFinite(Number(rawLocMil[1]))
-      ? [Number(rawLocMil[0]), Number(rawLocMil[1])]
+    Number.isFinite(rawLocMil[0]) &&
+    Number.isFinite(rawLocMil[1])
+      ? rawLocMil
       : [xMm / 0.0254, yMm / 0.0254];
   const halfMil = 120;
   try {
-    await eda.dmt_EditorControl?.zoomToRegion?.(
+    if (!eda.dmt_EditorControl?.zoomToRegion || !raw.every(Number.isFinite)) return;
+    const zoomed = await eda.dmt_EditorControl.zoomToRegion(
       raw[0] - halfMil,
       raw[0] + halfMil,
       raw[1] + halfMil,
       raw[1] - halfMil,
     );
-    eda.sys_Message?.showToastMessage(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`, 'info', 2);
+    if (zoomed !== false) {
+      eda.sys_Message?.showToastMessage(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`, 'info', 2);
+    }
   } catch {
     // 忽略不支持画布缩放的旧版客户端
   }
@@ -140,10 +149,18 @@ export function activate(): void {
   }
 }
 
+async function tryOpenPanel(): Promise<boolean> {
+  if (!eda.sys_IFrame?.openIFrame) return false;
+  try {
+    return await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel') !== false;
+  } catch {
+    return false;
+  }
+}
+
 export async function openWorkbenchPanel(): Promise<void> {
   const health = await probeBridge();
-  if (eda.sys_IFrame?.openIFrame) {
-    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+  if (await tryOpenPanel()) {
     if (health.ok) {
       eda.sys_Message?.showToastMessage(
         `dfm-guard 伴侣面板已连接本地轻桥 v${health.version ?? EXT_VERSION}`,
@@ -152,7 +169,7 @@ export async function openWorkbenchPanel(): Promise<void> {
       );
     } else {
       eda.sys_Message?.showToastMessage(
-        '伴侣面板已打开；请在本地终端运行 dfm-guard serve 启动轻桥',
+        '伴侣面板已打开。请检查 dfm-guard serve 和扩展的本地网络访问权限。',
         'warn',
         5,
       );
@@ -161,8 +178,8 @@ export async function openWorkbenchPanel(): Promise<void> {
   }
 
   eda.sys_Dialog?.showInformationMessage(
-    `当前客户端未暴露 sys_IFrame 接口。请先在终端启动本地轻桥：\n\n` +
-      `dfm-guard serve\n\n` +
+    `当前客户端未能打开面板。请在终端运行 dfm-guard serve 后用浏览器打开\n\n` +
+      `${BRIDGE_URL}/panel\n\n` +
       `或直接生成单文件离线工作台双击打开：\n` +
       `dfm-guard demo --geometry <工程>.epcb2 --out out/workbench.html`,
     `dfm-guard v${EXT_VERSION} · 工作台指引`,
@@ -174,8 +191,7 @@ export async function scanCurrentPcb(): Promise<void> {
   const pcbName = await resolveCurrentPcbName();
   const health = await probeBridge();
 
-  if (health.ok && eda.sys_IFrame?.openIFrame) {
-    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+  if (health.ok && await tryOpenPanel()) {
     eda.sys_Message?.showToastMessage(`本地轻桥在线（${health.rules_count ?? 15} 条规则），请在面板内一键扫描 ${pcbName}`, 'info', 4);
     return;
   }
@@ -183,7 +199,7 @@ export async function scanCurrentPcb(): Promise<void> {
   const cmd = `dfm-guard scan --project "${pcbName}" --profile jlc_default --smt-audit --out out/scan`;
   eda.sys_Message?.showToastMessage(`已生成 dfm-guard 扫描指令（${pcbName}）`, 'info', 4);
   eda.sys_Dialog?.showInformationMessage(
-    `本地轻桥未启动（可运行 dfm-guard serve 启用侧边栏直连）。\n` +
+    `未能连接面板。请检查 dfm-guard serve 和扩展的本地网络访问权限。\n` +
       `您也可以直接在终端对已保存工程执行：\n\n${cmd}\n\n` +
       `• 4 层板切换：--profile jlc_4layer\n` +
       `• 6 层免费盘中孔：--profile jlc_6layer\n` +
@@ -196,8 +212,7 @@ export async function scanCurrentPcb(): Promise<void> {
 export async function panelizeCurrentPcb(): Promise<void> {
   const pcbName = await resolveCurrentPcbName();
   const health = await probeBridge();
-  if (health.ok && eda.sys_IFrame?.openIFrame) {
-    await eda.sys_IFrame.openIFrame('/iframe/panel.html', 460, 680, 'dfm-guard-panel');
+  if (health.ok && await tryOpenPanel()) {
     eda.sys_Message?.showToastMessage(`已打开拼板求解面板（目标：≤100×100mm 特价框）`, 'info', 4);
     return;
   }

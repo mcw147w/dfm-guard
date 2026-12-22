@@ -1,5 +1,5 @@
 /**
- * 零依赖构建与校验脚本（Node.js 22.6+ / 24 LTS 原生支持 TypeScript 剥离）。
+ * 零依赖构建与校验脚本（Node.js 22.x 需 22.13+，23.x 需 23.2+，推荐 24 LTS）。
  * 无需联网 npm install 即可：
  *   1. 校验 iframe/panel.html 内嵌 JavaScript 语法；
  *   2. 将 src/index.ts 编译为嘉立创 EDA 专业版兼容的 dist/index.js (IIFE)；
@@ -8,6 +8,7 @@
  */
 
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
@@ -44,15 +45,66 @@ function validateManifest() {
   return manifest;
 }
 
-function verifyPanelHtml() {
+async function verifyPanelHtml() {
   const htmlPath = path.join(EXT_ROOT, 'iframe', 'panel.html');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
   if (!match) {
     throw new Error('iframe/panel.html 缺少内嵌 <script> 标签');
   }
-  new vm.Script(match[1], { filename: 'iframe/panel.html' });
-  console.log('[PASS] iframe/panel.html 内嵌 JS 语法校验通过');
+  const script = new vm.Script(match[1], { filename: 'iframe/panel.html' });
+  for (const origin of ['https://pro.lceda.cn', 'http://localhost:19765']) {
+    const urls = [];
+    const panel = {
+      window: { location: new URL(origin), addEventListener() {} },
+      document: { getElementById: () => ({}) },
+      fetch: async (url) => { urls.push(url); return { json: async () => ({ ok: true }) }; },
+    };
+    await script.runInNewContext(panel);
+    const bridge = origin.startsWith('https:') ? 'http://127.0.0.1:18765' : origin;
+    assert.deepEqual(urls, [bridge + '/api/health', bridge + '/api/boards']);
+    assert.ok(panel.bridgeError().includes(bridge + '/panel'));
+    if (origin.startsWith('https:')) {
+      const messages = [];
+      panel.window.parent = { postMessage: (msg) => messages.push(msg.type) };
+      panel.window.eda = {};
+      await verifyFocusFallbacks(panel.window.eda, panel.focusOnCanvas);
+      assert.deepEqual(messages, ['dfm-guard:focus']);
+    }
+  }
+  console.log('[PASS] iframe/panel.html 内嵌 JS、本地轻桥地址及定位回退校验通过');
+}
+
+// 同一组模拟宿主返回值覆盖面板直接调用和扩展消息入口。
+async function verifyFocusFallbacks(eda, focus) {
+  const calls = [];
+  const id = '6c557123ec54a229'; // case1-blink-baseline 的真实 VIA
+  const run = async () => {
+    calls.length = 0;
+    await focus(1, 2, [id, id, 'PAD_R1_2'], [300, -400]);
+  };
+  eda.sys_Message = { showToastMessage: () => calls.push('toast') };
+  eda.pcb_SelectControl = {
+    clearSelected() {},
+    doSelectPrimitives(ids) { calls.push(...ids); }, // 旧版允许 void
+  };
+  eda.dmt_EditorControl = {
+    zoomToSelectedPrimitives() { calls.push('zoom'); },
+    zoomToRegion(...coords) { calls.push(...coords); },
+  };
+  await run();
+  assert.deepEqual(calls, [id, 'zoom', 'toast']);
+  eda.dmt_EditorControl.zoomToSelectedPrimitives = async () => false;
+  await run();
+  assert.deepEqual(calls, [id, 180, 420, -280, -520, 'toast']);
+  delete eda.dmt_EditorControl.zoomToSelectedPrimitives;
+  await run();
+  assert.deepEqual(calls, [id, 180, 420, -280, -520, 'toast']);
+  eda.pcb_SelectControl.doSelectPrimitives = async () => false;
+  eda.dmt_EditorControl.zoomToSelectedPrimitives = () => calls.push('zoom');
+  eda.dmt_EditorControl.zoomToRegion = async () => false;
+  await run();
+  assert.deepEqual(calls, []); // 不应误报定位成功
 }
 
 function buildIndexJs() {
@@ -189,7 +241,19 @@ async function smokeTestBundle(bundle) {
   await api.panelizeCurrentPcb();
   await api.auditSmt6Layer();
   api.aboutDfmGuard();
-  console.log(`[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（edaEsbuildExportName 入口 + 策略 A 图元高亮 + 策略 B 区域缩放，触发 ${calls.length} 次宿主调用）`);
+  const { fetch, eda } = sandbox;
+  delete sandbox.fetch;
+  eda.sys_ClientUrl = { request: (url, method) => {
+    calls.push(['health', url, method]);
+    return fetch();
+  } };
+  eda.sys_IFrame.openIFrame = async () => false;
+  calls.length = 0;
+  await api.openWorkbenchPanel();
+  assert.deepEqual(calls[0], ['health', 'http://127.0.0.1:18765/api/health', 'GET']);
+  assert.deepEqual(calls.map(([name]) => name), ['health', 'dialog']);
+  await verifyFocusFallbacks(eda, (x, y, ids, raw) => api.focusCoordinate(x, y, 4, ids, raw));
+  console.log('[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（edaEsbuildExportName 入口 + 策略 A 图元高亮 + 策略 B 区域缩放）');
 }
 
 const CRC_TABLE = (() => {
@@ -288,7 +352,7 @@ function packEext(manifest) {
   return outPath;
 }
 
-verifyPanelHtml();
+await verifyPanelHtml();
 const { bundle } = buildIndexJs();
 await smokeTestBundle(bundle);
 const manifest = validateManifest();

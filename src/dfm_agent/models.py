@@ -152,6 +152,8 @@ class Geometry:
     zones: list[Zone] = field(default_factory=list)
     nets: dict[str, int] = field(default_factory=dict)
     unknown_pad_shapes: int = 0   # 解析时无法识别、按 24×24 mil 兜底的焊盘数
+    # 局部 (0, 0) 对应的编辑器坐标。仅随本次提取传递，不写入快照。
+    canvas_origin_mil: tuple[float, float] | None = field(default=None, repr=False, compare=False)
 
     def pads_on(self, layer: str) -> list[Pad]:
         return [p for p in self.pads if p.layer == layer]
@@ -436,6 +438,23 @@ def _compact_layer(layer: str | None) -> str:
     return "".join(ch for ch in str(layer or "").strip().lower() if ch.isalnum())
 
 
+def copper_layer_key(layer: str | None) -> str:
+    """同层比较用的铜层名。保留原图元层名，不猜测 L2 等相对叠层编号。"""
+    name = str(layer or "top").strip().lower()
+    if name in ("top", "bottom"):
+        return name
+    compact = _compact_layer(name)
+    if compact in ("fcu", "toplayer", "0", "1"):
+        return "top"
+    if compact in ("bcu", "bottomlayer", "2"):
+        return "bottom"
+    if compact.startswith("mid") and compact[3:].isdigit():
+        return "inner" + compact[3:]
+    if compact.startswith("in") and compact[2:].removesuffix("cu").isdigit():
+        return "inner" + compact[2:].removesuffix("cu")
+    return name
+
+
 def is_copper_layer(layer: str | None) -> bool:
     """判断层名是否为铜层（含 Top Layer / Bottom Layer / Multi-Layer 官方别名，排除丝印/板框/介质50等非铜层）。"""
     if layer is None:
@@ -446,7 +465,9 @@ def is_copper_layer(layer: str | None) -> bool:
     if any(k in s for k in NON_COPPER_LAYER_KEYWORDS):
         return False
     c = _compact_layer(s)
-    if c in ("top", "toplayer", "bottom", "bottomlayer", "through", "multi", "multilayer", "all", "0", "1", "2", "12", "99", "pth"):
+    if c in ("top", "toplayer", "bottom", "bottomlayer", "fcu", "bcu", "through", "multi", "multilayer", "all", "0", "1", "2", "12", "99", "pth"):
+        return True
+    if c.startswith("mid") and c[3:].isdigit():
         return True
     if c.isdigit():
         n = int(c)
@@ -461,7 +482,7 @@ def is_copper_layer(layer: str | None) -> bool:
 
 
 def is_inner_copper_layer(layer: str | None) -> bool:
-    """判断图层是否为多层板内层铜层（inner1 / in1 / sig* / gnd* / pwr* / plane* / 15..46）。"""
+    """判断图层是否为多层板内层铜层（inner1 / in1 / mid1 / sig* / gnd* / pwr* / plane* / 15..46）。"""
     if layer is None:
         return False
     s = str(layer).strip().lower()
@@ -473,6 +494,8 @@ def is_inner_copper_layer(layer: str | None) -> bool:
     if c.isdigit():
         n = int(c)
         return 15 <= n <= 46
+    if c.startswith("mid") and c[3:].isdigit():
+        return True
     if c.startswith(("inner", "sig", "gnd", "pwr", "plane")):
         return True
     if len(c) >= 3 and c.startswith("in") and c[2].isdigit():
