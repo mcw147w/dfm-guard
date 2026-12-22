@@ -115,6 +115,21 @@ async function verifyScanInputs(panel, bridge) {
   assert.equal(scans[1][1].geometry_path, boards[2].path);
   assert.deepEqual(scans[1][1].net_voltages, {});
   assert.equal(scans[1][1].voltage_surface_class, 'B4');
+  const native = [];
+  panel.window.eda = { sys_ClientUrl: { request: async (...args) => {
+    native.push(args);
+    return { json: async () => ({ ok: true, boards }) };
+  } } };
+  assert.equal(await panel.checkHealth(), true);
+  await panel.runScan();
+  assert.deepEqual(native.map(([url, method]) => [url, method]), [
+    [bridge + '/api/health', 'GET'], [bridge + '/api/boards', 'GET'], [bridge + '/api/scan', 'POST'],
+  ]);
+  assert.equal(JSON.parse(native[2][2]).geometry_path, boards[2].path);
+  assert.equal(native[2][3].headers['Content-Type'], 'application/json');
+  panel.window.eda.sys_ClientUrl.request = async () => { throw new Error('no permission'); };
+  assert.equal(await panel.checkHealth(), false);
+  delete panel.window.eda;
   boards.length = 0;
   assert.equal(await panel.checkHealth(), true);
   assert.match(fields.boardPreset.innerHTML, /未发现板文件/);
@@ -142,6 +157,27 @@ async function verifyFocusFallbacks(eda, focus) {
   };
   await run();
   assert.deepEqual(calls, [id, 'zoom', 'toast']);
+  // 仅丝印 ID 可选，焊盘中心不在自动缩放视口内时保留两者。
+  eda.dmt_EditorControl.zoomToSelectedPrimitives = async () => ({ left: 0, right: 100, top: -250, bottom: -420 });
+  await run();
+  assert.deepEqual(calls, [id, 0, 420, -250, -520, 'toast']);
+  // 当前客户端 zoomTo 的输入为 mil，但返回的边界缩小了 10 倍。
+  eda.dmt_EditorControl.zoomTo = (x, y, scale) => {
+    calls.push([x, y, scale]);
+    return { left: 0, right: 42, top: -24.5, bottom: -52.5 };
+  };
+  await run();
+  assert.deepEqual(calls, [id, [210, -385, 30], 'toast']);
+  eda.dmt_EditorControl.zoomTo = (x, y, scale) => {
+    calls.push([x, y, scale]);
+    return { left: 105, right: 315, top: -315, bottom: -455 };
+  };
+  await run();
+  assert.deepEqual(calls, [id, [210, -385, 30], [210, -385, 13.5], 'toast']);
+  delete eda.dmt_EditorControl.zoomTo;
+  eda.dmt_EditorControl.zoomToSelectedPrimitives = async () => ({ left: 0, right: 400, top: -250, bottom: -420 });
+  await run();
+  assert.deepEqual(calls, [id, 'toast']);
   eda.dmt_EditorControl.zoomToSelectedPrimitives = async () => false;
   await run();
   assert.deepEqual(calls, [id, 180, 420, -280, -520, 'toast']);
@@ -295,6 +331,11 @@ async function smokeTestBundle(bundle) {
     calls.push(['health', url, method]);
     return fetch();
   } };
+  sandbox.fetch = () => { throw new Error('fetch disabled by LCEDA'); };
+  calls.length = 0;
+  await api.scanCurrentPcb();
+  assert.deepEqual(calls.map(([name]) => name), ['health', 'iframe', 'toast']);
+  delete sandbox.fetch;
   eda.sys_IFrame.openIFrame = async () => false;
   calls.length = 0;
   await api.openWorkbenchPanel();

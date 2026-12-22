@@ -11,6 +11,7 @@ const BRIDGE_URL = 'http://127.0.0.1:18765';
 const EXT_VERSION = '0.7.2';
 
 type HostResult<T> = T | void | Promise<T | void>;
+type Viewport = { left: number; right: number; top: number; bottom: number };
 
 declare const eda: {
   sys_Message?: {
@@ -30,7 +31,8 @@ declare const eda: {
   };
   dmt_EditorControl?: {
     zoomToRegion?: (left: number, right: number, top: number, bottom: number) => HostResult<boolean>;
-    zoomToSelectedPrimitives?: () => HostResult<object | false>;
+    zoomTo?: (x: number, y: number, scaleRatio: number) => HostResult<Viewport | false>;
+    zoomToSelectedPrimitives?: () => HostResult<Viewport | false>;
   };
   pcb_SelectControl?: {
     clearSelected?: () => HostResult<boolean>;
@@ -40,9 +42,10 @@ declare const eda: {
 
 async function probeBridge(): Promise<{ ok: boolean; version?: string; rules_count?: number }> {
   try {
-    // 部分扩展主线程没有浏览器 fetch，使用宿主授权的网络接口。
+    // LCEDA 4.1.128 的扩展主线程暴露 fetch，但调用会抛错。优先使用授权的宿主接口。
     const url = `${BRIDGE_URL}/api/health`;
-    const resp = typeof fetch === 'function' ? await fetch(url) : await eda.sys_ClientUrl?.request?.(url, 'GET');
+    const client = eda.sys_ClientUrl;
+    const resp = typeof client?.request === 'function' ? await client.request(url, 'GET') : await fetch(url);
     if (!resp?.ok) {
       return { ok: false };
     }
@@ -77,6 +80,32 @@ function extractPrimitiveIds(objects?: string[]): string[] {
   return out;
 }
 
+// 4.1.128 的 zoomToRegion 可能返回 true 却退回全板。优先用能回读视口的中心缩放。
+async function fitFocus(editor: NonNullable<typeof eda.dmt_EditorControl>, x: number, y: number, view?: Viewport) {
+  const left = Math.min(x - 120, view?.left ?? x);
+  const right = Math.max(x + 120, view?.right ?? x);
+  const top = Math.max(y + 120, view?.top ?? y);
+  const bottom = Math.min(y - 120, view?.bottom ?? y);
+  if (typeof editor.zoomTo === 'function') {
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    try {
+      const probe = await editor.zoomTo(cx, cy, 30);
+      if (probe) {
+        // 部分版本的 zoomTo 输入为 mil，返回边界为 0.01 英寸。用目标中心识别单位。
+        const mx = (probe.left + probe.right) / 2, my = (probe.top + probe.bottom) / 2;
+        const unit = Math.hypot(mx * 10 - cx, my * 10 - cy) < Math.hypot(mx - cx, my - cy) ? 10 : 1;
+        const fit = unit * Math.min((probe.right - probe.left) / (right - left),
+                                   (probe.top - probe.bottom) / (top - bottom));
+        if (fit >= 1 && fit <= 1.6) return true;
+        if (Number.isFinite(fit) && fit > 0 && await editor.zoomTo(cx, cy, 30 * fit * 0.9)) return true;
+      }
+    } catch {
+      // 旧版客户端继续用矩形范围定位。
+    }
+  }
+  return typeof editor.zoomToRegion === 'function' && await editor.zoomToRegion(left, right, top, bottom) !== false;
+}
+
 export async function focusCoordinate(
   xMm: number,
   yMm: number,
@@ -86,6 +115,7 @@ export async function focusCoordinate(
 ): Promise<void> {
   void spanMm;
   const primitiveIds = extractPrimitiveIds(objects);
+  let selectedView: Viewport | undefined;
 
   // 策略 A（首选）：原生图元高亮选中 + 缩放至选中图元（零坐标偏移）
   if (primitiveIds.length && eda.pcb_SelectControl?.doSelectPrimitives) {
@@ -93,10 +123,16 @@ export async function focusCoordinate(
       const cleared = await eda.pcb_SelectControl.clearSelected?.();
       const selected = cleared !== false && await eda.pcb_SelectControl.doSelectPrimitives(primitiveIds);
       // 旧宿主可能返回 void，明确返回 false 或没有缩放接口时继续尝试区域定位。
-      if (selected !== false && eda.dmt_EditorControl?.zoomToSelectedPrimitives &&
-          await eda.dmt_EditorControl.zoomToSelectedPrimitives() !== false) {
-        eda.sys_Message?.showToastMessage(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`, 'info', 2);
-        return;
+      if (selected !== false && eda.dmt_EditorControl?.zoomToSelectedPrimitives) {
+        const view = await eda.dmt_EditorControl.zoomToSelectedPrimitives();
+        // 如 e100 与 H1.2，仅丝印有原生 ID。保留选中高亮，同时让焊盘中心进入视口。
+        if (view && rawLocMil && [view.left, view.right, view.top, view.bottom, rawLocMil[0], rawLocMil[1]].every(Number.isFinite) &&
+            (rawLocMil[0] < view.left || rawLocMil[0] > view.right || rawLocMil[1] < view.bottom || rawLocMil[1] > view.top)) {
+          selectedView = view;
+        } else if (view !== false) {
+          eda.sys_Message?.showToastMessage(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`, 'info', 2);
+          return;
+        }
       }
     } catch {
       // 策略 A 未命中时回退策略 B 区域缩放
@@ -111,16 +147,9 @@ export async function focusCoordinate(
     Number.isFinite(rawLocMil[1])
       ? rawLocMil
       : [xMm / 0.0254, yMm / 0.0254];
-  const halfMil = 120;
   try {
-    if (!eda.dmt_EditorControl?.zoomToRegion || !raw.every(Number.isFinite)) return;
-    const zoomed = await eda.dmt_EditorControl.zoomToRegion(
-      raw[0] - halfMil,
-      raw[0] + halfMil,
-      raw[1] + halfMil,
-      raw[1] - halfMil,
-    );
-    if (zoomed !== false) {
+    if (!eda.dmt_EditorControl || !raw.every(Number.isFinite)) return;
+    if (await fitFocus(eda.dmt_EditorControl, raw[0], raw[1], selectedView)) {
       eda.sys_Message?.showToastMessage(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`, 'info', 2);
     }
   } catch {
