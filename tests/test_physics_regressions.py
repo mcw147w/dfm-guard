@@ -1,7 +1,12 @@
 """物理规则回归。坐标、线宽及间距均为 mm。"""
 
-from dfm_agent.config import load_config
-from dfm_agent.models import Board, Geometry, Pad, Point, Track, Zone
+from pathlib import Path
+
+import pytest
+import yaml
+
+from dfm_agent.config import ConfigError, load_config
+from dfm_agent.models import Board, Geometry, Pad, Point, Silkscreen, Track, Zone
 from dfm_agent.pipeline import run_with_fixes
 from dfm_agent.scanner import scan
 
@@ -99,3 +104,65 @@ def test_copper_aliases_match_pads_tracks_and_zones_on_same_layer_only() -> None
     for physics in (True, False):
         pairs = {tuple(sorted(v.objects)) for v in hits if (v.rule_id == "creepage_clearance") == physics}
         assert pairs == expect
+
+
+def test_zero_diameter_smd_does_not_connect_opposite_copper_or_silk() -> None:
+    cfg = {**load_config(), "net_voltages": {"HV": 48, "GND": 0}}
+    pad = Pad("P", "HV", 5, 5, 1, 1, layer="top", hole_diameter=0.0)
+    geo = Geometry(Board(20, 20), pads=[pad, Pad("Q", "GND", 5, 5, 1, 1, layer="bottom")],
+                   silks=[Silkscreen("S", 4.5, 4.5, 1, 1, layer="bottom_silk")])
+    rules = ["creepage_clearance", "clearance_pad_pad", "soldermask_bridge", "silk_on_pad"]
+    for rule in rules:
+        hits = scan(geo, cfg, only=[rule]).violations
+        assert not any("P" in v.objects for v in hits)
+    pad.hole_diameter = 0.5
+    for rule in rules:
+        hits = scan(geo, cfg, only=[rule]).violations
+        assert any("P" in v.objects for v in hits)
+
+
+def test_mask_and_silk_share_copper_aliases_on_correct_side() -> None:
+    cfg = load_config(profile="jlc_black_mask")
+    for alias, side in [("F.Cu", "top"), ("Bottom Layer", "bottom")]:
+        geo = Geometry(Board(20, 20), pads=[
+            Pad("P", "HV", 5, 5, 1, 1, layer=alias),
+            Pad("Q", "GND", 6.11, 5, 1, 1, layer=side),
+        ], silks=[Silkscreen("S", 4.5, 4.5, 1, 1, layer=side + "_silk")])
+        mask, = scan(geo, cfg, only=["soldermask_bridge"]).violations
+        assert mask.measured == pytest.approx(0.11) and mask.limit == 0.13
+        silk, = scan(geo, cfg, only=["silk_on_pad"]).violations
+        assert silk.objects == ["S", "P"]
+
+
+def test_yaml_rejects_invalid_thresholds_and_physics_values(tmp_path: Path) -> None:
+    from dfm_agent.config import parse_net_value_pairs
+
+    assert parse_net_value_pairs("HV:1=48，GND：0") == {"HV:1": 48, "GND": 0}
+    base = load_config()
+    path = tmp_path / "profile.yaml"
+    for key, value in [
+        ("min_trace_width_mm", float("nan")),
+        ("min_drill_to_copper_inner_track_mm", float("inf")),
+        ("min_via_to_via_mm", False),
+        ("net_currents", {"HV": float("nan")}),
+        ("net_voltages", {"HV": float("inf")}),
+        ("current_temp_rise_c", 0),
+        ("current_inner_copper_oz", float("nan")),
+        ("voltage_clearance_pairs", {"HV|GND": float("inf")}),
+        ("voltage_clearance_pairs", {"HV": 0.6}),
+        ("voltage_clearance_pairs", {"HV|GND": 0}),
+        ("voltage_clearance_standard", None),
+        ("voltage_clearance_tiers", [{"min_delta_v": True, "min_clearance_mm": 1.0}]),
+        ("voltage_surface_class", "B9"),
+    ]:
+        path.write_text(yaml.safe_dump({**base, key: value}), encoding="utf-8")
+        with pytest.raises(ConfigError, match=key):
+            load_config(path)
+
+    # user 模式只执行指定网络对；主分隔符为竖线时，网络名内的冒号必须保留。
+    for net, key in [("HV:1", "HV:1|GND"), ("HV", "HV:GND")]:
+        cfg = {**base, "voltage_clearance_standard": "user", "voltage_clearance_pairs": {key: 0.6}}
+        path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        geo = Geometry(Board(20, 20), pads=[Pad("P", net, 5, 5, 1, 1), Pad("Q", "GND", 6.2, 5, 1, 1)])
+        hit, = scan(geo, load_config(path), only=["creepage_clearance"]).violations
+        assert hit.limit == 0.6 and hit.measured == 0.2

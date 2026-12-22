@@ -32,6 +32,16 @@ def _spec(**kw) -> PanelSpec:
 
 
 class TestGridSolver:
+    def test_stamp_exact_fit_does_not_charge_a_trailing_gap(self):
+        spec = _spec(max_w=78, max_h=75.6, cut=CutType.STAMP, spacing=1.6, allow_rotate=False)
+        grid = solve_grid(68, 32, spec)
+        assert (grid.total, grid.row_count, grid.panel_h) == (2, 2, 75.6)
+        assert solve_for_qty(68, 32, 2, spec).per_panel == 2
+        assert recommend_panel_plans(68, 32, spec, need_qty=2)[0].per_panel == 2
+        spec.max_h -= 0.001
+        assert solve_grid(68, 32, spec).total == 1
+        assert solve_for_qty(68, 32, 2, spec).per_panel == 1
+
     def test_basic_250x250(self):
         """100×50 板在 250×250 拼板（工艺边5）上：可用 240×240。"""
         r = solve_grid(100, 50, _spec())

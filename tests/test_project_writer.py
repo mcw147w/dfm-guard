@@ -121,14 +121,10 @@ class TestProjectWriter:
         assert (out_proj / "pcb" / "PCB1.epcb2").exists()
 
 
-REFERENCE = (
-    Path(__file__).resolve().parents[1]
-    / ".cowork-temp/reference/using-easyeda-cli-to-design-pcb-with-ai-main"
-    / "board/rev3-4layer"
-)
+REFERENCE = (Path(__file__).resolve().parents[1]
+             / "third_party/aidileide/case4-4layer-294part-audit/board")
 
 
-@pytest.mark.skipif(not REFERENCE.exists(), reason="官方参考板未落盘")
 def test_writeback_passes_official_format_validate(tmp_path):
     """在真实官方 4 层参考板上写回过孔外径微调，验证官方 format validate 零新增错误。"""
     from dfm_agent.validate import compare

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .extractor import _epcb2_candidates
 from .models import Fix, FixAction
 from .panel_project import _split_record
 
@@ -241,14 +242,41 @@ def write_fixes_to_project(
     out_dir: str | Path,
     fixes: list[Fix],
     overwrite: bool = False,
+    *,
+    source_epcb2: Path | None = None,
 ) -> WritebackResult:
-    """复制源 .eprj3 工程到 out_dir，并在副本 .epcb2 中落盘应用安全修复子集。"""
+    """复制源工程，只在实际扫描的子板副本中应用修复。多板时不能仅凭图元 ID 猜测目标。"""
     src = Path(source_project)
     if not src.exists():
         raise ProjectWriteError(f"源工程不存在: {src}")
+    if src.is_file() and src.suffix.lower() not in (".epcb2", ".eprj3"):
+        raise ProjectWriteError(f"源工程需要 .eprj3、.epcb2 或工程目录: {src}")
 
     src_root = src.parent if src.is_file() else src
+    # 显式指定 pcb/ 下的子板时仍复制完整工程，保留工程入口和元数据。
+    if src.is_file() and src.suffix.lower() == ".epcb2" and src_root.name.lower() == "pcb":
+        if any(src_root.parent.glob("*.eprj3")):
+            src_root = src_root.parent
     out = Path(out_dir)
+    root, dest = src_root.resolve(), out.resolve()
+    if root.is_relative_to(dest) or dest.is_relative_to(root):
+        raise ProjectWriteError("输出目录与源工程目录不能重叠")
+
+    # 在复制或覆盖已有输出前确认目标。快照和编辑器提取结果可能不含磁盘子板路径。
+    candidates = _epcb2_candidates(src)
+    if not candidates:
+        raise ProjectWriteError(f"源工程中未找到 .epcb2 文件: {src}")
+    if source_epcb2 is None:
+        if len(candidates) != 1:
+            raise ProjectWriteError("多板工程无法确定写回目标，请明确指定要修复的 .epcb2 文件")
+        orig_target = candidates[0]
+    else:
+        selected = source_epcb2.resolve()
+        orig_target = next((p for p in candidates if p.resolve() == selected), None)
+        if orig_target is None:
+            raise ProjectWriteError(f"扫描子板与指定源工程不匹配: {source_epcb2}")
+    target_epcb = out / orig_target.relative_to(src_root)
+
     if out.exists():
         if not overwrite:
             raise ProjectWriteError(f"输出工程目录已存在: {out}（传 overwrite=True 允许覆盖）")
@@ -257,27 +285,16 @@ def write_fixes_to_project(
     shutil.copytree(src_root, out)
 
     epcb2s = sorted(out.rglob("*.epcb2"))
-    if not epcb2s:
-        raise ProjectWriteError(f"工程副本中未找到 .epcb2 文件: {out}")
-
-    # 仅作用于主 PCB 文件（若源路径指定了单个 .epcb2 则精确匹配该文件，避免多板工程误写到其他板子）
-    orig_epcb2s = sorted(src_root.rglob("*.epcb2"))
-    if src.is_file() and src.suffix.lower() == ".epcb2":
-        rel = src.relative_to(src_root)
-        target_epcb = out / rel
-        orig_target = src
-        if not target_epcb.exists():
-            target_epcb = epcb2s[0]
-            orig_target = orig_epcb2s[0] if orig_epcb2s else src
-    else:
-        target_epcb = epcb2s[0]
-        orig_target = orig_epcb2s[0] if orig_epcb2s else None
+    if not target_epcb.is_file():
+        raise ProjectWriteError(f"工程副本中未找到目标子板: {target_epcb}")
 
     all_written, final_deferred = patch_epcb2_fixes(target_epcb, list(fixes))
     ordered_epcb2s = [target_epcb] + [e for e in epcb2s if e != target_epcb]
 
-    eprj_files = list(out.glob("*.eprj3"))
-    proj_entry = eprj_files[0] if eprj_files else out
+    if src.is_file() and src.suffix.lower() == ".eprj3":
+        proj_entry = out / src.name
+    else:
+        proj_entry = next(out.glob("*.eprj3"), out)
     return WritebackResult(
         project_path=proj_entry,
         epcb2_files=ordered_epcb2s,

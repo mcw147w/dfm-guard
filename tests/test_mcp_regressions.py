@@ -1,6 +1,9 @@
 """MCP 工具契约、路径解析和拼板输出回归。"""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from dfm_agent import mcp_server as mcp
@@ -101,3 +104,103 @@ def test_yin_yang_checks_geometry_and_final_paired_layout():
     })
     assert narrow["panel_w"] == 60
     assert narrow["dfm_check"]["size_issues"]
+
+
+def test_stdio_handles_utf8_and_content_lengths_on_non_utf8_pipes():
+    # 模拟 Windows 宿主的 GBK 标准管道，连续发送中文 NDJSON 与多行字节帧。
+    req = {"jsonrpc": "2.0", "id": "示例开发板", "method": "ping"}
+    line = json.dumps(req, ensure_ascii=False).encode("utf-8")
+    body = json.dumps(req, ensure_ascii=False, indent=2).replace("\n", "\r\n").encode("utf-8")
+    frame = b"Content-Length: %d\r\n\r\n" % len(body) + body
+    proc = subprocess.run(
+        [sys.executable, "-m", "dfm_agent", "mcp"],
+        input=line + b"\n" + frame + frame,
+        capture_output=True, check=True, timeout=20,
+        env={**os.environ, "PYTHONIOENCODING": "gbk"},
+    )
+    result, pending = proc.stdout.split(b"\n", 1)
+    assert json.loads(result)["id"] == req["id"]
+    for _ in range(2):
+        header, pending = pending.split(b"\r\n\r\n", 1)
+        n = int(header.removeprefix(b"Content-Length: "))
+        assert json.loads(pending[:n])["id"] == req["id"]
+        pending = pending[n:]
+    assert not pending
+
+
+def test_diff_and_writeback_use_the_scanned_subboard(tmp_path, monkeypatch):
+    from dfm_agent.__main__ import main
+
+    root = tmp_path / "project"
+    pcb = root / "pcb"
+    pcb.mkdir(parents=True)
+    project = root / "demo.eprj3"
+    project.write_text("{}", encoding="utf-8")
+    (pcb / "A.epcb2").touch()
+    board = (
+        '{"type":"DOCHEAD","id":"H1"}||{"docType":"PCB"}|\n'
+        '{"type":"LAYER","id":"L11"}||{"layerId":11,"layerType":"OUTLINE"}|\n'
+        '{"type":"POLY","id":"OUT"}||{"layerId":11,"path":["R",0,1000,1000,1000]}|\n'
+        '{"type":"LINE","id":"T"}||{"layerId":1,"netName":"VCC","width":3.1,'
+        '"startX":200,"startY":200,"endX":600,"endY":200}|\n'
+    ).encode("utf-8")
+    # B 与 C 的图元 ID 相同，写错子板也会显示“已修复 1 条”。
+    first, selected = pcb / "B.epcb2", pcb / "C.epcb2"
+    first.write_bytes(board)
+    selected.write_bytes(board.replace(b'"width":3.1', b'"width":3.2'))
+    monkeypatch.chdir(tmp_path)
+    diff = _data("dfm_diff", {"before_path": "project/demo.eprj3", "after_path": str(first)})
+    assert diff["verdict"] == "unchanged" and diff["summary"]["before"]["fatal"] == 1
+
+    pairs = []
+    compare = mcp.validate_compare
+
+    def record_pair(src, dest):
+        pairs.append((src.resolve(), dest.resolve()))
+        return compare(src, dest)
+
+    monkeypatch.setattr(mcp, "validate_compare", record_pair)
+    res = _data("dfm_writeback_project", {
+        "geometry_path": str(selected), "source_project": "project/demo.eprj3", "out_dir": "copy",
+    })
+    target = tmp_path / "copy/pcb/C.epcb2"
+    assert pairs == [(selected, target)]
+    assert res["writeback"]["written_count"] == 1
+    assert Path(res["writeback"]["project_path"]) == Path("copy/demo.eprj3")
+    assert target.read_bytes() != selected.read_bytes()
+    assert (tmp_path / "copy/pcb/B.epcb2").read_bytes() == first.read_bytes() == board
+
+    assert main(["fix", "--project", str(selected), "--out", "cli", "--quiet"]) == 0
+    assert (tmp_path / "cli/fixed_project/demo.eprj3").read_bytes() == project.read_bytes()
+    assert (tmp_path / "cli/fixed_project/pcb/C.epcb2").read_bytes() == target.read_bytes()
+    assert (tmp_path / "cli/fixed_project/pcb/B.epcb2").read_bytes() == board
+    overlap = _call("dfm_writeback_project", {
+        "geometry_path": str(selected), "source_project": str(project), "out_dir": str(root / "copy"),
+    })
+    assert overlap["isError"] and not (root / "copy").exists()
+
+
+def test_writeback_refuses_unknown_or_mismatched_subboard_before_copy(tmp_path):
+    project = "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3"
+    other = "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2"
+    for geometry in ("cases/case3_baseline/extracted.json", other):
+        res = _call("dfm_writeback_project", {
+            "source_project": project, "geometry_path": geometry, "out_dir": str(tmp_path / "copy"),
+        })
+        assert res["isError"] and ".epcb2" in res["content"][0]["text"]
+        assert not (tmp_path / "copy").exists()
+
+
+def test_generate_project_uses_a_representable_grid_and_checks_before_copy(tmp_path):
+    from dfm_agent.epcb2 import parse_epcb2
+
+    project = "third_party/aidileide/_fixtures/breath555-clean/breath555.eprj3"
+    args = {"source_project": project, "out_dir": str(tmp_path / "panel")}
+    multi = "third_party/aidileide/case1-ra6e2-mcu-devboard/board/RA6E2.eprj3"
+    for invalid in ({"panel_w": 30}, {"cut": "stamp", "spacing": 0.1}, {"source_project": multi}):
+        assert _call("panelize_generate_project", {**args, **invalid})["isError"]
+        assert not (tmp_path / "panel").exists()
+    _data("panelize_generate_project", args)
+    panel = parse_epcb2(tmp_path / "panel/pcb/pcb1.epcb2").panelize
+    # 250×250 mm，扣除两侧工艺边后原朝向仅容纳 3 列。混排的 7 列无法原样写入。
+    assert (panel["row"], panel["column"]) == (7, 3)

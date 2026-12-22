@@ -449,6 +449,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 wb_res = write_fixes_to_project(
                     src_proj, wb_target_dir, run.applied,
                     overwrite=getattr(args, "overwrite", False),
+                    source_epcb2=geo.source_epcb2,
                 )
             except ProjectWriteError as exc:
                 print(f"[写回失败] {exc}", file=sys.stderr)
@@ -1318,8 +1319,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     # 若提供了离线几何快照，直接加载完整几何以启用板边 DFM 联动预检；否则走快速板框路径
     try:
         if args.geometry:
-            from .extractor import from_json_file
-            geo = from_json_file(args.geometry)
+            from .extractor import load_geometry
+            geo = load_geometry(snapshot=args.geometry, exe=args.exe)
             bw, bh = geo.board.width, geo.board.height
         else:
             from .extractor import load_board_size
@@ -1351,6 +1352,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     spec = PanelSpec(
         max_w=args.panel_w, max_h=args.panel_h,
         rail=args.rail, spacing=spacing, cut=cut,
+        allow_rotate=not args.generate,  # PANELIZE 按源板朝向重复，不旋转源板图元。
     )
 
     if getattr(args, "yin_yang", False):
@@ -1551,7 +1553,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         # 生成后校验不干净 -> 退出码 1
-        if gen_check is not None and not gen_check.clean:
+        if (args.generate and not gen_path) or (gen_check is not None and not gen_check.clean):
             return 1
         return 0 if result.ok else 1
 
@@ -1603,7 +1605,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         print("  ⚠ 未生成拼板工程（见上方错误）")
         print()
 
-    if gen_check is not None and not gen_check.clean:
+    if (args.generate and not gen_path) or (gen_check is not None and not gen_check.clean):
         return 1
     return 0 if result.ok else 1
 
@@ -1804,7 +1806,8 @@ def cmd_fix(args: argparse.Namespace) -> int:
     run = run_with_fixes(geo, cfg=cfg)
     try:
         wb_res = write_fixes_to_project(
-            src_proj, fixed_dir, run.applied, overwrite=getattr(args, "overwrite", False)
+            src_proj, fixed_dir, run.applied, overwrite=getattr(args, "overwrite", False),
+            source_epcb2=geo.source_epcb2,
         )
     except ProjectWriteError as exc:
         print(f"[写回失败] {exc}", file=sys.stderr)

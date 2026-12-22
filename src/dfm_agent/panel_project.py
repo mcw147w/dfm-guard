@@ -61,7 +61,7 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
     patched = 0
 
     for ln in lines:
-        if '"type":"PANELIZE"' not in ln and '"type": "PANELIZE"' not in ln:
+        if '"PANELIZE"' not in ln:
             out_lines.append(ln)
             continue
 
@@ -72,7 +72,7 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
 
         head_str, info = parsed
         body = info["body"]
-        if not isinstance(body, dict):
+        if info["head"].get("type") != "PANELIZE" or not isinstance(body, dict):
             out_lines.append(ln)
             continue
 
@@ -107,10 +107,10 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
     verify = epcb2_path.read_text(encoding="utf-8", errors="replace")
     found = 0
     for ln in verify.split("\n"):
-        if '"type":"PANELIZE"' not in ln:
+        if '"PANELIZE"' not in ln:
             continue
         p = _split_record(ln)
-        if p and p[1]["body"].get("on") is True:
+        if p and p[1]["head"].get("type") == "PANELIZE" and p[1]["body"].get("on") is True:
             found += 1
     if found == 0:
         raise PanelGenError("改写后校验失败：PANELIZE.on 仍不是 true")
@@ -141,34 +141,24 @@ def generate_panel_project(source_project: str | Path,
     # 工程根目录：若传的是 .eprj3 文件，取其父目录
     src_root = src.parent if src.is_file() else src
     out = Path(out_dir)
+    root, dest = src_root.resolve(), out.resolve()
+    if root.is_relative_to(dest) or dest.is_relative_to(root):
+        raise PanelGenError("输出目录与源工程目录不能重叠")
+    boards = list(src_root.rglob("*.epcb2"))
+    projects = [src] if src.is_file() and src.suffix.lower() == ".eprj3" else list(src_root.glob("*.eprj3"))
+    if len(boards) != 1 or len(projects) != 1:
+        raise PanelGenError("拼板写回需要明确的 .eprj3 工程且仅含一张 .epcb2")
+    if not result.ok or not result.rows:
+        raise PanelGenError("拼板结果为不可行，无法生成")
+    # PANELIZE 没有逐行旋转、列数选择字段。不能把混排按最大列数写回。
+    if any(row.rotated or row.count != result.rows[0].count for row in result.rows):
+        raise PanelGenError("PANELIZE 仅支持原板朝向的规则阵列，请用 allow_rotate=False 重新求解")
+    record = to_panelize_record(result, spec)
     if out.exists():
         if not overwrite:
             raise PanelGenError(f"输出目录已存在: {out}（用 overwrite=True 覆盖）")
         shutil.rmtree(out)
     shutil.copytree(src_root, out)
 
-    # 找到副本里的 .epcb2
-    epcb2s = list(out.rglob("*.epcb2"))
-    if not epcb2s:
-        raise PanelGenError(f"副本中找不到 .epcb2: {out}")
-
-    record = to_panelize_record(result, spec)
-    if not record.get("on"):
-        raise PanelGenError("拼板结果为不可行，无法生成")
-
-    total_patched = 0
-    for f in epcb2s:
-        try:
-            total_patched += patch_panelize(f, record)
-        except PanelGenError:
-            # 某个 pcb 文件没有 PANELIZE 记录就跳过
-            continue
-
-    if total_patched == 0:
-        raise PanelGenError("所有 .epcb2 都未找到 PANELIZE 记录")
-
-    # 返回新工程的 .eprj3
-    eprj3s = list(out.rglob("*.eprj3"))
-    if not eprj3s:
-        raise PanelGenError(f"副本中找不到 .eprj3: {out}")
-    return eprj3s[0]
+    patch_panelize(out / boards[0].relative_to(src_root), record)
+    return out / projects[0].relative_to(src_root)

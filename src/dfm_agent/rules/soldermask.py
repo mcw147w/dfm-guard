@@ -16,7 +16,7 @@ from ..geometry_engine import (
     shape_distance,
     silk_shapes,
 )
-from ..models import is_through_pad, Geometry, Point, Severity, Violation, copper_relation
+from ..models import Geometry, Point, Severity, Violation, copper_layer_key, copper_relation, is_through_pad
 from .base import Rule, register
 
 
@@ -51,8 +51,10 @@ class SoldermaskBridge(Rule):
             if is_through_pad(pad):
                 by_layer["top"].append(pad)
                 by_layer["bottom"].append(pad)
-            elif pad.layer in ("top", "bottom"):
-                by_layer[pad.layer].append(pad)
+            else:
+                side = copper_layer_key(pad.layer)
+                if side in by_layer:
+                    by_layer[side].append(pad)
 
         seen_pairs: set[tuple[str, str]] = set()
         for layer, pads in by_layer.items():
@@ -159,9 +161,8 @@ class SilkOnPad(Rule):
             psh = pad_shape(p)
             pbox = shape_aabb(psh)
             pad_info.append((p, psh, pbox))
-            pl = str(p.layer or "top").lower()
-            is_th = pl in ("through", "multi", "all", "12", "99") or p.hole_diameter is not None
-            sides = ("top", "bottom") if is_th else ((pl,) if pl in ("top", "bottom") else ())
+            pl = copper_layer_key(p.layer)
+            sides = ("top", "bottom") if is_through_pad(p) else ((pl,) if pl in side_grids else ())
             if not sides:
                 continue
             cx0 = math.floor(pbox[0] / cell)

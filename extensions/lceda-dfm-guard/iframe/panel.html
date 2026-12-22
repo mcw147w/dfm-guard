@@ -53,7 +53,7 @@
       <option value="">-- 正在加载可用工程列表... --</option>
     </select>
     <label for="geoPath" style="margin-top:8px">工程 / 快照路径（支持 .eprj3 / .epcb2 / .json）</label>
-    <input id="geoPath" value="cases/case1_clearance/extracted.json" placeholder="输入本地工程绝对路径或相对路径">
+    <input id="geoPath" oninput="detachPreset()" placeholder="请选择或输入已保存的文件，多子板请指定目标 .epcb2">
     <div class="row">
       <div>
         <label for="profile">嘉立创工艺预设</label>
@@ -72,7 +72,7 @@
         <input id="qty" type="number" value="30" min="5" max="10000">
       </div>
     </div>
-    <details style="margin-top:8px;border:1px solid var(--border);border-radius:7px;padding:6px 8px;background:#0a1120">
+    <details id="physics" style="margin-top:8px;border:1px solid var(--border);border-radius:7px;padding:6px 8px;background:#0a1120">
       <summary style="cursor:pointer;font-size:12px;color:var(--accent);font-weight:600">物理查表声明（可选：载流 / 电压间距；留空静默）</summary>
       <div class="row" style="margin-top:6px">
         <div>
@@ -116,7 +116,7 @@
   </div>
 
   <section id="pane-scan" class="box">
-    <div class="muted">点击“DFM 扫描”连接 <code>http://127.0.0.1:18765</code>。点击任意违例将在立创 EDA 画布高亮选中违例图元并自动缩放居中。</div>
+    <div class="muted">请先选择已保存的板文件，再点击“DFM 扫描”。定位违例前，请确认立创 EDA 已打开同一块板。</div>
   </section>
 
   <section id="pane-panel" class="box" style="display:none">
@@ -156,14 +156,26 @@ async function loadBoards() {
   try {
     const r = await fetch(BRIDGE + '/api/boards');
     const d = await r.json();
-    if (d.ok && Array.isArray(d.boards) && d.boards.length) {
+    if (d.ok && Array.isArray(d.boards)) {
       presetBoards = d.boards;
-      sel.innerHTML = '<option value="">-- 选择真板或案例一键填入 --</option>' +
+      const prompt = d.boards.length ? '选择真板或案例一键填入' : '未发现板文件，请手动填写路径';
+      sel.innerHTML = `<option value="">${prompt}</option>` +
         d.boards.map((b, i) => `<option value="${i}">${esc(b.label)}</option>`).join('');
       return;
     }
   } catch (e) {}
-  sel.innerHTML = '<option value="">（本地轻桥未连接，请手动填写路径）</option>';
+  sel.innerHTML = '<option value="">无法获取板列表，请手动填写路径</option>';
+}
+
+// 离开示例板时撤掉自动填入的演示值，保留用户手动编辑过的声明。
+let demoPhysics = {};
+function detachPreset() {
+  document.getElementById('boardPreset').value = '';
+  for (const [id, value] of Object.entries(demoPhysics)) {
+    const field = document.getElementById(id);
+    if (field.value === value) field.value = id === 'surfaceClass' ? 'B4' : '';
+  }
+  demoPhysics = {};
 }
 
 function applyPreset() {
@@ -171,20 +183,24 @@ function applyPreset() {
   const idx = Number(sel.value);
   if (sel.value === '' || !presetBoards[idx]) return;
   const b = presetBoards[idx];
+  detachPreset();
+  sel.value = String(idx);
   document.getElementById('geoPath').value = b.path;
   if (b.profile) document.getElementById('profile').value = b.profile;
-  if (b.path.includes('case4_physics_current')) {
-    document.getElementById('netCurrents').value = 'VBAT=2.0';
-    document.getElementById('netVoltages').value = '';
-  } else if (b.path.includes('case5_physics_creepage')) {
-    document.getElementById('netCurrents').value = '';
-    document.getElementById('netVoltages').value = 'HV_48V=48, GND=0';
-    document.getElementById('surfaceClass').value = 'B2';
+  if (b.path === 'cases/case4_physics_current/extracted.json') {
+    demoPhysics = { netCurrents: 'VBAT=2.0', netVoltages: '' };
+  } else if (b.path === 'cases/case5_physics_creepage/extracted.json') {
+    demoPhysics = { netCurrents: '', netVoltages: 'HV_48V=48, GND=0', surfaceClass: 'B2' };
+  }
+  for (const [id, value] of Object.entries(demoPhysics)) {
+    document.getElementById(id).value = value;
+    document.getElementById('physics').open = true;
   }
 }
 
 window.addEventListener('message', (ev) => {
   if (ev && ev.data && ev.data.type === 'dfm-guard:set-board' && typeof ev.data.path === 'string') {
+    detachPreset();
     document.getElementById('geoPath').value = ev.data.path;
   }
 });
@@ -234,6 +250,7 @@ async function checkHealth() {
     }
   } catch (e) {}
   st.innerHTML = '<span class="dot err"></span>未连接 · 请检查 <code>dfm-guard serve</code> 和本地网络权限';
+  document.getElementById('boardPreset').innerHTML = '<option value="">请先启动本地轻桥并点击“重连”</option>';
   return false;
 }
 
@@ -333,40 +350,56 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
   } catch (e) {}
 }
 
+function boardPath(box) {
+  const path = document.getElementById('geoPath').value.trim();
+  if (!path) box.textContent = '请先选板或输入已保存的文件路径。多子板工程请指定目标 .epcb2。';
+  return path;
+}
+
+function parseNetValues(raw, label) {
+  const values = Object.create(null);
+  for (const part of raw.split(/[,;，；\n]+/)) {
+    if (!part.trim()) continue;
+    const idx = part.includes('=') ? part.indexOf('=') : part.search(/[:：]/);
+    const key = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (idx < 1 || !key || !value || !Number.isFinite(Number(value))) {
+      throw new Error(`${label}“${part.trim()}”无效，请按 网络名=数值 填写，不带单位。`);
+    }
+    values[key] = Number(value);
+  }
+  return values;
+}
+
 async function runScan() {
   showTab('scan');
   const box = document.getElementById('pane-scan');
+  const path = boardPath(box);
+  if (!path) return;
+  let nc, nv;
+  try {
+    nc = parseNetValues(document.getElementById('netCurrents').value, '网络电流');
+    nv = parseNetValues(document.getElementById('netVoltages').value, '网络电压');
+  } catch (e) {
+    document.getElementById('physics').open = true;
+    box.textContent = e.message;
+    return;
+  }
   box.innerHTML = '<div class="muted">正在调用本地 dfm-guard 扫描...</div>';
   try {
     const resp = await fetch(BRIDGE + '/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify((() => {
-        const parseMap = (raw) => {
-          const m = {};
-          for (const part of String(raw || '').split(/[,;，；\n]+/)) {
-            const idx = part.search(/[=:：]/);
-            if (idx <= 0) continue;
-            const k = part.slice(0, idx).trim();
-            const vStr = part.slice(idx + 1).trim();
-            const num = Number(vStr);
-            if (k && vStr && Number.isFinite(num)) m[k] = num;
-          }
-          return m;
-        };
-        const nc = parseMap(document.getElementById('netCurrents').value);
-        const nv = parseMap(document.getElementById('netVoltages').value);
-        return {
-          geometry_path: document.getElementById('geoPath').value.trim(),
-          profile: document.getElementById('profile').value,
-          include_local_context: true,
-          net_currents: nc,
-          net_voltages: nv,
-          current_temp_rise_c: Number(document.getElementById('tempRise').value || 20),
-          voltage_clearance_standard: 'ipc2221b',
-          voltage_surface_class: document.getElementById('surfaceClass').value || 'B4'
-        };
-      })())
+      body: JSON.stringify({
+        geometry_path: path,
+        profile: document.getElementById('profile').value,
+        include_local_context: true,
+        net_currents: nc,
+        net_voltages: nv,
+        current_temp_rise_c: Number(document.getElementById('tempRise').value || 20),
+        voltage_clearance_standard: 'ipc2221b',
+        voltage_surface_class: document.getElementById('surfaceClass').value || 'B4'
+      })
     });
     const d = await resp.json();
     if (!d.ok) {
@@ -392,7 +425,8 @@ async function runScan() {
         ${ctx ? `<div class="ctx">3mm 局部拓扑：${esc(ctx)}</div>` : ''}
       </div>`;
     }).join('');
-    box.innerHTML = `<div><strong>扫描完成：</strong>共 ${s.total || 0} 项（Fatal ${s.fatal || 0} / Cost ${s.cost || 0} / Delay ${s.delay || 0}）</div>` +
+    box.innerHTML = `<div class="muted" style="overflow-wrap:anywhere">${esc(path)}</div>` +
+      `<div><strong>扫描完成：</strong>共 ${s.total || 0} 项（Fatal ${s.fatal || 0} / Cost ${s.cost || 0} / Delay ${s.delay || 0}）</div>` +
       (items || '<div style="color:var(--ok);margin-top:8px">0 项违例，符合所选嘉立创工艺边界。</div>');
   } catch (e) {
     box.innerHTML = bridgeError();
@@ -402,13 +436,15 @@ async function runScan() {
 async function runPanelize() {
   showTab('panel');
   const box = document.getElementById('pane-panel');
+  const path = boardPath(box);
+  if (!path) return;
   box.innerHTML = '<div class="muted">正在计算拼板 TOP-3 方案...</div>';
   try {
     const resp = await fetch(BRIDGE + '/api/panelize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        geometry_path: document.getElementById('geoPath').value.trim(),
+        geometry_path: path,
         qty: Number(document.getElementById('qty').value || 30),
         cut: 'vcut'
       })
@@ -473,13 +509,15 @@ async function runMultiPanel() {
 async function runSmtAudit() {
   showTab('smt');
   const box = document.getElementById('pane-smt');
+  const path = boardPath(box);
+  if (!path) return;
   box.innerHTML = '<div class="muted">正在执行 SMT 贴片产线预审...</div>';
   try {
     const resp = await fetch(BRIDGE + '/api/smt-audit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        geometry_path: document.getElementById('geoPath').value.trim(),
+        geometry_path: path,
         profile: document.getElementById('profile').value,
         rail_mm: 5.0,
         cut: 'vcut',

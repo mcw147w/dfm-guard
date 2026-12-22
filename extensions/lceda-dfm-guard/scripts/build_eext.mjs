@@ -53,6 +53,7 @@ async function verifyPanelHtml() {
     throw new Error('iframe/panel.html 缺少内嵌 <script> 标签');
   }
   const script = new vm.Script(match[1], { filename: 'iframe/panel.html' });
+  assert.doesNotMatch(html, /<input id="geoPath"[^>]+value="[^"]+"/);
   for (const origin of ['https://pro.lceda.cn', 'http://localhost:19765']) {
     const urls = [];
     const panel = {
@@ -65,6 +66,7 @@ async function verifyPanelHtml() {
     assert.deepEqual(urls, [bridge + '/api/health', bridge + '/api/boards']);
     assert.ok(panel.bridgeError().includes(bridge + '/panel'));
     if (origin.startsWith('https:')) {
+      await verifyScanInputs(panel, bridge);
       const messages = [];
       panel.window.parent = { postMessage: (msg) => messages.push(msg.type) };
       panel.window.eda = {};
@@ -73,6 +75,52 @@ async function verifyPanelHtml() {
     }
   }
   console.log('[PASS] iframe/panel.html 内嵌 JS、本地轻桥地址及定位回退校验通过');
+}
+
+async function verifyScanInputs(panel, bridge) {
+  assert.equal(panel.parseNetValues('HV:1=48，GND：0', '网络电压')['HV:1'], 48);
+  const boards = [
+    { path: 'cases/case4_physics_current/extracted.json' },
+    { path: 'cases/case5_physics_creepage/extracted.json' },
+    { path: 'pcb/PCB1_1.epcb2' },
+  ];
+  const fields = {};
+  panel.document.getElementById = (id) => fields[id] ??= { value: '', style: {}, classList: { toggle() {} } };
+  const scans = [];
+  panel.fetch = async (url, options) => {
+    if (options) scans.push([url, JSON.parse(options.body)]);
+    return { json: async () => ({ ok: true, boards }) };
+  };
+  await panel.loadBoards();
+  await panel.runScan();
+  assert.match(fields['pane-scan'].textContent, /请先选板/);
+  const choose = (idx) => { fields.boardPreset.value = String(idx); panel.applyPreset(); };
+  choose(0);
+  assert.equal(fields.netCurrents.value, 'VBAT=2.0');
+  fields.netCurrents.value = 'VBAT=2A';
+  await panel.runScan();
+  assert.match(fields['pane-scan'].textContent, /网络电流/);
+  choose(1);
+  fields.netVoltages.value = 'HV=Infinity, GND=0';
+  await panel.runScan();
+  assert.match(fields['pane-scan'].textContent, /网络电压/);
+  assert.equal(scans.length, 0);
+  choose(1);
+  await panel.runScan();
+  assert.equal(scans[0][0], bridge + '/api/scan');
+  assert.deepEqual(scans[0][1].net_voltages, { HV_48V: 48, GND: 0 });
+  assert.equal(scans[0][1].voltage_surface_class, 'B2');
+  choose(2);
+  await panel.runScan();
+  assert.equal(scans[1][1].geometry_path, boards[2].path);
+  assert.deepEqual(scans[1][1].net_voltages, {});
+  assert.equal(scans[1][1].voltage_surface_class, 'B4');
+  boards.length = 0;
+  assert.equal(await panel.checkHealth(), true);
+  assert.match(fields.boardPreset.innerHTML, /未发现板文件/);
+  panel.fetch = async () => { throw new Error('offline'); };
+  assert.equal(await panel.checkHealth(), false);
+  assert.match(fields.boardPreset.innerHTML, /重连/);
 }
 
 // 同一组模拟宿主返回值覆盖面板直接调用和扩展消息入口。
@@ -153,7 +201,7 @@ async function smokeTestBundle(bundle) {
     }),
     eda: {
       sys_Message: { showToastMessage: (msg) => calls.push(['toast', msg]) },
-      sys_Dialog: { showInformationMessage: (msg, title) => calls.push(['dialog', title]) },
+      sys_Dialog: { showInformationMessage: (msg, title) => calls.push(['dialog', title, msg]) },
       sys_IFrame: { openIFrame: async (u, w, h, id) => { calls.push(['iframe', u, id]); return true; } },
       dmt_Pcb: { getCurrentPcbInfo: async () => ({ name: 'RA6E2_MCU' }) },
       dmt_EditorControl: {
@@ -252,6 +300,12 @@ async function smokeTestBundle(bundle) {
   await api.openWorkbenchPanel();
   assert.deepEqual(calls[0], ['health', 'http://127.0.0.1:18765/api/health', 'GET']);
   assert.deepEqual(calls.map(([name]) => name), ['health', 'dialog']);
+  for (const entry of [api.scanCurrentPcb, api.panelizeCurrentPcb]) {
+    await entry();
+    const [, , message] = calls.at(-1);
+    assert.match(message, /--geometry "<目标板>\.epcb2"/);
+    assert.doesNotMatch(message, /RA6E2_MCU\.eprj3/);
+  }
   await verifyFocusFallbacks(eda, (x, y, ids, raw) => api.focusCoordinate(x, y, 4, ids, raw));
   console.log('[PASS] 模拟立创 EDA 宿主 API 冒烟测试通过（edaEsbuildExportName 入口 + 策略 A 图元高亮 + 策略 B 区域缩放）');
 }

@@ -91,6 +91,10 @@ for doc_name, doc_txt in test_docs.items():
     # Markdown 还会分文件列出测试数。演示页用「项测试」表示套件总数。
     if doc_name.endswith(".html"):
         counts.update(map(int, re.findall(r"(\d+)\s*项测试", doc_txt)))
+    for total, passed, skipped in re.findall(
+        r"(\d+)\s*项测试[（ ·]+(\d+)\s*通过[、 ·]+(\d+)\s*跳过", doc_txt
+    ):
+        check(f"{doc_name} 中文通过数与跳过数合计正确", int(total) == int(passed) + int(skipped) == collected)
     if counts or doc_name == "docs/demo/index.html" or doc_name.endswith(".md"):
         check(f"{doc_name} 测试数一致", counts == {collected}, f"发现 {sorted(counts)}")
 
@@ -135,19 +139,33 @@ if showcase_path.exists():
     check("SHOWCASE_DATA.md case2_mask 实测数一致", "case2_mask | 3 项 (fatal 1)" in sc_txt)
 
 print("\n=== E. 三案例数字一致 ===")
+from dfm_agent.extractor import load_board_size
+
+for page, source in (
+    ("workbench.html", "cases/case1_clearance/extracted.json"),
+    ("ra6e2_real_board_workbench.html", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"),
+):
+    body = demo_pages.get(f"docs/demo/{page}", "")
+    embedded = re.search(r'<script id="workbench-data" type="application/json">(.*?)</script>', body, re.S)
+    data = json.loads(embedded[1]) if embedded else {}
+    expected = load_board_size(snapshot=ROOT / source)[:2]
+    shown = (data.get("board_w"), data.get("board_h"))
+    check(f"{page} 拼板尺寸来自源板板框", shown == expected, f"页面={shown}, 板框={expected}")
+
 for case, exp_total, exp_fatal in [
     ("case1_clearance", 3, 3),
     ("case2_mask", 3, 1),
     ("case3_baseline", 0, 0),
 ]:
     out = ROOT / "out" / f"docchk_{case}"
-    subprocess.run(
+    run = subprocess.run(
         [sys.executable, "-m", "dfm_agent", "scan",
          "--geometry", str(ROOT / "cases" / case / "extracted.json"),
          "--out", str(out), "--quiet"],
         cwd=ROOT, capture_output=True,
         env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
     )
+    check(f"{case} 扫描退出码正确", run.returncode == int(exp_fatal > 0), f"exit={run.returncode}")
     d = json.loads((out / "violations.json").read_text(encoding="utf-8"))
     check(
         f"{case} 总数={exp_total}",

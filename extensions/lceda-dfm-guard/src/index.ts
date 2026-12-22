@@ -56,12 +56,12 @@ async function resolveCurrentPcbName(): Promise<string> {
   try {
     const info = await eda.dmt_Pcb?.getCurrentPcbInfo?.();
     if (info?.name) {
-      return `${info.name}.eprj3`;
+      return info.name;
     }
   } catch {
-    // 非 PCB 画布或旧版 API 时安全回退默认文件名
+    // 非 PCB 画布或旧版 API 时不猜测本地路径
   }
-  return 'board.eprj3';
+  return '当前 PCB';
 }
 
 function extractPrimitiveIds(objects?: string[]): string[] {
@@ -192,18 +192,18 @@ export async function scanCurrentPcb(): Promise<void> {
   const health = await probeBridge();
 
   if (health.ok && await tryOpenPanel()) {
-    eda.sys_Message?.showToastMessage(`本地轻桥在线（${health.rules_count ?? 15} 条规则），请在面板内一键扫描 ${pcbName}`, 'info', 4);
+    eda.sys_Message?.showToastMessage(`请在面板内选择 ${pcbName} 已保存的 .epcb2 文件再扫描（${health.rules_count ?? 15} 条规则）`, 'info', 5);
     return;
   }
 
-  const cmd = `dfm-guard scan --project "${pcbName}" --profile jlc_default --smt-audit --out out/scan`;
+  const cmd = 'dfm-guard scan --geometry "<目标板>.epcb2" --profile jlc_default --smt-audit --out out/scan';
   eda.sys_Message?.showToastMessage(`已生成 dfm-guard 扫描指令（${pcbName}）`, 'info', 4);
   eda.sys_Dialog?.showInformationMessage(
     `未能连接面板。请检查 dfm-guard serve 和扩展的本地网络访问权限。\n` +
-      `您也可以直接在终端对已保存工程执行：\n\n${cmd}\n\n` +
+      `也可将下方 "<目标板>.epcb2" 换成 ${pcbName} 已保存的文件路径，在终端执行：\n\n${cmd}\n\n` +
       `• 4 层板切换：--profile jlc_4layer\n` +
       `• 6 层免费盘中孔：--profile jlc_6layer\n` +
-      `• 零安装可视化工作台：dfm-guard demo --geometry "${pcbName}" --out out/workbench.html`,
+      `• 离线工作台：dfm-guard demo --geometry "<目标板>.epcb2" --out out/workbench.html`,
     'dfm-guard · 嘉立创 DFM 扫描指引',
     '知道了',
   );
@@ -213,12 +213,12 @@ export async function panelizeCurrentPcb(): Promise<void> {
   const pcbName = await resolveCurrentPcbName();
   const health = await probeBridge();
   if (health.ok && await tryOpenPanel()) {
-    eda.sys_Message?.showToastMessage(`已打开拼板求解面板（目标：≤100×100mm 特价框）`, 'info', 4);
+    eda.sys_Message?.showToastMessage(`请选择 ${pcbName} 已保存的 .epcb2 文件，再点击“单板拼板”`, 'info', 5);
     return;
   }
   eda.sys_Dialog?.showInformationMessage(
-    `拼板降本求解（自动耦合 ≤100×100mm 特价框与半孔/V-CUT 冲突）：\n\n` +
-      `dfm-guard panelize --project "${pcbName}" --qty 30 --html out/panel.html\n\n` +
+    `请将 "<目标板>.epcb2" 换成 ${pcbName} 已保存的文件路径，在终端执行：\n\n` +
+      `dfm-guard panelize --geometry "<目标板>.epcb2" --qty 30 --auto-safe --html out/panel.html\n\n` +
       `若需在 EDA 侧边栏交互查看，请先运行 dfm-guard serve 后再点击菜单。`,
     'dfm-guard · 拼板降本求解',
     '知道了',

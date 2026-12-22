@@ -41,7 +41,7 @@ from .pipeline import apply_fixes, run_with_fixes
 from .reporter import render_panel_svg
 from .scanner import available_rules, scan
 from .smt_audit import audit_smt_readiness
-from .workbench import _board_bounds, build_workbench_data, render_workbench_html
+from .workbench import build_workbench_data, render_workbench_html
 
 
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MiB 请求体上限，防止本地 OOM/DoS
@@ -54,8 +54,8 @@ _PANEL_HTML_PATH = _REPO_PANEL_HTML_PATH if _REPO_PANEL_HTML_PATH.is_file() else
 _FEATURED_BOARDS: tuple[tuple[str, str, str], ...] = (
     ("RA6E2 真板改版（18 处 0.051mm 致命短路）", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2", "jlc_default"),
     ("RA6E2 真板正式版（含 45° LQFP-48，0 fatal）", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1.epcb2", "jlc_default"),
-    ("294 器件 4 层开源板（1×2 卡进特价框）", "third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2", "jlc_4layer"),
-    ("555 呼吸灯开源板（1×3 卡进特价框）", "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2", "jlc_default"),
+    ("294 器件 4 层开源板（96.52×49.53 mm）", "third_party/aidileide/case4-4layer-294part-audit/board/pcb/pcb1.epcb2", "jlc_4layer"),
+    ("555 呼吸灯开源板（1×2 邮票孔拼板）", "third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2", "jlc_default"),
     ("案例 1：间距/线宽坏板（3 fatal → 自动修复归零）", "cases/case1_clearance/extracted.json", "jlc_default"),
     ("案例 2：阻焊与装配混合板（防断网转人工演示）", "cases/case2_mask/extracted.json", "jlc_default"),
     ("案例 3：合规基准板（0 误报）", "cases/case3_baseline/extracted.json", "jlc_default"),
@@ -85,7 +85,7 @@ def _discover_boards(base_dir: Path | None = None) -> list[dict[str, str]]:
     return items
 
 
-def _load_any_geometry(path_str: str):
+def _resolve_input_path(path_str: str) -> Path:
     p = Path(path_str)
     if not p.exists() and not p.is_absolute():
         alt = _REPO_ROOT / p
@@ -94,11 +94,16 @@ def _load_any_geometry(path_str: str):
     if not p.exists():
         raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
     if p.is_dir():
-        return load_geometry(project=str(p))
+        return p
     suf = p.suffix.lower()
     if suf not in _ALLOWED_GEO_SUFFIXES:
         raise ValueError(f"不支持的文件类型: {suf or '(无后缀)'}（仅允许 .json / .epcb2 / .eprj3 或工程目录）")
-    if suf == ".eprj3":
+    return p
+
+
+def _load_any_geometry(path_str: str):
+    p = _resolve_input_path(path_str)
+    if p.is_dir() or p.suffix.lower() == ".eprj3":
         return load_geometry(project=p)
     return load_geometry(snapshot=p)
 
@@ -244,9 +249,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
             if geo_path:
                 geo = _load_any_geometry(geo_path)
-                minx, miny, maxx, maxy = _board_bounds(geo)
-                bw = max(5.0, round(maxx - minx, 2))
-                bh = max(5.0, round(maxy - miny, 2))
+                bw, bh = geo.board.width, geo.board.height
                 raw_layers = getattr(geo.board, "layer_stack", 2)
                 layers = int(payload.get("layers") or (len(raw_layers) if isinstance(raw_layers, (list, tuple)) else int(raw_layers or 2)))
             else:
@@ -402,7 +405,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             if not geo_path:
                 return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 geometry_path 或 project_path"})
             data = build_workbench_data(
-                geo_path,
+                _resolve_input_path(geo_path),
                 profile=payload.get("profile") or None,
                 qty=int(payload.get("qty") or 30),
                 cut=str(payload.get("cut") or "vcut"),
@@ -416,7 +419,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             out_dir = str(payload.get("out_dir") or "").strip()
             if not proj_path or not out_dir:
                 return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 project_path 或 out_dir"})
-            pp = Path(proj_path)
+            pp = _resolve_input_path(proj_path)
             if not pp.exists() or (not pp.is_dir() and pp.suffix.lower() != ".eprj3"):
                 return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"无效的源工程路径: {proj_path}"})
             root = (pp.parent if pp.is_file() else pp).resolve()
@@ -448,7 +451,13 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 raise ValueError("，".join(issues))
             packing = _make_uniform_packing(board.width, board.height, rows, cols, False, spec)
             result = generate_panel_project(pp, dest, packing, spec)
-            return _json_resp(HTTPStatus.OK, {"ok": True, "result": str(result)})
+            from .validate import compare
+            validation = compare(boards[0], dest / boards[0].relative_to(root))
+            ok = validation.clean or not validation.available
+            return _json_resp(HTTPStatus.OK, {
+                "ok": ok, "result": str(result), "validation": validation.to_dict(),
+                **({} if ok else {"error": validation.summary()}),
+            })
 
         return _json_resp(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知接口: {clean_path}"})
     except Exception as exc:  # noqa: BLE001

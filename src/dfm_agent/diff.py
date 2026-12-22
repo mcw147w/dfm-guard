@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import load_config
-from .epcb2 import parse_epcb2, to_geometry_dict
-from .extractor import from_dict, from_json_file
+from .extractor import _load_geometry_offline_epcb2, from_json_file
 from .models import Geometry, ScanResult, Severity, Violation
 from .scanner import scan
 
@@ -27,21 +26,14 @@ def load_board_any(path: str | Path) -> Geometry:
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"目标文件不存在: {p}")
-    if p.is_dir():
-        epcbs = sorted(p.rglob("*.epcb2"))
-        if not epcbs:
-            raise FileNotFoundError(f"目录下未找到 .epcb2 文件: {p}")
-        return from_dict(to_geometry_dict(parse_epcb2(epcbs[0])))
     suf = p.suffix.lower()
+    if p.is_dir() or suf in (".eprj3", ".epcb2"):
+        offline = _load_geometry_offline_epcb2(p)
+        if offline is None:
+            raise FileNotFoundError(f"未找到可离线解析的 .epcb2 文件: {p}")
+        return offline[0]
     if suf == ".json":
         return from_json_file(p)
-    if suf == ".epcb2":
-        return from_dict(to_geometry_dict(parse_epcb2(p)))
-    if suf == ".eprj3":
-        epcbs = sorted(p.parent.rglob("*.epcb2"))
-        if not epcbs:
-            raise FileNotFoundError(f".eprj3 同级目录下未找到 .epcb2 文件: {p}")
-        return from_dict(to_geometry_dict(parse_epcb2(epcbs[0])))
     raise ValueError(f"不支持的文件格式（需 .json / .epcb2 / .eprj3）: {p.name}")
 
 

@@ -24,11 +24,11 @@ def main() -> int:
     candidates = [
         (
             "官方 4 层参考板 (`prompt-badge-4layer`)",
-            ROOT / ".cowork-temp/reference/using-easyeda-cli-to-design-pcb-with-ai-main/board/rev3-4layer/prompt-badge-4layer.eprj3",
+            ROOT / "third_party/aidileide/case4-4layer-294part-audit/board/prompt-badge-4layer.eprj3",
         ),
         (
             "555 呼吸灯板 (`breath555`)",
-            ROOT / ".cowork-temp/real_boards/breath555",
+            ROOT / "third_party/aidileide/_fixtures/breath555-clean/breath555.eprj3",
         ),
         (
             "工业双 LDO 电源板 (`industrial_dualldo`)",
@@ -46,17 +46,18 @@ def main() -> int:
 
     out_root = ROOT / "out" / "real_boards_verify"
     out_root.mkdir(parents=True, exist_ok=True)
-    spec = PanelSpec(max_w=250.0, max_h=250.0, rail=5.0, spacing=0.0, cut=CutType.VCUT)
+    spec = PanelSpec(allow_rotate=False, max_w=250.0, max_h=250.0, rail=5.0, spacing=0.0, cut=CutType.VCUT)
 
-    print("| 真实开源 `.eprj3` 工程 | 单板尺寸 (mm) | 器件/走线/过孔 | 最优拼板 | 利用率 | 官方 `format validate` 原始→生成 | 增量 |")
+    print("| 真实开源 `.eprj3` 工程 | 单板尺寸 (mm) | 器件/走线/过孔 | 写回阵列（行×列） | 利用率 | 官方 `format validate` 原始→生成 | 增量 |")
     print("|---|---|---|---|---|---|---|")
 
     failed = 0
     for idx, (label, path) in enumerate(candidates, 1):
         if not path.exists():
+            print(f"[跳过] 缺少 {label} 的工程文件", file=sys.stderr)
             continue
         root = path.parent if path.is_file() else path
-        epcb = max(root.rglob("*.epcb2"), key=lambda f: f.stat().st_size)
+        epcb, = root.rglob("*.epcb2")
         parsed = parse_epcb2(epcb)
         res = solve_grid(parsed.width_mm, parsed.height_mm, spec)
         out_dir = out_root / f"panel_{idx}"
@@ -66,7 +67,7 @@ def main() -> int:
         if cmp_res.available and not cmp_res.clean:
             failed += 1
         delta_txt = (
-            f"**+{cmp_res.delta_total}** ({'✅ PASS' if cmp_res.clean else '⛔ FAIL'})"
+            f"**{cmp_res.delta_total:+d}** ({'✅ PASS' if cmp_res.clean else '⛔ FAIL'})"
             if cmp_res.available else "跳过(无 CLI)"
         )
         before_after = (
@@ -82,7 +83,7 @@ def main() -> int:
 
     # 额外验证：3 块真实 .eprj3 实体混拼进 100×100mm 特价框
     mix_paths = [
-        ("Breath555", ROOT / ".cowork-temp/real_boards/breath555"),
+        ("Breath555", candidates[1][1]),
         ("DualLDO", ROOT / ".cowork-temp/real_boards/industrial_dualldo"),
         ("Blink", ROOT / ".cowork-temp/real_boards/blink_baseline"),
     ]
@@ -106,6 +107,8 @@ def main() -> int:
             f"官方校验: ok={v_mix.ok} errors={v_mix.errors} 新增错误码={new_codes}"
         )
 
+    else:
+        print("[跳过] 三板混拼所需的外部工程不全", file=sys.stderr)
     return 1 if failed else 0
 
 

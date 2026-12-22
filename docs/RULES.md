@@ -744,6 +744,8 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 - **公式**：IPC-2221 公开图表经验拟合式 $I = k \cdot \Delta T^{0.44} \cdot A^{0.725}$（外层 $k=0.048$，内层 $k=0.024$，1 oz 铜厚按 $1.37\ \text{mil}$），双源公开计算器逐点核验见 `docs/IPC2221_CROSSCHECK.md`。
 - **定级**：实测线宽不足需求值的 50% 判 `fatal`，其余不足判 `cost`。
 
-## 15. `creepage_clearance`（电压差间距查表 · 用户配置）
+## 15. `creepage_clearance`（电压差间距查表 · IPC-2221B 或用户配置）
 
-- **定位**：物理查表规则。第一阶段不内置未经双源核验的电压标准数值，严格按用户在 `net_voltages` + `voltage_clearance_tiers` 或 `voltage_clearance_pairs` 中显式声明的最小间距核对同层异网焊盘/走线/过孔间距；未声明网络对一律静默。出处固定标注 `用户配置`。
+声明 `net_voltages` 后，默认按 [IPC-2221B Table 6-1](IPC2221B_CLEARANCE_CROSSCHECK.md) 核对异网铜间距。外层默认 B4，可选 B1 或 B2。内层按 B1 查表。
+
+配置 `voltage_clearance_tiers` 后仅应用匹配的自定义压差档位。`voltage_clearance_pairs` 的优先级最高，例如 `{"HV|GND": 0.6}` 可直接指定 0.6 mm 间距，无需再声明两个网络的电压。将 `voltage_clearance_standard` 设为 `user` 可关闭内置表。未声明电压且未指定间距的网络对保持静默。

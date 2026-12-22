@@ -23,8 +23,7 @@ from dfm_agent.validate import (
 )
 
 REFERENCE = (Path(__file__).resolve().parents[1]
-             / ".cowork-temp/reference/using-easyeda-cli-to-design-pcb-with-ai-main"
-             / "board/rev3-4layer")
+             / "third_party/aidileide/case4-4layer-294part-audit/board")
 
 
 def _vr(total=20, errors=0, codes=None) -> ValidateResult:
@@ -110,7 +109,6 @@ class TestMissingFile:
         assert "不存在" in r.reason
 
 
-@pytest.mark.skipif(not REFERENCE.exists(), reason="官方参考板未落盘")
 class TestRealValidation:
     def test_compare_original_with_itself_is_clean(self):
         if not cli_available():

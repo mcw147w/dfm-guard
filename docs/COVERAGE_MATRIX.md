@@ -88,4 +88,4 @@ dfm-guard ci   --geometry cases/case1_clearance/extracted.json --rules-dir my_ru
 | 规则 ID | 类别 | 检查依据与静默策略 |
 |---|---|---|
 | `trace_current` | 线宽载流查表 | IPC-2221 经验式（外层 `k=0.048` / 内层 `k=0.024`，双源对照见 `docs/IPC2221_CROSSCHECK.md`）；未在 `net_currents` 声明电流的网络静默 |
-| `creepage_clearance` | 电压差间距查表 | 第一阶段严格按用户配置 `net_voltages` + `voltage_clearance_tiers/pairs` 核对，不臆造标准表数值；未声明网络静默 |
+| `creepage_clearance` | 电压差间距查表 | 声明 `net_voltages` 后默认查 IPC-2221B Table 6-1，支持 B1、B2、B4 和自定义档位。`voltage_clearance_pairs` 可直接指定网络对间距。未声明时静默。 |

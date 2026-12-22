@@ -43,6 +43,8 @@ def _pt_xy(pt: Any) -> tuple[float, float]:
 
 def _board_bounds(geo: Geometry) -> tuple[float, float, float, float]:
     pts = list(geo.board.outline or [])
+    if not pts and geo.board.width > 0 and geo.board.height > 0:
+        return (0.0, 0.0, geo.board.width, geo.board.height)
     xs = [_pt_xy(pt)[0] for pt in pts]
     ys = [_pt_xy(pt)[1] for pt in pts]
     for p in geo.pads:
@@ -223,9 +225,10 @@ def build_workbench_data(
         desc = f"{fx.action} [{fx.target}] -> {fx.expect}" if fx.expect else f"{fx.action} [{fx.target}]"
         fix_map.setdefault(fx.target, desc)
 
-    minx, miny, maxx, maxy = _board_bounds(geo)
-    board_w = max(5.0, round(maxx - minx, 2))
-    board_h = max(5.0, round(maxy - miny, 2))
+    # 拼板依据设计板框，不能把器件包围盒或预览取整结果当作生产尺寸。
+    board_w, board_h = geo.board.width, geo.board.height
+    if board_w <= 0 or board_h <= 0:
+        raise ValueError("无法确定单板尺寸")
 
     cut_enum = CutType(cut)
     spec = PanelSpec(

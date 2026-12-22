@@ -8,6 +8,7 @@ import pytest
 
 from dfm_agent.epcb2 import _parse_lines, parse_epcb2
 from dfm_agent.multi_panel_project import (
+    MultiPanelGenError,
     generate_multi_panel_project,
     load_source_board,
 )
@@ -35,6 +36,24 @@ def _make_mini_board(tmp_path: Path, name: str, w_mil: float, h_mil: float) -> P
 
 
 class TestMultiPanelProjectMerge:
+    def test_explicit_subboard_wins_over_larger_sibling(self, tmp_path):
+        project = _make_mini_board(tmp_path, "dual", 1000, 1000)
+        other = _make_mini_board(tmp_path, "other", 2000, 1000)
+        pcb = project.parent / "pcb"
+        selected = pcb / "PCB2.epcb2"
+        selected.write_bytes((other.parent / "pcb/PCB1.epcb2").read_bytes())
+        with (pcb / "PCB1.epcb2").open("ab") as f:
+            f.write(b"\n" * 100)
+        assert load_source_board(project).width_mm == pytest.approx(25.4)
+        board = load_source_board(selected)
+        assert board.width_mm == pytest.approx(50.8) and board.epcb2_path == selected
+        assert board.project_path == project.parent
+        with pytest.raises(MultiPanelGenError, match="重叠"):
+            generate_multi_panel_project([board], project.parent / "out")
+        with pytest.raises(MultiPanelGenError, match="名称重复"):
+            generate_multi_panel_project([board, board], tmp_path / "out")
+        assert not (tmp_path / "out").exists()
+
     def test_merges_two_boards_with_isolated_ids_and_valid_pad_net(self, tmp_path):
         b1 = load_source_board(_make_mini_board(tmp_path, "BoardA", 1574.8, 1181.1), name="BoardA")
         b2 = load_source_board(_make_mini_board(tmp_path, "BoardB", 1181.1, 787.4), name="BoardB")
@@ -103,13 +122,13 @@ REAL_BOARDS = Path(__file__).resolve().parents[1] / ".cowork-temp" / "real_board
 
 
 @pytest.mark.skipif(
-    not (REAL_BOARDS / "breath555").exists() or not (REAL_BOARDS / "industrial_dualldo").exists(),
+    not all((REAL_BOARDS / name).exists() for name in ("industrial_dualldo", "blink_baseline")),
     reason="多块真实开源 .eprj3 样本未落盘",
 )
 def test_real_three_boards_merge_passes_official_format_validate(tmp_path):
     """在 3 块不同作者的真实开源 .eprj3 工程上实测合并，并经官方 format validate 校验 0 error、0 新错误码。"""
     sources = [
-        load_source_board(REAL_BOARDS / "breath555", name="Breath555"),
+        load_source_board(Path(__file__).resolve().parents[1] / "third_party/aidileide/_fixtures/breath555-clean", name="Breath555"),
         load_source_board(REAL_BOARDS / "industrial_dualldo", name="DualLDO"),
         load_source_board(REAL_BOARDS / "blink_baseline", name="Blink"),
     ]

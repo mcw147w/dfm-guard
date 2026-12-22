@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import sys
@@ -46,8 +47,7 @@ from .cost import compare_fab_matrix
 from .smt_audit import audit_smt_readiness
 from .clustering import cluster
 from .config import apply_physics_overrides, load_config
-from .epcb2 import parse_epcb2, to_geometry_dict
-from .extractor import from_dict, from_json_file, load_board_size, load_geometry
+from .extractor import load_board_size, load_geometry
 from .multi_panel import (
     BoardItem,
     render_multi_panel_html,
@@ -274,7 +274,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "panelize_generate_project",
-            "description": "Copy-first 复制源 .eprj3 工程，写入 PANELIZE 记录并自动运行官方 lceda-pro format validate 校验。",
+            "description": "复制仅含一张 .epcb2 的 .eprj3 工程，按原板朝向写入规则阵列 PANELIZE 并自动运行官方 lceda-pro format validate 校验。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -318,8 +318,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "geometry_path": {"type": "string"},
-                    "source_project": {"type": "string"},
+                    "geometry_path": {"type": "string", "description": "几何快照或源工程。多板工程可直接指定其中要修复的 .epcb2。"},
+                    "source_project": {"type": "string", "description": "待复制的源工程路径，必须包含扫描的子板。"},
                     "out_dir": {"type": "string"},
                     "overwrite": {"type": "boolean", "default": False},
                 },
@@ -431,16 +431,12 @@ def _validate_input(value: Any, schema: dict[str, Any], field: str = "arguments"
             raise ValueError(f"{field} 必须为正数")
 
 
-def _load_any_geometry(path_str: str):
+def _load_any_geometry(path_str: str | Path):
     p = _resolve_input_path(path_str)
     if not p.exists():
         raise FileNotFoundError(f"工程或快照文件不存在: {path_str}")
-    suf = p.suffix.lower()
-    if suf == ".epcb2":
-        return from_dict(to_geometry_dict(parse_epcb2(p)))
-    if suf == ".eprj3" or p.is_dir():
-        return load_geometry(project=str(p))
-    return from_json_file(p)
+    # geometry_path 读取磁盘上的工程，保证扫描、对比和修复用的是同一张子板。
+    return load_geometry(snapshot=p)
 
 
 def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
@@ -667,19 +663,21 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
         rail=float(args.get("rail", 5.0)),
         spacing=spacing,
         cut=cut,
+        allow_rotate=False,  # PANELIZE 的规则阵列无法表达旋转或混排行。
     )
+    issues = spec.validate()
+    if issues:
+        raise ValueError("，".join(issues))
     res = solve_grid(bw, bh, spec)
+    if not res.ok:
+        raise ValueError(f"单板拼板不可行: {res.reason}")
     gen_path = generate_panel_project(
         str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
     )
     src_root = src.parent if src.is_file() else src
-    val = None
-    try:
-        orig_epcb = next(src_root.rglob("*.epcb2"))
-        gen_epcb = next(Path(out_dir).rglob("*.epcb2"))
-        val = validate_compare(orig_epcb, gen_epcb).to_dict()
-    except StopIteration:
-        pass
+    orig_epcb = next(src_root.rglob("*.epcb2"))
+    gen_epcb = Path(out_dir) / orig_epcb.relative_to(src_root)
+    val = validate_compare(orig_epcb, gen_epcb).to_dict()
     return {"generated": str(gen_path), "validation": val}
 
 
@@ -715,17 +713,9 @@ def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
     wb = write_fixes_to_project(
         str(src), args["out_dir"], run.applied,
         overwrite=bool(args.get("overwrite", False)),
+        source_epcb2=geo.source_epcb2,
     )
-    val = None
-    if wb.orig_epcb2 and wb.target_epcb2:
-        val = validate_compare(wb.orig_epcb2, wb.target_epcb2).to_dict()
-    else:
-        src_root = src.parent if src.is_file() else src
-        try:
-            orig_epcb = next(src_root.rglob("*.epcb2"))
-            val = validate_compare(orig_epcb, wb.epcb2_files[0]).to_dict()
-        except (StopIteration, IndexError):
-            pass
+    val = validate_compare(wb.orig_epcb2, wb.target_epcb2).to_dict()
     return {"writeback": wb.to_dict(), "validation": val}
 
 
@@ -1033,6 +1023,12 @@ def serve_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> in
     """运行 stdio JSON-RPC 循环（自动兼容 NDJSON 与 Content-Length 帧头）。"""
     inp = stdin or sys.stdin
     out = stdout or sys.stdout
+    # Windows 管道可能默认按 GBK 解码，且会把帧头中的 CRLF 再写成 CRCRLF。
+    # 只配置本进程的标准流，保留调用方传入的流及其换行策略。
+    if stdin is None and isinstance(inp, io.TextIOWrapper):
+        inp.reconfigure(encoding="utf-8", newline="")
+    if stdout is None and isinstance(out, io.TextIOWrapper):
+        out.reconfigure(encoding="utf-8", newline="")
 
     while True:
         line = inp.readline()

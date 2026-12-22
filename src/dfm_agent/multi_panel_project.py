@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .epcb2 import _outline_from_path, _outline_layer_ids, parse_epcb2, to_geometry_dict
-from .extractor import from_dict
+from .extractor import _epcb2_candidates, from_dict
 from .multi_panel import BoardItem, MultiPanelResult, PlacedBoard, solve_multi_board
 from .panel_project import _split_record
 from .panelize import CutType, PanelSpec, check_panel_dfm
@@ -304,15 +304,22 @@ def load_source_board(project_path: str | Path, name: str | None = None, qty: in
     p = Path(project_path)
     if not p.exists():
         raise MultiPanelGenError(f"源工程不存在: {p}")
-    root = p.parent if p.is_file() else p
-    epcb2s = sorted(root.rglob("*.epcb2"))
+    epcb2s = _epcb2_candidates(p)
     if not epcb2s:
         raise MultiPanelGenError(f"工程中未找到 .epcb2: {p}")
-    epcb = max(epcb2s, key=lambda f: f.stat().st_size)
-    parsed = parse_epcb2(epcb)
-    if not parsed.board_ok or parsed.width_mm <= 0 or parsed.height_mm <= 0:
-        raise MultiPanelGenError(f"无法解析源工程板框尺寸: {epcb}")
+    for epcb in epcb2s:
+        try:
+            parsed = parse_epcb2(epcb)
+        except (OSError, ValueError, TypeError):
+            continue
+        if parsed.board_ok and parsed.width_mm > 0 and parsed.height_mm > 0:
+            break
+    else:
+        raise MultiPanelGenError(f"无法解析源工程板框尺寸: {p}")
     label = name or p.stem
+    if p.is_file() and p.suffix.lower() == ".epcb2" and p.parent.name.lower() == "pcb":
+        if any(p.parent.parent.glob("*.eprj3")):
+            p = p.parent.parent
     return SourceBoardProject(
         name=label,
         project_path=p,
@@ -420,6 +427,14 @@ def generate_multi_panel_project(
     host = sources[0]
     host_root = host.project_path.parent if host.project_path.is_file() else host.project_path
     out = Path(out_dir)
+    dest = out.resolve()
+    for source in sources:
+        src = source.project_path
+        root = (src.parent if src.is_file() else src).resolve()
+        if root.is_relative_to(dest) or dest.is_relative_to(root):
+            raise MultiPanelGenError("输出目录与源工程目录不能重叠")
+    if len({s.name for s in sources}) != len(sources):
+        raise MultiPanelGenError("源板名称重复，请为不同子板指定唯一名称")
     if out.exists():
         if not overwrite:
             raise MultiPanelGenError(f"输出目录已存在: {out}（传 overwrite=True 允许覆盖）")

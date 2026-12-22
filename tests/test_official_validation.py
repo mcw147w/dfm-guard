@@ -62,18 +62,16 @@ def _counts(v: dict) -> tuple[int, int, set]:
     return errs, warn, codes
 
 
-# 官方参考板（需要本地有 .cowork-temp 资料）
+# 使用仓库内的四层参考板，在干净克隆上也能校验。
 REFERENCE = (Path(__file__).resolve().parents[1]
-             / ".cowork-temp/reference/using-easyeda-cli-to-design-pcb-with-ai-main"
-             / "board/rev3-4layer")
+             / "third_party/aidileide/case4-4layer-294part-audit/board")
 
 
-@pytest.mark.skipif(not REFERENCE.exists(), reason="官方参考板未落盘")
 class TestOfficialValidation:
     def test_generated_panel_adds_no_problems(self, tmp_path):
         """核心断言：生成的拼板工程在官方校验下不新增任何问题。"""
         src = REFERENCE / "prompt-badge-4layer.eprj3"
-        spec = PanelSpec(max_w=250, max_h=250, rail=5, spacing=0,
+        spec = PanelSpec(allow_rotate=False, max_w=250, max_h=250, rail=5, spacing=0,
                          cut=CutType.VCUT)
         res = solve_grid(96.52, 49.53, spec)
         assert res.ok
@@ -97,7 +95,7 @@ class TestOfficialValidation:
     def test_no_crlf_introduced(self, tmp_path):
         """写入不得把 LF 改成 CRLF（官方会报 CRLF_DETECTED）。"""
         src = REFERENCE / "prompt-badge-4layer.eprj3"
-        spec = PanelSpec()
+        spec = PanelSpec(allow_rotate=False)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel"
         generate_panel_project(src, out, res, spec)
@@ -111,7 +109,7 @@ class TestOfficialValidation:
         from dfm_agent.epcb2 import _parse_lines
 
         src = REFERENCE / "prompt-badge-4layer.eprj3"
-        spec = PanelSpec(spacing=1.6, cut=CutType.STAMP)
+        spec = PanelSpec(allow_rotate=False, spacing=1.6, cut=CutType.STAMP)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel"
         generate_panel_project(src, out, res, spec)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from ..config import severity_for
+from ..config import severity_for, split_voltage_pair
 from ..geometry_engine import (
     Polygon,
     pad_shape,
@@ -357,8 +357,8 @@ class CreepageClearance(Rule):
         pairs: dict[tuple[str, str], float] = {}
         if isinstance(raw_pairs, dict):
             for k, v in raw_pairs.items():
-                parts = [s.strip() for s in str(k).replace(":", "|").split("|") if s.strip()]
-                if len(parts) == 2:
+                parts = split_voltage_pair(str(k))
+                if parts is not None:
                     try:
                         val = float(v)
                         if math.isfinite(val) and val > 0:

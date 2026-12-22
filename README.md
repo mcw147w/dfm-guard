@@ -7,7 +7,7 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.7.2
 
-[![tests](https://img.shields.io/badge/tests-584%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-595%20collected%20%7C%200%20failed-brightgreen)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -25,7 +25,7 @@
   python scripts/demo_30s.py
   python scripts/demo_real_board_mcp.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **584 项**测试（干净 `.[dev]` 实测 **576 passed, 8 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **595 项**测试（本机 `.[dev]` + `lceda-pro` 实测 **593 passed, 2 skipped**）。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -102,7 +102,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **584 collected**（干净 `.[dev]` **576 passed / 8 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 全绿 | **595 collected**（本机 `.[dev]` + `lceda-pro` **593 passed / 2 skipped**；0 failed） | `pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -195,7 +195,7 @@ current_temp_rise_c: 20.0            # 允许温升（℃），IPC-2221 载流�
 current_copper_oz: 1.0               # 铜厚（oz），1oz≈1.37mil
 net_currents: {}                     # 网络名 -> 电流(A) 映射；留空静默不报不猜
 net_voltages: {}                     # 网络名 -> 电压(V) 映射；留空静默不报不猜
-voltage_clearance_tiers: []          # 电压差档位列表（第一阶段仅用户显式配置）
+voltage_clearance_tiers: []          # 自定义压差档位（留空时默认查 IPC-2221B）
 voltage_clearance_pairs: {}          # 指定网络对最小间距（最高优先级）
 voltage_clearance_standard: "ipc2221b"  # 电压差间距标准：ipc2221b（Table 6-1 双源核验）或 user
 voltage_surface_class: "B4"          # IPC-2221B 导体类别：B4(阻焊外层) / B2(裸铜外层) / B1(内层)
@@ -215,7 +215,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **584 项**）：干净 `pip install -e ".[dev]"` 环境为 **576 passed, 8 skipped**。其中 6 项需要外部官方参考板，1 项需要外部混拼样本，部分校验还需要 `lceda-pro`。另 1 项是 `synth_pcb` 双轨合成基准，安装 `pip install -e ".[dev,bench]"` 可启用 Shapely。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+当前实测（共 **595 项**）：本机安装 `.[dev]` 并可调用 `lceda-pro` 时为 **593 passed, 2 skipped**。四层参考板已随仓库提供。缺少 `lceda-pro` 时会额外跳过 5 项。当前跳过的 1 项需要外部混拼样本，另 1 项是 `synth_pcb` 双轨合成基准，安装 `pip install -e ".[dev,bench]"` 可启用 Shapely。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
 
 ### 开发与提交说明
 

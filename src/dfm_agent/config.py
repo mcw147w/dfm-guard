@@ -131,11 +131,24 @@ def load_config(path: str | Path | None = None, profile: str | None = None) -> d
     if missing:
         raise ConfigError(f"配置缺少必需键: {', '.join(missing)}")
 
-    # 数值合法性
-    for k in REQUIRED_KEYS:
+    # 可选阈值一旦提供，也必须能用于距离比较和空间索引。
+    optional_limits = (
+        "min_via_to_via_mm", "min_hole_to_hole_mm",
+        "min_panel_rail_mm", "min_panel_rail_smt_mm",
+        "min_drill_to_copper_inner_mm", "min_drill_to_copper_inner_track_mm",
+        "min_drill_to_copper_inner_pad_mm",
+    )
+    for k in REQUIRED_KEYS + optional_limits:
+        if k not in cfg:
+            continue
         v = cfg[k]
-        if not isinstance(v, (int, float)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ConfigError(f"配置项 {k} 应为数值，实际 {type(v).__name__}")
+        try:
+            if not math.isfinite(v):
+                raise ConfigError(f"配置项 {k} 必须为有限数值")
+        except OverflowError as exc:
+            raise ConfigError(f"配置项 {k} 超出数值范围") from exc
         if v < 0:
             raise ConfigError(f"配置项 {k} 不应为负: {v}")
 
@@ -160,14 +173,12 @@ def load_config(path: str | Path | None = None, profile: str | None = None) -> d
     cfg.setdefault("voltage_clearance_pairs", {})
     cfg.setdefault("voltage_clearance_standard", "ipc2221b")
     cfg.setdefault("voltage_surface_class", "B4")
-    if not isinstance(cfg["net_currents"], dict):
-        raise ConfigError("net_currents 应为映射（网络名 -> 电流 A）")
-    if not isinstance(cfg["net_voltages"], dict):
-        raise ConfigError("net_voltages 应为映射（网络名 -> 电压 V）")
-    if not isinstance(cfg["voltage_clearance_tiers"], list):
-        raise ConfigError("voltage_clearance_tiers 应为列表")
-    if not isinstance(cfg["voltage_clearance_pairs"], dict):
-        raise ConfigError("voltage_clearance_pairs 应为映射")
+    # YAML 与 CLI / MCP 使用同一套物理参数校验，防止无效值被规则静默跳过。
+    for key in ("net_currents", "net_voltages", "voltage_clearance_tiers",
+                "voltage_clearance_pairs", "voltage_clearance_standard", "voltage_surface_class"):
+        if cfg[key] is None:
+            raise ConfigError(f"配置项 {key} 不能为 null")
+    cfg.update(apply_physics_overrides({}, cfg))
     return cfg
 
 
@@ -194,7 +205,7 @@ def parse_net_value_pairs(raw: str | list[str] | None, *, label: str = "参数")
             s = item.strip()
             if not s:
                 continue
-            parts = _KV_SPLIT_RE.split(s, maxsplit=1)
+            parts = s.split("=", 1) if "=" in s else _KV_SPLIT_RE.split(s, maxsplit=1)
             if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
                 raise ConfigError(f"{label} 格式无效: {s!r}（应为 NET=数值，如 VBAT=2.0）")
             net_name = parts[0].strip()
@@ -208,6 +219,14 @@ def parse_net_value_pairs(raw: str | list[str] | None, *, label: str = "参数")
     return out
 
 
+def split_voltage_pair(key: str) -> tuple[str, str] | None:
+    """优先按 NET1|NET2 拆分，保留网络名内的冒号，同时兼容旧版 NET1:NET2。"""
+    parts = [s.strip() for s in key.split("|" if "|" in key else ":")]
+    if len(parts) != 2 or not all(parts) or parts[0].upper() == parts[1].upper():
+        return None
+    return parts[0], parts[1]
+
+
 def apply_physics_overrides(cfg: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
     """将请求/CLI 传入的物理查表覆写参数严格校验并合并到配置副本中（不修改原 dict）。"""
     merged = dict(cfg)
@@ -217,14 +236,14 @@ def apply_physics_overrides(cfg: dict[str, Any], overrides: dict[str, Any]) -> d
             raise ConfigError(f"{key} 应为映射（网络名 -> 数值）")
         cleaned: dict[str, float] = {}
         for k, v in raw_val.items():
-            name = str(k or "").strip()
+            name = str(k).strip() if k is not None else ""
             if not name:
-                continue
+                raise ConfigError(f"{key} 网络名不能为空")
             if isinstance(v, bool):
                 raise ConfigError(f"{key}[{name}] 应为数值，不能为布尔值")
             try:
                 fv = float(v)
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise ConfigError(f"{key}[{name}] 数值无效: {v!r}") from exc
             if not math.isfinite(fv):
                 raise ConfigError(f"{key}[{name}] 必须为有限数值: {v!r}")
@@ -238,7 +257,7 @@ def apply_physics_overrides(cfg: dict[str, Any], overrides: dict[str, Any]) -> d
             raise ConfigError(f"{key} 应为正数，不能为布尔值")
         try:
             fv = float(raw_val)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ConfigError(f"{key} 应为有效正数，实际: {raw_val!r}") from exc
         if not math.isfinite(fv) or fv <= 0:
             raise ConfigError(f"{key} 必须为有限正数，实际: {raw_val!r}")
@@ -279,17 +298,23 @@ def apply_physics_overrides(cfg: dict[str, Any], overrides: dict[str, Any]) -> d
                 raise ConfigError(f"voltage_clearance_tiers[{idx}] 应为对象")
             _validate_pos_float(f"voltage_clearance_tiers[{idx}].min_clearance_mm", t.get("min_clearance_mm"))
             dv_raw = t.get("min_delta_v")
+            if isinstance(dv_raw, bool):
+                raise ConfigError(f"voltage_clearance_tiers[{idx}].min_delta_v 不能为布尔值")
             try:
                 dv = float(dv_raw)
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise ConfigError(f"voltage_clearance_tiers[{idx}].min_delta_v 无效: {dv_raw!r}") from exc
             if not math.isfinite(dv) or dv < 0:
                 raise ConfigError(f"voltage_clearance_tiers[{idx}].min_delta_v 必须为非负有限数: {dv_raw!r}")
         merged["voltage_clearance_tiers"] = tiers
 
     if overrides.get("voltage_clearance_pairs") is not None:
-        merged["voltage_clearance_pairs"] = _validate_net_dict(
+        pairs = _validate_net_dict(
             "voltage_clearance_pairs", overrides["voltage_clearance_pairs"], require_non_negative=True
         )
+        for key, clearance in pairs.items():
+            if split_voltage_pair(key) is None or clearance <= 0:
+                raise ConfigError(f"voltage_clearance_pairs[{key}] 应指定两个不同网络与正间距，例如 HV|GND: 0.6")
+        merged["voltage_clearance_pairs"] = pairs
 
     return merged

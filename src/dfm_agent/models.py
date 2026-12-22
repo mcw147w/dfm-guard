@@ -15,6 +15,7 @@ import math
 SCHEMA_VERSION = "1.0.0"
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 
@@ -154,6 +155,8 @@ class Geometry:
     unknown_pad_shapes: int = 0   # 解析时无法识别、按 24×24 mil 兜底的焊盘数
     # 局部 (0, 0) 对应的编辑器坐标。仅随本次提取传递，不写入快照。
     canvas_origin_mil: tuple[float, float] | None = field(default=None, repr=False, compare=False)
+    # 仅供本次离线写回定位子板，不序列化到几何快照或报告。
+    source_epcb2: Path | None = field(default=None, repr=False, compare=False)
 
     def pads_on(self, layer: str) -> list[Pad]:
         return [p for p in self.pads if p.layer == layer]
@@ -506,7 +509,7 @@ def is_inner_copper_layer(layer: str | None) -> bool:
 def is_through_pad(pad: Pad) -> bool:
     """判断焊盘是否为通孔/多层焊盘（兼容 Multi-Layer 等官方别名与有孔焊盘）。"""
     c = _compact_layer(pad.layer)
-    return c in ("through", "multi", "multilayer", "all", "12", "99", "pth") or pad.hole_diameter is not None
+    return c in ("through", "multi", "multilayer", "all", "12", "99", "pth") or (pad.hole_diameter or 0.0) > 0
 
 
 def net_relation(a: str | None, b: str | None) -> str:

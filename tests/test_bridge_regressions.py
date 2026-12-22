@@ -78,7 +78,10 @@ def test_panel_project_writes_requested_grid_to_new_copy_only(tmp_path):
         assert not out.exists()
     status, _, raw = server.handle_api_request("POST", "/api/panel-project", args)
     assert status == 200, raw
-    assert Path(json.loads(raw)["result"]) == out / source.name
+    exported = json.loads(raw)
+    assert Path(exported["result"]) == out / source.name
+    validation = exported["validation"]
+    assert exported["ok"] and (not validation["available"] or validation["clean"]), validation
     generated = out / "pcb/pcb1.epcb2"
     panel = epcb2.parse_epcb2(generated).panelize
     assert (panel["row"], panel["column"]) == (2, 3)
@@ -86,6 +89,35 @@ def test_panel_project_writes_requested_grid_to_new_copy_only(tmp_path):
     assert panel["horizontalStamp"]["on"]
     assert pcb.read_bytes() == original
     assert server.handle_api_request("POST", "/api/panel-project", {**args, "overwrite": True})[0] == 400
+
+
+def test_bridge_cli_and_workbench_panelize_the_actual_outline(tmp_path, monkeypatch, capsys):
+    from dfm_agent.__main__ import main
+    from dfm_agent.workbench import build_workbench_data
+
+    board = BOARDS / "_fixtures/breath555-clean/pcb/pcb1.epcb2"
+    assert main(["panelize", "--geometry", str(board), "--auto-safe", "--qty", "30", "--json"]) == 0
+    cli = json.loads(capsys.readouterr().out)
+    assert cli["packing"]["total"] == 2 and cli["spec"]["cut"] == "stamp"
+    monkeypatch.chdir(tmp_path)
+    args = {"geometry_path": str(board.relative_to(BOARDS.parents[1]))}
+    status, _, raw = server.handle_api_request("POST", "/api/panelize", args)
+    assert status == 200, raw
+    data = json.loads(raw)
+    wb = build_workbench_data(board)
+    for result in (wb, data):
+        assert (result["board_w"], result["board_h"]) == pytest.approx((67.9958, 32.004))
+    best = data["plans"][0]
+    assert (best["cols"], best["rows"], best["cut"]) == (1, 2, "stamp")
+    assert (best["panel_w"], best["panel_h"]) == (78.0, 75.61)
+    assert wb["panel_plans"][0]["grid"].startswith("1×2")
+    status, _, raw = server.handle_api_request("POST", "/api/workbench", args)
+    assert status == 200 and board.name in raw.decode()
+
+    four_layer = BOARDS / "case4-4layer-294part-audit/board/pcb/pcb1.epcb2"
+    status, _, raw = server.handle_api_request("POST", "/api/panelize", {"geometry_path": str(four_layer)})
+    assert status == 200 and json.loads(raw)["plans"]
+    assert not any(plan["within_100x100"] for plan in json.loads(raw)["plans"])
 
 
 def test_concurrent_audit_writers_keep_one_complete_chain(tmp_path):

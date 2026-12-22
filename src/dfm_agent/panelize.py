@@ -135,7 +135,8 @@ def _row_capacity(usable_w: float, board_w: float, spacing: float) -> int:
     """一行能放几块（给定单块宽度）。"""
     if board_w <= 0:
         return 0
-    n = math.floor((usable_w + spacing) / (board_w + spacing))
+    # 仅相邻板之间需要间距。容纳毫米换算和边界相减产生的浮点舍入误差。
+    n = math.floor((usable_w + spacing + 1e-9) / (board_w + spacing))
     return max(0, n)
 
 
@@ -174,29 +175,13 @@ def solve_grid(board_w: float, board_h: float, spec: PanelSpec) -> PackingResult
                    f"{board_w:.1f}×{board_h:.1f}mm",
         )
 
-    best = None  # (total, a, b, rows_list)
-
-    max_a = int(usable_h // (board_h + spec.spacing)) + 1 if cols_n else 0
-    max_b = int(usable_h // (board_w + spec.spacing)) + 1 if cols_r else 0
+    best = None  # (total, rows)
+    max_a = _row_capacity(usable_h, board_h, spec.spacing) if cols_n else 0
 
     for a in range(0, max_a + 1):
-        # a 行不旋转
-        if a > 0 and cols_n == 0:
-            continue
-        used_h_a = a * board_h + max(0, a - 1) * spec.spacing
-        if a > 0 and used_h_a > usable_h:
-            continue
-        # 剩余高度留给旋转行
-        remain = usable_h - used_h_a
-        if a > 0:
-            remain -= spec.spacing  # 与下一行之间要间距
-        if remain < 0:
-            continue
-        if cols_r > 0:
-            b = int((remain + spec.spacing) // (board_w + spec.spacing))
-        else:
-            b = 0
-        b = max(0, b)
+        # 只在追加旋转行时才需要分隔间距，最后一行贴边仍是有效排布。
+        remain = usable_h - a * (board_h + spec.spacing)
+        b = _row_capacity(remain, board_w, spec.spacing) if cols_r else 0
 
         total = a * cols_n + b * cols_r
         if total <= 0:
@@ -313,8 +298,8 @@ def solve_for_qty(board_w: float, board_h: float, need_qty: int,
     for rotated in ((False, True) if spec.allow_rotate else (False,)):
         bw = board_h if rotated else board_w
         bh = board_w if rotated else board_h
-        max_c = int((usable_w + spec.spacing) // (bw + spec.spacing))
-        max_r = int((usable_h + spec.spacing) // (bh + spec.spacing))
+        max_c = _row_capacity(usable_w, bw, spec.spacing)
+        max_r = _row_capacity(usable_h, bh, spec.spacing)
         if max_c <= 0 or max_r <= 0:
             continue
         for r in range(1, max_r + 1):
@@ -1081,8 +1066,8 @@ def _solve_qty_safe(
     for rotated in ((False, True) if plan_spec.allow_rotate else (False,)):
         bw = board_h if rotated else board_w
         bh = board_w if rotated else board_h
-        max_c = int((usable_w + plan_spec.spacing) // (bw + plan_spec.spacing))
-        max_r = int((usable_h + plan_spec.spacing) // (bh + plan_spec.spacing))
+        max_c = _row_capacity(usable_w, bw, plan_spec.spacing)
+        max_r = _row_capacity(usable_h, bh, plan_spec.spacing)
         if max_c <= 0 or max_r <= 0:
             continue
         for r in range(1, max_r + 1):

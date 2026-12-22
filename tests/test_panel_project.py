@@ -87,9 +87,28 @@ class TestPatchPanelize:
 
 
 class TestGenerateProject:
+    def test_rejects_unrepresentable_grids_before_copy_or_overwrite(self, tmp_path):
+        src = _make_project(tmp_path)
+        out = tmp_path / "panel_out"
+        spec = PanelSpec(spacing=1.6, cut=CutType.STAMP)
+        mixed = solve_grid(40, 30, spec)
+        assert len({row.rotated for row in mixed.rows}) == 2
+        with pytest.raises(PanelGenError, match="allow_rotate"):
+            generate_panel_project(src, out, mixed, spec)
+        assert not out.exists()
+        spec.allow_rotate = False
+        grid = solve_grid(40, 30, spec)
+        with pytest.raises(PanelGenError, match="重叠"):
+            generate_panel_project(src, src.parent / "out", grid, spec)
+        pcb = src.parent / "pcb" / "PCB1.epcb2"
+        pcb.write_text(MINI_EPCB2.replace('"type":"PANELIZE"', '"type": "PANELIZE"'), encoding="utf-8")
+        generate_panel_project(src, out, grid, spec)
+        result = _panelize_records(out / "pcb/PCB1.epcb2")[0]
+        assert result["row"] * result["column"] == grid.total
+
     def test_generates_copy_not_original(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec(max_w=250, max_h=250, rail=5, spacing=0,
+        spec = PanelSpec(allow_rotate=False, max_w=250, max_h=250, rail=5, spacing=0,
                          cut=CutType.VCUT)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel_out"
@@ -101,7 +120,7 @@ class TestGenerateProject:
 
     def test_copy_has_panelize_on(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec(max_w=250, max_h=250, rail=5, spacing=0,
+        spec = PanelSpec(allow_rotate=False, max_w=250, max_h=250, rail=5, spacing=0,
                          cut=CutType.VCUT)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel_out"
@@ -113,7 +132,7 @@ class TestGenerateProject:
 
     def test_existing_dir_requires_overwrite(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec()
+        spec = PanelSpec(allow_rotate=False)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel_out"
         out.mkdir()
@@ -122,7 +141,7 @@ class TestGenerateProject:
 
     def test_overwrite_works(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec()
+        spec = PanelSpec(allow_rotate=False)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel_out"
         out.mkdir()
@@ -130,7 +149,7 @@ class TestGenerateProject:
         assert newproj.exists()
 
     def test_missing_source_raises(self, tmp_path):
-        spec = PanelSpec()
+        spec = PanelSpec(allow_rotate=False)
         res = solve_grid(96.52, 49.53, spec)
         with pytest.raises(PanelGenError, match="不存在"):
             generate_panel_project(tmp_path / "nope.eprj3",
@@ -138,7 +157,7 @@ class TestGenerateProject:
 
     def test_infeasible_result_raises(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec(max_w=250, max_h=250)
+        spec = PanelSpec(allow_rotate=False, max_w=250, max_h=250)
         res = solve_grid(500, 500, spec)   # 放不下
         assert not res.ok
         with pytest.raises(PanelGenError, match="不可行"):
@@ -146,7 +165,7 @@ class TestGenerateProject:
 
     def test_stamp_mode_writes_stamp_on(self, tmp_path):
         src = _make_project(tmp_path)
-        spec = PanelSpec(spacing=1.6, cut=CutType.STAMP)
+        spec = PanelSpec(allow_rotate=False, spacing=1.6, cut=CutType.STAMP)
         res = solve_grid(40, 30, spec)
         out = tmp_path / "panel_out"
         generate_panel_project(src, out, res, spec)

@@ -825,6 +825,7 @@ def _load_geometry_offline_epcb2(project: str | Path) -> tuple[Geometry, Path] |
         try:
             res = parse_epcb2(f)
             geo = from_dict(to_geometry_dict(res))
+            geo.source_epcb2 = f
         except Exception:
             continue
         if res.board_ok and res.width_mm > 0 and res.height_mm > 0:
