@@ -5,23 +5,26 @@
 
 ---
 
-## 0. 官方条款核验（2026-12-11 直连官方页面复核）
+## 0. 官方条款核验（2026-12-23 直连官方页面复核）
 
 | 条款 | 官方口径 | 本项目 | 结论 |
 |---|---|---|---|
 | 赛道判别 | FAQ：「请按作品的**核心功能是否依赖大模型**选择」；AI Agent 赛道须接入大模型，工具赛道**不接模型也应可用**，模型只作增强 | 核心功能是确定性几何/规则求解，不接模型 | 报**工具生态赛道**成立 |
 | 选题 | 「参赛者可**自行选题**，选题灵感库仅供参考」；可只聚焦硬件开发中的一个环节，项目规模不是统一门槛 | 自选：工程规则检查 + 拼板编排 | 成立 |
-| 报名/提交窗口 | 2026-12-03 — **2027-02-12**，报名立项与作品提交同期，硬截止 | — | 约剩 2 个月 |
-| 开源交付 | GitHub **公开**仓库（开发期可私有，提交时必须公开；GitLab/Codeberg 不可替代） | <https://github.com/mcw147w/dfm-guard> | ✅ |
+| 报名/提交窗口 | 2026-12-03 — **2027-02-12**，报名立项与作品提交同期，硬截止 | — | 计划 02-10 前提交，留 2 天缓冲 |
+| 开源交付与协议 | GitHub **公开**仓库（GitLab/Codeberg 不可替代）；FAQ 第 10 条原文：「**赛事不指定某一种开源协议，但不接受仅以闭源形式交付的作品**」（FAQ 五-07：不允许部分闭源） | <https://github.com/mcw147w/dfm-guard>（`MITNC-1.0` / `LicenseRef-MITNC-1.0`） | 🟡 源码已全公开；因 `MITNC-1.0` 非 OSI 标准认证，待作者于 12.26 前向组委会确认是否完全认可（未获批准不改许可） |
+| 参赛方式 | FAQ 第 04 条：按**个人报名和评奖**，以报名人信息为准 | 个人参赛（`mcw147w`） | ⏸ 立项审核状态待作者后台复核 |
 | 中文 README + 目标验收表 | 必须 | `README.md` §目标验收表 | ✅ |
 | ≥3 个可运行案例 + 安装/运行/预期结果 | README 须写明 | `cases/case{1,2,3}_*` | ✅ |
-| 连续开发记录 | 「从项目启动起保留真实、连续的 Commit 或 PR，不得临近截止日期才一次性上传成品」 | 70+ 个提交（GitHub 完整历史可验；浅克隆仅见近期提交） | ✅ |
+| 连续开发记录 | 「从项目启动起保留真实、连续的 Commit 或 PR 记录，不得临近截止日期才一次性上传成品」 | 70+ 个提交（GitHub 完整历史可验；浅克隆仅见近期提交） | ✅ |
 | 演示视频 | 评审期可访问；讲清目标用户/场景/输入输出/异常处理/完成情况 | 未录制 | ⬜ |
 | 统一话题 | README.md **与**视频话题或简介都须完整保留 `#嘉立创EDA AI生态热身赛` | README 已含；视频待录 | 🟡 |
-| 模型接入记录 | **仅 AI Agent 赛道强制**；工具生态「可按需接入」 | 不接模型 | 不适用 |
+| 模型接入记录 | **仅 AI Agent 赛道强制**；工具生态「可按需接入」 | 核心不接模型；仅作可选横跑加分 | 按需（见 §3） |
 | 红线 | 赛事期间新立项、原创、不得虚构功能/效果/技术成果 | 新立项；已知限制如实披露 | ✅ |
 
-官方来源：[活动页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem) · [FAQ](https://oshwhub.com/article/article_lmhssouw)（均于 2026-12-11 直连核对）
+官方来源：[活动页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem) · [FAQ](https://oshwhub.com/article/article_lmhssouw)（2026-12-11 初核，**2026-12-23 直连复核**）
+
+> 冲金阶段（P0–P5）可验收任务拆分、里程碑与 `third_party/` 许可盘点见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)。
 
 **一处需要主动说清的口径**：官方 23 个参考方向里，「AI 辅助 DFM 检查」列在 **AI Agent 赛道**的 13 项中，工具生态赛道的 10 项里没有它。本项目不接模型，按判别标准报工具生态赛道，并把该方向作为**自选题**实现——依据是 FAQ 第 05 条「参赛者可自行选题，选题灵感库仅供参考」。README「与官方方向的对应关系」一节已按此口径改写，避免被理解为跨赛道申报。
 
@@ -109,8 +112,9 @@ $env:PYTHONUTF8 = "1"
 | # | 模型 / 宿主 | 版本或型号 | case1 输出 | case2 输出 | case3 输出 | 判定 | 备注 |
 |---|---|---|---|---|---|---|---|
 | 1 | Gemini 4 / Antigravity | 2026-12-13 实测 | 共 3（致命 3 / 加价 0 / 拖延 0） | 共 3（致命 1 / 加价 2 / 拖延 0） | 共 0 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照、`.eprj3` 离线解析与 `panelize` 链路 |
-| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑 |
+| 3 | OpenAI / Codex | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑（遵循 `MITNC-1.0` 不测 Anthropic / Claude） |
+| 4 | Qwen / GLM / Kimi（选 1–2 家） | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑 |
 
 ### 3.2 判定口径（严格）
 
@@ -182,11 +186,11 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 |---|---|---|
 | 解决普遍痛点 | ✅ | DFM 检查是所有硬件工程师的共同环节 |
 | 可脱离本项目独立使用 | ✅ | 换板厂只改 YAML，不改代码 |
-| 有真实工艺依据 | ✅ | 12 个阈值，来源 URL + 抓取日期 2026-12-08 |
-| 开源许可清晰 | ✅ | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方样本保留原许可） |
+| 有真实工艺依据 | ✅ | 完整外置 YAML 阈值（7 套预设），来源 URL + 抓取日期 2026-12-08 |
+| 开源许可清晰 | ✅ | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方样本保留原许可；组委会口径待 P0-2 复核） |
 | 有 CI 集成能力 | ✅ | `ci` 子命令 + 退出码语义 |
 | 报告可离线分享 | ✅ | 单文件 HTML，零外部依赖 |
-| 文档完整 | ✅ | README + SKILL + 4 篇 docs |
+| 文档完整 | ✅ | README + SKILL + 完整 `docs/` 体系（含 `GOLD-ROADMAP.md`） |
 | 门槛低 | ✅ | `pip install -e ".[dev]"` 两条命令；离线模式不需要装客户端 |
 
 **待加强：** 没有发布到 PyPI（`pip install dfm-agent` 不可用），目前只能从源码装。
@@ -395,16 +399,57 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 ---
 
-## 9. 一句话
+## 9. 功能与证据三态清单（已验证 / 待验证 / 明确不支持）
 
-**硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；加分项里 skill 和文档已齐，缺多厂商横跑实测。所有文档数字都是本机跑出来的，没有估算。**
+> 为方便评委与独立审计核验，所有能力按客观证据严格分为三类，不混淆阶段性计划与已完成实测。
+
+### 9.1 ✅ 已验证（Verified，附仓库可复现证据）
+
+| 能力 | 证据 / 复现命令 |
+|---|---|
+| 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
+| 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
+| 自动化回归与三系统 CI | **595 collected**（本机 `.[dev]` + `lceda-pro`：`593 passed, 2 skipped`）· `.github/workflows/ci.yml`（9/9） |
+| 原生 `.eext` 安装、宿主请求、轻桥与真板违例定位 | `main` `0d919e3`（PR #1）：真实 PCB 82 项扫描 + 4 个代表违例定位通过，原板未修改 |
+| 47 块真值分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/` |
+| 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |
+| 单板/多板混拼、V-CUT/邮票孔与板边 DFM 联动 | `scripts/demo_real_board_mcp.py`（`breath555`：`68.00×32.00 mm` → 邮票孔 `78.00×75.61 mm` 特价框） |
+| 14 工具零依赖 stdio MCP Server 与 Gemini/Antigravity 实测 | `docs/compatibility/gemini_antigravity.md` · `tests/test_mcp_regressions.py` |
+| 密码学存证清单与文档一致性门禁 | `scripts/generate_provenance.py --verify` · `scripts/doc_consistency_audit.py` |
+
+### 9.2 ⬜ 待验证（Pending，对应 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md) P0–P5）
+
+- 组委会对 `MITNC-1.0` 自定义协议的明确接受口径（P0-2，**未经作者批准不改许可**）
+- 个人报名与立项审核后台状态确认（P0-1）
+- `third_party/` 下 4 个缺 `LICENSE` 原文子目录的上游来源与许可证逐一核实补齐（P0-3）
+- 80–100 块分层样本（开发集 / 冻结独立盲测集）与 `scripts/benchmark_dfm.py` 一键 JSON/CSV/HTML 报告（P1）
+- ≥ 3 块真实 PCB 全闭环对照与 **≥ 3 组带日期嘉立创实盘报价**（含数量/工艺/运费/税费口径，未经批准不下单）（P2）
+- 全新干净环境一键安装实测、立创 EDA 4 类异常态验收、分层报告视图与 CI wheel 冒烟（P3）
+- 3–5 家许可允许模型厂商同题横跑（目前 1 家实测通过）与 5–10 位真实硬件开发者试用反馈（P4）
+- 3–5 分钟真实操作演示视频、README 30 秒 GIF/视频入口、正式 Release 与评委证据包（P5）
+
+### 9.3 🚫 明确不支持（Out-of-Scope，诚实边界）
+
+- **不替代**嘉立创官方 JLCDFM / CAM 产线终审与下单前官方确认
+- **不做** AI 自动画板、自动布线或原理图设计
+- **不做** SPICE 电路仿真、热仿真或 SI/PI 电磁仿真（2 条物理规则仅为公开标准查表，未显式声明电流/电压时静默不报）
+- **不越权修改** `LIB_Footprint` 封装库内部焊盘定义
+- **不在未确认情况下**直接修改或覆盖用户原始 PCB / `.eprj3` 工程文件
+- **不提供**云端托管、自动代下单、或面向 `MITNC-1.0` 排除方（Anthropic / Claude）的许可与服务
+
+---
+
+## 10. 一句话
+
+**硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；冲金阶段（P0–P5）将以独立盲测基准、实盘报价降本闭环与全新环境复现为核心抓手（详见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)）。**
 
 
 ---
 
 ## v0.3.0 弱项转强项补充核验材料
 
+- **冲金总路线图（P0–P5）**：[`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)
 - **零安装离线可视化工作台**：[`docs/demo/workbench.html`](demo/workbench.html)（`dfm-guard demo` 一键生成，零 CDN，<2 MB）
-- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 Claude Code 已提供标准复测模板（`待真机实测`，不编造日志）
-- **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（合成基线 6 块 + 真实 LCEDA 开源板人工几何复核 10 块分栏统计，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
+- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 OpenAI/Codex 待 P4 同题横跑实测
+- **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（**47 块真值分栏统计**：合成基线/官方参考 6 块 + 官方开源扩展实跑 39 块 + 资深人工几何复核 2 块，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
 - **规则覆盖矩阵与自定义规则 SDK**：[`docs/COVERAGE_MATRIX.md`](COVERAGE_MATRIX.md)（15 条内置规则（13 工艺几何 + 2 物理查表）红线不变，`--rules-dir` 30 行扩展）
