@@ -112,9 +112,9 @@ $env:PYTHONUTF8 = "1"
 | # | 模型 / 宿主 | 版本或型号 | case1 输出 | case2 输出 | case3 输出 | 判定 | 备注 |
 |---|---|---|---|---|---|---|---|
 | 1 | Gemini 4 / Antigravity | 2026-12-13 实测 | 共 3（致命 3 / 加价 0 / 拖延 0） | 共 3（致命 1 / 加价 2 / 拖延 0） | 共 0 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照、`.eprj3` 离线解析与 `panelize` 链路 |
-| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑 |
-| 3 | OpenAI / Codex | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑（遵循 `MITNC-1.0` 不测 Anthropic / Claude） |
-| 4 | Qwen / GLM / Kimi（选 1–2 家） | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P4 同题横跑 |
+| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑 |
+| 3 | OpenAI / Codex | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑（遵循 `MITNC-1.0` 不测 Anthropic / Claude） |
+| 4 | Qwen / GLM / Kimi 等（逐厂商记录；总目标 6–8 家含已实测） | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑 |
 
 ### 3.2 判定口径（严格）
 
@@ -187,7 +187,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 解决普遍痛点 | ✅ | DFM 检查是所有硬件工程师的共同环节 |
 | 可脱离本项目独立使用 | ✅ | 换板厂只改 YAML，不改代码 |
 | 有真实工艺依据 | ✅ | 完整外置 YAML 阈值（7 套预设），来源 URL + 抓取日期 2026-12-08 |
-| 开源许可清晰 | ✅ | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方样本保留原许可；组委会口径待 P0-2 复核） |
+| 许可条款已公开，资格及第三方许可待核实 | 🟡 | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方来源与再分发许可待 P0-3 逐项核实；组委会口径待 P0-2 复核） |
 | 有 CI 集成能力 | ✅ | `ci` 子命令 + 退出码语义 |
 | 报告可离线分享 | ✅ | 单文件 HTML，零外部依赖 |
 | 文档完整 | ✅ | README + SKILL + 完整 `docs/` 体系（含 `GOLD-ROADMAP.md`） |
@@ -385,17 +385,18 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 ---
 
-## 8. 待办汇总（按优先级）
+## 8. 待办汇总（按冲金 V2.0 优先级）
 
-| 优先级 | 待办 | 负责人 | 阻塞项 |
-|---|---|---|---|
-| P0 | ~~建 GitHub 公开仓库并 push~~ | 已完成 | — |
-| P0 | 录制演示视频（3~5 分钟） | 待定 | 需先确认环境跑通 |
-| P0 | 视频简介加话题标签 | 待定 | 视频录制 |
-| P1 | 按周补 Commit，形成连续记录 | 待定 | 无 |
-| P1 | 多厂商横跑并填表 | 待定 | 需多个 Agent 宿主 |
-| P2 | ~~`.eprj3` 真机验证~~ | 已完成（官方参考板） | — |
-| P3 | 成本 / 工期量化 | 待定 | 需接报价接口 |
+| 阶段 / 内部截止 | 待办 | 主责 |
+|---|---|---|
+| P0 / 12.26 | 确认资格与许可口径、第三方来源与再分发许可、核对硬性材料 | 作者确认；Dot 整理 |
+| P1 / 01.08 | 8–13 个全新冻结盲测样本、官方对账与精确指标；保留历史集和性能基准 | Dot 整理及复跑；Codex 核验评测机制 |
+| P2 / 01.16 | 制造安全闭环、同口径报价、6–8 家模型目标与真实对照记录 | Codex 工程；Dot 重复评测；作者批准预算/外部动作 |
+| P3 / 01.24 | 干净环境、桌面按钮与异常态验证、预发布及早期视频 | Codex 技术审核；Dot 复验整理；作者批准发布 |
+| P4 / 02.04 | 真实用户问题修复、终版证据包及视频 | Codex 修复审查；Dot 跟踪整理；作者批准发布 |
+| P5 / 02.10 | 冻结复核、仅修阻断问题、参赛提交 | Codex 技术终审；Dot复跑；作者提交 |
+
+完整验收门槛与授权边界见 [冲金路线图 V2.0](GOLD-ROADMAP.md)。
 
 ---
 
@@ -410,7 +411,7 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 | 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
 | 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
 | 自动化回归与三系统 CI | **595 collected**（本机 `.[dev]` + `lceda-pro`：`593 passed, 2 skipped`）· `.github/workflows/ci.yml`（9/9） |
-| 原生 `.eext` 安装、宿主请求、轻桥与真板违例定位 | `main` `0d919e3`（PR #1）：真实 PCB 82 项扫描 + 4 个代表违例定位通过，原板未修改 |
+| 原生 `.eext` 安装、宿主请求、轻桥与真板违例定位 | `main` `0d919e3`（PR #1）：2026-12-23 LCEDA Pro 4.1.128 已安装扩展 4/4 文件一致，原生请求 HTTP 200 与 82 项扫描逐项对账；代表定位 4/4，原板未修改。MCP 与内嵌 IFrame API 已验证，实际 GUI 菜单/按钮点击待验收。 |
 | 47 块真值分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/` |
 | 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |
 | 单板/多板混拼、V-CUT/邮票孔与板边 DFM 联动 | `scripts/demo_real_board_mcp.py`（`breath555`：`68.00×32.00 mm` → 邮票孔 `78.00×75.61 mm` 特价框） |
@@ -422,11 +423,11 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 - 组委会对 `MITNC-1.0` 自定义协议的明确接受口径（P0-2，**未经作者批准不改许可**）
 - 个人报名与立项审核后台状态确认（P0-1）
 - `third_party/` 下 4 个缺 `LICENSE` 原文子目录的上游来源与许可证逐一核实补齐（P0-3）
-- 80–100 块分层样本（开发集 / 冻结独立盲测集）与 `scripts/benchmark_dfm.py` 一键 JSON/CSV/HTML 报告（P1）
-- ≥ 3 块真实 PCB 全闭环对照与 **≥ 3 组带日期嘉立创实盘报价**（含数量/工艺/运费/税费口径，未经批准不下单）（P2）
-- 全新干净环境一键安装实测、立创 EDA 4 类异常态验收、分层报告视图与 CI wheel 冒烟（P3）
-- 3–5 家许可允许模型厂商同题横跑（目前 1 家实测通过）与 5–10 位真实硬件开发者试用反馈（P4）
-- 3–5 分钟真实操作演示视频、README 30 秒 GIF/视频入口、正式 Release 与评委证据包（P5）
+- 55–60 个目标分层样本（47 历史样本 + 8–13 个全新冻结盲测样本）；10–15 块官方 JLCDFM 可匹配范围三向对账，扩展现有 `scripts/confusion_matrix.py` 或新建 `scripts/benchmark_dfm.py`（P1）
+- 3 块真实 PCB 按安全副本修复 / 高密短路拒绝盲改 / 拼板降本分工验证与 **≥ 3 组带日期嘉立创实盘报价**（含数量/工艺/运费/税费口径，未经批准不下单）（P2）
+- 全新干净环境一键安装实测、立创 EDA 桌面菜单/按钮及 4 类异常态验收、分层报告视图与 CI wheel 冒烟（P3）
+- 6–8 家许可允许模型厂商为冲刺目标（历史 1 家记录需同版本复测，实际通过才计数；P2）；5–10 位真实硬件开发者试用反馈及早期预发布（P3–P4）
+- 1 月 20 日左右预发布实录（P3）；3–5 分钟终版演示视频、README 30 秒 GIF/视频入口、Release 与评委证据包（P4），P5 冻结复核与正式提交
 
 ### 9.3 🚫 明确不支持（Out-of-Scope，诚实边界）
 
@@ -441,7 +442,7 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 ## 10. 一句话
 
-**硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；冲金阶段（P0–P5）将以独立盲测基准、实盘报价降本闭环与全新环境复现为核心抓手（详见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)）。**
+**提交材料清单 11 项中已有 9 项，剩「视频 / 视频话题」两个动作性待办；资格、开源许可及第三方材料合规仍须独立核验；冲金阶段（P0–P5）将以独立盲测基准、实盘报价降本闭环与全新环境复现为核心抓手（详见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)）。**
 
 
 ---
@@ -450,6 +451,6 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 - **冲金总路线图（P0–P5）**：[`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)
 - **零安装离线可视化工作台**：[`docs/demo/workbench.html`](demo/workbench.html)（`dfm-guard demo` 一键生成，零 CDN，<2 MB）
-- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 OpenAI/Codex 待 P4 同题横跑实测
+- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 OpenAI/Codex 待 P2 同题横跑实测
 - **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（**47 块真值分栏统计**：合成基线/官方参考 6 块 + 官方开源扩展实跑 39 块 + 资深人工几何复核 2 块，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
 - **规则覆盖矩阵与自定义规则 SDK**：[`docs/COVERAGE_MATRIX.md`](COVERAGE_MATRIX.md)（15 条内置规则（13 工艺几何 + 2 物理查表）红线不变，`--rules-dir` 30 行扩展）
