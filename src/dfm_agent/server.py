@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -136,14 +137,15 @@ def _attach_raw_location_mil(out: dict[str, Any], origin_mil: tuple[float, float
                 ]
 
 
+def _json_resp(status: int, obj: Any) -> tuple[int, str, bytes]:
+    raw = json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+    return status, "application/json; charset=utf-8", raw
+
+
 def handle_api_request(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, str, bytes]:
     """纯函数式路由分发，便于单测与 HTTP Handler 复用。"""
     clean_path = path.split("?", 1)[0].rstrip("/") or "/"
     payload = body if isinstance(body, dict) else {}
-
-    def _json_resp(status: int, obj: Any) -> tuple[int, str, bytes]:
-        raw = json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
-        return status, "application/json; charset=utf-8", raw
 
     if method == "GET" and clean_path in ("/", "/api/health"):
         return _json_resp(
@@ -542,29 +544,59 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         status, ctype, raw = handle_api_request("GET", self.path)
         self._send_bytes(status, ctype, raw)
 
+    def _read_request_body(self) -> bytes:
+        lengths = self.headers.get_all("Content-Length", [])
+        encodings = self.headers.get_all("Transfer-Encoding", [])
+        if not encodings:
+            raw_len = lengths[0].strip() if lengths else "0"
+            if len(lengths) > 1 or not re.fullmatch(r"[0-9]+", raw_len):
+                raise ValueError("无效 Content-Length")
+            length = int(raw_len)
+            if length > MAX_REQUEST_BODY_BYTES:
+                raise OverflowError
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("请求体未读完")
+            return raw
+
+        # LCEDA 4.1.128 的 SYS_ClientUrl.request 会以分块方式发送 JSON。
+        if lengths or len(encodings) != 1 or encodings[0].strip().lower() != "chunked":
+            raise ValueError("不支持的请求体编码或长度冲突")
+        body = bytearray()
+        while True:
+            line = self.rfile.readline(8193)
+            size = line[:-2].partition(b";")[0].strip()
+            if len(line) > 8192 or not line.endswith(b"\r\n") or not re.fullmatch(rb"[0-9a-fA-F]+", size):
+                raise ValueError("无效分块长度")
+            n = int(size, 16)
+            if n == 0:
+                # 本地轻桥不使用尾部字段。消费结束空行以确认报文完整。
+                if self.rfile.readline(8193) != b"\r\n":
+                    raise ValueError("缺少分块结束空行或包含不支持的尾部字段")
+                return bytes(body)
+            if n > MAX_REQUEST_BODY_BYTES - len(body):
+                raise OverflowError
+            part = self.rfile.read(n)
+            if len(part) != n or self.rfile.read(2) != b"\r\n":
+                raise ValueError("分块数据不完整")
+            body.extend(part)
+
     def do_POST(self) -> None:  # noqa: N802
         if self._enforce_anthropic_policy():
             return
-        raw_len = (self.headers.get("Content-Length") or "0").strip()
         try:
-            length = int(raw_len)
-        except ValueError:
-            raw = json.dumps({"ok": False, "error": f"无效 Content-Length: {raw_len!r}"}, ensure_ascii=False).encode("utf-8")
-            self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
+            raw_body = self._read_request_body()
+        except ValueError as exc:
+            self.close_connection = True
+            self._send_bytes(*_json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)}))
             return
-        if length < 0:
-            raw = json.dumps({"ok": False, "error": "Content-Length 不能为负"}, ensure_ascii=False).encode("utf-8")
-            self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", raw)
-            return
-        if length > MAX_REQUEST_BODY_BYTES:
-            raw = json.dumps(
-                {"ok": False, "error": f"请求体超过上限（最大 {MAX_REQUEST_BODY_BYTES // (1024 * 1024)} MiB）"},
-                ensure_ascii=False,
-            ).encode("utf-8")
-            self._send_bytes(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "application/json; charset=utf-8", raw)
+        except OverflowError:
+            self.close_connection = True
+            self._send_bytes(*_json_resp(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {
+                "ok": False, "error": f"请求体超过上限（最大 {MAX_REQUEST_BODY_BYTES // (1024 * 1024)} MiB）",
+            }))
             return
 
-        raw_body = self.rfile.read(length) if length > 0 else b""
         if not raw_body.strip():
             body: Any = {}
         else:

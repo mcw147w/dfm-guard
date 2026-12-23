@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 82,
-  "root_sha256": "f8f2474c3d71adfff7c6310c4da9999d882bfd76bfb00cf2d4c349a2d04cfabb",
+  "root_sha256": "8ad2593d3ae78a121681908f46f3deb14a58f1810e90eb1116c87b16c211b2ad",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -79,8 +79,8 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/iframe/panel.html",
-      "sha256": "8fcef76fca58e0ecf181d17ab4f5864ee239c022b82917581246f5de4d2c8254",
-      "bytes_lf": 23887
+      "sha256": "b870afa612f4dbda7f0f0fac14a9f597d8e2406731e34fc464d7168a8c8a7c3c",
+      "bytes_lf": 25997
     },
     {
       "path": "extensions/lceda-dfm-guard/package.json",
@@ -89,13 +89,13 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/scripts/build_eext.mjs",
-      "sha256": "20efc9bd1b7db4eb03a983cc99dd40424387d2f3f3ba12477850d707b3d7431e",
-      "bytes_lf": 16932
+      "sha256": "2230f44fc937ffb7821a815cdf61e3a0d2428ef990d748cdadaa1e0a5895ba91",
+      "bytes_lf": 18946
     },
     {
       "path": "extensions/lceda-dfm-guard/src/index.ts",
-      "sha256": "078ea5d3695edafe78e9cf93ad29345fe197ce50e8af873cb2dcc0e5c08508e9",
-      "bytes_lf": 9882
+      "sha256": "6ebf089b2abe51e4e3ab83f85f513f84e7f5167d8e89d5bd5717df3586770997",
+      "bytes_lf": 11897
     },
     {
       "path": "pyproject.toml",
@@ -184,8 +184,8 @@
     },
     {
       "path": "src/dfm_agent/_bundled/panel.html",
-      "sha256": "8fcef76fca58e0ecf181d17ab4f5864ee239c022b82917581246f5de4d2c8254",
-      "bytes_lf": 23887
+      "sha256": "b870afa612f4dbda7f0f0fac14a9f597d8e2406731e34fc464d7168a8c8a7c3c",
+      "bytes_lf": 25997
     },
     {
       "path": "src/dfm_agent/anthropic_guard.py",
@@ -389,8 +389,8 @@
     },
     {
       "path": "src/dfm_agent/server.py",
-      "sha256": "f24c9126d8f790f1ca7a4bc895a653445c98a07d3e18fc462fb1b8b1f9158960",
-      "bytes_lf": 29248
+      "sha256": "4d176ad85c7ed46019173d6002484669bb71ddf1724ca944df6b3916c4ab3dd4",
+      "bytes_lf": 30557
     },
     {
       "path": "src/dfm_agent/smt_audit.py",

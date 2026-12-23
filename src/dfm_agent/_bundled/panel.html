@@ -150,11 +150,22 @@ const BRIDGE = (function () {
 
 let presetBoards = [];
 
+// 宿主可能保留一个总是抛错的 fetch。宿主拒绝请求时不再改走浏览器网络。
+function bridgeRequest(path, options) {
+  const client = getEdaApi()?.sys_ClientUrl;
+  const url = BRIDGE + path;
+  if (typeof client?.request === 'function') {
+    return options ? client.request(url, options.method, options.body, { headers: options.headers })
+                   : client.request(url, 'GET');
+  }
+  return fetch(url, options);
+}
+
 async function loadBoards() {
   const sel = document.getElementById('boardPreset');
   if (!sel) return;
   try {
-    const r = await fetch(BRIDGE + '/api/boards');
+    const r = await bridgeRequest('/api/boards');
     const d = await r.json();
     if (d.ok && Array.isArray(d.boards)) {
       presetBoards = d.boards;
@@ -241,7 +252,7 @@ function showTab(tab) {
 async function checkHealth() {
   const st = document.getElementById('status');
   try {
-    const r = await fetch(BRIDGE + '/api/health');
+    const r = await bridgeRequest('/api/health');
     const d = await r.json();
     if (d.ok) {
       st.innerHTML = `<span class="dot ok"></span>在线 v${esc(d.version)} (${d.rules_count} 规则)`;
@@ -304,6 +315,32 @@ function toRawMil(x, y, rawLocMil) {
   return [x / 0.0254, y / 0.0254];
 }
 
+// 4.1.128 的 zoomToRegion 可能返回 true 却退回全板。优先用能回读视口的中心缩放。
+async function fitFocus(editor, x, y, view) {
+  const left = Math.min(x - 120, view?.left ?? x);
+  const right = Math.max(x + 120, view?.right ?? x);
+  const top = Math.max(y + 120, view?.top ?? y);
+  const bottom = Math.min(y - 120, view?.bottom ?? y);
+  if (typeof editor.zoomTo === 'function') {
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    try {
+      const probe = await editor.zoomTo(cx, cy, 30);
+      if (probe) {
+        // 部分版本的 zoomTo 输入为 mil，返回边界为 0.01 英寸。用目标中心识别单位。
+        const mx = (probe.left + probe.right) / 2, my = (probe.top + probe.bottom) / 2;
+        const unit = Math.hypot(mx * 10 - cx, my * 10 - cy) < Math.hypot(mx - cx, my - cy) ? 10 : 1;
+        const fit = unit * Math.min((probe.right - probe.left) / (right - left),
+                                   (probe.top - probe.bottom) / (top - bottom));
+        if (fit >= 1 && fit <= 1.6) return true;
+        if (Number.isFinite(fit) && fit > 0 && await editor.zoomTo(cx, cy, 30 * fit * 0.9)) return true;
+      }
+    } catch {
+      // 旧版客户端继续用矩形范围定位。
+    }
+  }
+  return typeof editor.zoomToRegion === 'function' && await editor.zoomToRegion(left, right, top, bottom) !== false;
+}
+
 async function focusOnCanvas(x, y, objects, rawLocMil) {
   let edaApi = null;
   try {
@@ -312,6 +349,7 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
     try { edaApi = window.eda || null; } catch (e2) {}
   }
   const primitiveIds = extractPrimitiveIds(objects);
+  let selectedView;
 
   // 策略 A（首选）：用原生 primitiveId 选中图元并缩放至选中图元，零坐标偏移精准高亮
   if (edaApi && edaApi.pcb_SelectControl &&
@@ -319,10 +357,16 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
     try {
       const cleared = await edaApi.pcb_SelectControl.clearSelected?.();
       const selected = cleared !== false && await edaApi.pcb_SelectControl.doSelectPrimitives(primitiveIds);
-      if (selected !== false && typeof edaApi.dmt_EditorControl?.zoomToSelectedPrimitives === 'function' &&
-          await edaApi.dmt_EditorControl.zoomToSelectedPrimitives() !== false) {
-        showToast(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`);
-        return;
+      if (selected !== false && typeof edaApi.dmt_EditorControl?.zoomToSelectedPrimitives === 'function') {
+        const view = await edaApi.dmt_EditorControl.zoomToSelectedPrimitives();
+        // 只有丝印具备原生 ID 时，把视口外的焊盘中心一起纳入画面。
+        if (view && rawLocMil && [view.left, view.right, view.top, view.bottom, rawLocMil[0], rawLocMil[1]].every(Number.isFinite) &&
+            (rawLocMil[0] < view.left || rawLocMil[0] > view.right || rawLocMil[1] < view.bottom || rawLocMil[1] > view.top)) {
+          selectedView = view;
+        } else if (view !== false) {
+          showToast(`已定位并高亮违例图元: ${primitiveIds.join(', ')}`);
+          return;
+        }
       }
     } catch (e) {
       // 策略 A 未命中时继续走策略 B 区域缩放兜底
@@ -331,13 +375,9 @@ async function focusOnCanvas(x, y, objects, rawLocMil) {
 
   // 策略 B（兜底）：原始画布 mil 坐标区域缩放（halfMil=120，约 3 mm 视窗）
   const raw = toRawMil(x, y, rawLocMil);
-  if (raw.every(Number.isFinite) && typeof edaApi?.dmt_EditorControl?.zoomToRegion === 'function') {
+  if (raw.every(Number.isFinite) && edaApi?.dmt_EditorControl) {
     try {
-      const halfMil = 120;
-      const zoomed = await edaApi.dmt_EditorControl.zoomToRegion(
-        raw[0] - halfMil, raw[0] + halfMil, raw[1] + halfMil, raw[1] - halfMil
-      );
-      if (zoomed !== false) {
+      if (await fitFocus(edaApi.dmt_EditorControl, raw[0], raw[1], selectedView)) {
         showToast(`已定位至 (${raw[0].toFixed(1)}, ${raw[1].toFixed(1)}) mil`);
         return;
       }
@@ -387,7 +427,7 @@ async function runScan() {
   }
   box.innerHTML = '<div class="muted">正在调用本地 dfm-guard 扫描...</div>';
   try {
-    const resp = await fetch(BRIDGE + '/api/scan', {
+    const resp = await bridgeRequest('/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -440,7 +480,7 @@ async function runPanelize() {
   if (!path) return;
   box.innerHTML = '<div class="muted">正在计算拼板 TOP-3 方案...</div>';
   try {
-    const resp = await fetch(BRIDGE + '/api/panelize', {
+    const resp = await bridgeRequest('/api/panelize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -477,7 +517,7 @@ async function runMultiPanel() {
   box.innerHTML = '<div class="muted">正在求解多板 Guillotine 混拼方案...</div>';
   const lines = document.getElementById('multiSpec').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   try {
-    const resp = await fetch(BRIDGE + '/api/multi-panel', {
+    const resp = await bridgeRequest('/api/multi-panel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ boards: lines, max_w: 150, max_h: 150, rail: 5.0, cut: 'vcut' })
@@ -513,7 +553,7 @@ async function runSmtAudit() {
   if (!path) return;
   box.innerHTML = '<div class="muted">正在执行 SMT 贴片产线预审...</div>';
   try {
-    const resp = await fetch(BRIDGE + '/api/smt-audit', {
+    const resp = await bridgeRequest('/api/smt-audit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -137,19 +137,33 @@ def test_concurrent_audit_writers_keep_one_complete_chain(tmp_path):
         assert sorted(json.loads(row)["details"]["id"] for row in records) == list(range(64))
 
 
-def test_policy_headers_preserve_bridge_preflight_and_post():
+def test_policy_headers_preserve_bridge_preflight_and_post(monkeypatch):
+    data = json.dumps({"geometry_path": "cases/case1_clearance/extracted.json", "note": "真板"},
+                      ensure_ascii=False).encode()
+    split = data.index("真".encode()) + 1  # UTF-8 字符横跨两个分块
+    monkeypatch.setattr(server, "MAX_REQUEST_BODY_BYTES", len(data))
+    chunked = {"Transfer-Encoding": "chunked"}
     with server.create_server(port=0) as srv:
         worker = threading.Thread(target=srv.serve_forever, daemon=True)
         worker.start()
         try:
-            for method, expected in (("OPTIONS", 204), ("POST", 400)):
+            for method, body, extra, expected in (
+                ("OPTIONS", None, {}, 204),
+                ("POST", None, {}, 400),
+                ("POST", data, {}, 200),
+                ("POST", iter([data[:split], data[split:]]), {}, 200),
+                ("POST", iter([data, b" "]), {}, 413),
+                ("POST", b"X\r\n", chunked, 400),
+                ("POST", b"1\r\naXX", chunked, 400),
+                ("POST", b"0\r\n\r\n", {**chunked, "Content-Length": "5"}, 400),
+            ):
                 conn = HTTPConnection(*srv.server_address, timeout=5)
                 try:
                     headers = {"Origin": "https://pro.lceda.cn", "Content-Type": "application/json"}
                     if method == "OPTIONS":
                         headers["Access-Control-Request-Method"] = "POST"
                         headers["Access-Control-Request-Headers"] = "content-type"
-                    conn.request(method, "/api/scan", headers=headers)
+                    conn.request(method, "/api/scan", body=body, headers={**headers, **extra})
                     response = conn.getresponse()
                     assert response.status == expected
                     assert response.headers["Access-Control-Allow-Origin"] == "*"
@@ -157,7 +171,9 @@ def test_policy_headers_preserve_bridge_preflight_and_post():
                     assert "content-type" in response.headers["Access-Control-Allow-Headers"].lower()
                     for name in ("X-Robots-Tag", "TDM-Reservation", "X-License-Policy", "X-Provenance-Canary"):
                         assert response.headers[name]
-                    response.read()
+                    raw = response.read()
+                    if expected == 200:
+                        assert json.loads(raw)["summary"]["fatal"] == 3
                 finally:
                     conn.close()
         finally:
