@@ -423,6 +423,16 @@ def test_bundled_resources_in_sync_and_wheel_fallback(tmp_path: Path) -> None:
     assert "_bundled/data/*.json" in pyp
     assert "_bundled/*.html" in pyp
 
+    # 只允许三个自制案例进入安装包，不能把官方样板或 tp_good 几何一起打包。
+    bundled_cases = REPO_ROOT / "src/dfm_agent/_bundled/cases"
+    names = {"case1_clearance", "case2_mask", "case3_baseline"}
+    assert {p.parent.name for p in bundled_cases.glob("*/extracted.json")} == names
+    for name in names:
+        assert f"_bundled/cases/{name}/extracted.json" in pyp
+        assert (bundled_cases / name / "extracted.json").read_bytes() == (
+            REPO_ROOT / "cases" / name / "extracted.json"
+        ).read_bytes()
+
     # 2. 根目录资源与包内 _bundled 必须逐字节同步
     root_yamls = sorted((REPO_ROOT / "config").glob("*.yaml"))
     assert len(root_yamls) == 7

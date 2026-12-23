@@ -55,6 +55,8 @@ pip install -e ".[dev]"
 dfm-guard version
 ```
 
+普通 wheel 安装也可直接用 `dfm-guard run` 运行下方三个自制案例，默认结果写入当前目录的 `out/`。其余引用仓库相对路径的示例需要对应工作副本及输入。安装包不附带第三方工程。
+
 ### 核心命令（CLI 共 **19 个子命令**）
 
 > 完整命令清单（`scan` / `run` / `ci` / `fix` / `diff` / `rules` / `explain` / `coverage` / `doctor` / `group` / `cost` / `baseline` / `panelize` / `mix-panel` / `demo` / `diff-jlcdfm` / `serve` / `mcp` / `version`）与参数细则见 [完整 CLI 与架构手册](docs/CLI_REFERENCE.md)。
@@ -224,6 +226,8 @@ python scripts/doc_consistency_audit.py
 ---
 
 ## 延伸文档与许可证
+
+第三方工程、评测数据和参考实现的许可范围见[来源清单](third_party/README.md)与[板级核验记录](docs/P0-THIRD-PARTY-AUDIT.md)。部分板图及其衍生展示仍待核实，暂缓整库、原始板和相关素材的再分发。
 
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [15 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
 - [冲金路线图（P0–P5）](docs/GOLD-ROADMAP.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 块真值混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)

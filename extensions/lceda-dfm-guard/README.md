@@ -22,7 +22,7 @@ npm run build:offline
 # 产物：dist/lceda-dfm-guard-<version>.eext
 ```
 
-`build:offline` 会校验 `extension.json` 的 32 位 `uuid`、`images.logo` 图标与 `entry` 产物是否齐全，然后把 `extension.json`、`dist/index.js`、`iframe/panel.html` 与 `images/` 压缩为 `.eext`（ZIP 格式），在嘉立创 EDA 专业版 **设置 → 扩展 → 扩展管理器 → 导入扩展** 即可安装。
+`build:offline` 会校验 `extension.json` 的 32 位 `uuid`、`images.logo` 图标与 `entry` 产物是否齐全，然后把 `extension.json`、`dist/index.js`、`iframe/panel.html`、`images/logo.png` 和完整的 `LICENSE` 压缩为 `.eext`（ZIP 格式），在嘉立创 EDA 专业版 **设置 → 扩展 → 扩展管理器 → 导入扩展** 即可安装。在本仓库中构建时，脚本会核对扩展目录内的许可证与根目录原文一致。
 
 LCEDA Pro 4.1.128 的扩展主线程禁用 `fetch`。在扩展管理器中为本扩展启用「外部交互」，让 `SYS_ClientUrl.request` 访问本机轻桥。扩展和轻桥请从同一份源码构建，旧版轻桥会把客户端分块发送的请求误读为空。若健康检查正常、扫描却提示缺少工程路径，请先核对运行中的轻桥版本和来源。
 

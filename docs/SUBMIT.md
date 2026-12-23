@@ -56,6 +56,8 @@
 
 ### 2.1 录制前准备
 
+以下分镜供本地验证。公开前先核对 RA6E2、BREATH-555 等工程及衍生画面的授权。换用自绘板时同步更新脚本、命中数、图元 ID 和报价。
+
 ```powershell
 # 1. 清空旧产物，从干净状态开始
 Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
@@ -187,7 +189,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 解决普遍痛点 | ✅ | DFM 检查是所有硬件工程师的共同环节 |
 | 可脱离本项目独立使用 | ✅ | 换板厂只改 YAML，不改代码 |
 | 有真实工艺依据 | ✅ | 完整外置 YAML 阈值（7 套预设），来源 URL + 抓取日期 2026-12-08 |
-| 许可条款已公开，资格及第三方许可待核实 | 🟡 | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方来源与再分发许可待 P0-3 逐项核实；组委会口径待 P0-2 复核） |
+| 许可条款已公开，资格及第三方许可待核实 | 🟡 | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方来源与通知已核对，原始工程及衍生材料再分发待确认；组委会口径待 P0-2 复核） |
 | 有 CI 集成能力 | ✅ | `ci` 子命令 + 退出码语义 |
 | 报告可离线分享 | ✅ | 单文件 HTML，零外部依赖 |
 | 文档完整 | ✅ | README + SKILL + 完整 `docs/` 体系（含 `GOLD-ROADMAP.md`） |
@@ -422,7 +424,7 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 - 组委会对 `MITNC-1.0` 自定义协议的明确接受口径（P0-2，**未经作者批准不改许可**）
 - 个人报名与立项审核后台状态确认（P0-1）
-- `third_party/` 下 4 个缺 `LICENSE` 原文子目录的上游来源与许可证逐一核实补齐（P0-3）
+- 已补[第三方来源索引](../third_party/README.md)及适用通知。依[板级核验记录](P0-THIRD-PARTY-AUDIT.md)处理未决工程和衍生材料，含视频与网页，放行前暂停分发（P0-3）
 - 55–60 个目标分层样本（47 历史样本 + 8–13 个全新冻结盲测样本）；10–15 块官方 JLCDFM 可匹配范围三向对账，扩展现有 `scripts/confusion_matrix.py` 或新建 `scripts/benchmark_dfm.py`（P1）
 - 3 块真实 PCB 按安全副本修复 / 高密短路拒绝盲改 / 拼板降本分工验证与 **≥ 3 组带日期嘉立创实盘报价**（含数量/工艺/运费/税费口径，未经批准不下单）（P2）
 - 全新干净环境一键安装实测、立创 EDA 桌面菜单/按钮及 4 类异常态验收、分层报告视图与 CI wheel 冒烟（P3）

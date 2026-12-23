@@ -374,6 +374,7 @@ function packEext(manifest) {
     'dist/index.js',
     'iframe/panel.html',
     'images/logo.png',
+    'LICENSE',
   ];
   const DOS_TIME = 0;
   const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
@@ -388,6 +389,17 @@ function packEext(manifest) {
       throw new Error(`打包缺少文件：${name}`);
     }
     const raw = fs.readFileSync(abs);
+    if (name === 'LICENSE') {
+      // 保证独立扩展源码和 .eext 都随附完整许可。在仓库内构建时阻止副本漂移。
+      const root = path.resolve(EXT_ROOT, '../..');
+      const text = raw.toString('utf8').replaceAll('\r\n', '\n');
+      if (fs.existsSync(path.join(root, 'pyproject.toml'))) {
+        assert.equal(text, fs.readFileSync(path.join(root, 'LICENSE'), 'utf8').replaceAll('\r\n', '\n'),
+          '扩展 LICENSE 与根许可证不一致');
+      }
+      assert.ok(text.includes('SPDX-License-Identifier: ' + manifest.license),
+        '扩展 LICENSE 与清单声明不一致');
+    }
     const deflated = zlib.deflateRawSync(raw, { level: 9 });
     const nameBuf = Buffer.from(name, 'utf8');
     const crc = crc32(raw);

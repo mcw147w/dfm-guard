@@ -689,24 +689,28 @@ def _print_scope_notice() -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    root = Path(__file__).resolve().parents[2]
+    package = Path(__file__).resolve().parent
+    root = package.parents[1]
+    # 源码检出保留原案例与输出路径。普通安装只附带三个自制案例，输出留在工作目录。
+    checkout = package == root / "src" / "dfm_agent" and (root / "cases").is_dir()
+    cases = root / "cases" if checkout else package / "_bundled" / "cases"
     case_path = Path(args.case)
     if case_path.exists():
         base = case_path
         name = case_path.name
     else:
-        base = root / "cases" / args.case
+        base = cases / args.case
         name = args.case
     snapshot = base / "extracted.json" if base.is_dir() else base
     if not snapshot.exists():
         print(f"[案例不存在] {snapshot}", file=sys.stderr)
         print("可用案例：", file=sys.stderr)
-        for p in sorted((root / "cases").glob("*/extracted.json")):
+        for p in sorted(cases.glob("*/extracted.json")):
             print(f"  - {p.parent.name}", file=sys.stderr)
         return 2
     ns = argparse.Namespace(
         geometry=str(snapshot), project=None, config=args.config,
-        out=args.out or str(root / "out" / name),
+        out=args.out or str((root if checkout else Path.cwd()) / "out" / name),
         only=args.only, skip=args.skip, no_fix=args.no_fix, apply=args.apply,
         json=args.json, quiet=args.quiet, exe=None,
         deterministic=getattr(args, "deterministic", False),

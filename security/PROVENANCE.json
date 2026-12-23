@@ -4,8 +4,8 @@
   "license": "LicenseRef-MITNC-1.0",
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
-  "file_count": 82,
-  "root_sha256": "8ad2593d3ae78a121681908f46f3deb14a58f1810e90eb1116c87b16c211b2ad",
+  "file_count": 85,
+  "root_sha256": "d1205f8526e85faa7b0e44800841f5c221c99050852b40656abcdd6ab76e0c53",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -89,8 +89,8 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/scripts/build_eext.mjs",
-      "sha256": "2230f44fc937ffb7821a815cdf61e3a0d2428ef990d748cdadaa1e0a5895ba91",
-      "bytes_lf": 18946
+      "sha256": "d538e4813b9e1e015f0205b4517f4af028b73d73cf5ad3079bc04e36733f5e9e",
+      "bytes_lf": 19585
     },
     {
       "path": "extensions/lceda-dfm-guard/src/index.ts",
@@ -99,8 +99,8 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "1c3af64ea62878338657ef0b6187b91e06d8463f30dcea57616f3b636f2cbb62",
-      "bytes_lf": 814
+      "sha256": "ad4d048f9e1905e022fbddcbd833cdb8f186bed5324ec6bd1cc4418b7dd412f7",
+      "bytes_lf": 974
     },
     {
       "path": "robots.txt",
@@ -109,8 +109,8 @@
     },
     {
       "path": "scripts/generate_provenance.py",
-      "sha256": "31458ae18cfb13feaaa6b6777eef390243be131b8d7ebbd2c4bf539b90a496e7",
-      "bytes_lf": 5429
+      "sha256": "27136a96b6d20e72d61e73962c0b1888d58094583ce4e39ec7468b80f481142f",
+      "bytes_lf": 5501
     },
     {
       "path": "security/anthropic_blocklist.json",
@@ -139,8 +139,23 @@
     },
     {
       "path": "src/dfm_agent/__main__.py",
-      "sha256": "f466d50bb122bcde03ad922f51547adc38d219c4b8bbc4de3efbd2519bfb8336",
-      "bytes_lf": 93080
+      "sha256": "e30a8f1411aa35b04c3bc2406eec59bb44fc848c7eb03aa4894bc6baff235ccb",
+      "bytes_lf": 93398
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case1_clearance/extracted.json",
+      "sha256": "3539c30a035c1526e038c539ddc1daa7701db6b83c3e18e94eabcdeb880afb7a",
+      "bytes_lf": 3077
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case2_mask/extracted.json",
+      "sha256": "e3a799d3fe50fafcf32f403ae525e00a4927a375fa997db6eb8c7e9bb3ebee3c",
+      "bytes_lf": 2540
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case3_baseline/extracted.json",
+      "sha256": "1f675c925b23a3be6096f9edfa74b2e8aa9ae78e38da1df1054cc8581339d58a",
+      "bytes_lf": 3034
     },
     {
       "path": "src/dfm_agent/_bundled/config/jlc_2026q1.yaml",
