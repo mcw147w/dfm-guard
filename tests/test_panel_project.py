@@ -29,14 +29,101 @@ _PANELIZE_OFF = (
 MINI_EPCB2 = "\n".join([_DOCHEAD, _PANELIZE_OFF])
 
 
-def _make_project(tmp_path: Path, name: str = "demo.eprj3") -> Path:
+def _make_project(tmp_path: Path, name: str = "demo.eprj3", size=(96.52, 49.53)) -> Path:
     """造一个最小可测工程：.eprj3 + pcb/*.epcb2。"""
     root = tmp_path / "proj"
     (root / "pcb").mkdir(parents=True)
     (root / name).write_text('{"name":"demo","format":"folder"}',
                              encoding="utf-8")
-    (root / "pcb" / "PCB1.epcb2").write_text(MINI_EPCB2, encoding="utf-8")
+    outline = {"layerId": 11, "path": ["R", 0, 0, size[0] / 0.0254, size[1] / 0.0254]}
+    board = (MINI_EPCB2 + '\n{"type":"LAYER"}||{"layerId":11,"layerType":"OUTLINE"}|\n'
+             + '{"type":"POLY","id":"frame"}||' + json.dumps(outline) + "|")
+    (root / "pcb" / "PCB1.epcb2").write_text(board, encoding="utf-8")
     return root / name
+
+
+@pytest.mark.parametrize("fault", ["duplicate", "malformed", "encoding", "incomplete", "missing"])
+def test_invalid_panel_record_preserves_prior_output(tmp_path, fault):
+    src = _make_project(tmp_path)
+    pcb = src.parent / "pcb" / "PCB1.epcb2"
+    contents = pcb.read_bytes()
+    if fault == "missing":
+        contents = contents.replace(b'"PANELIZE"', b'"OTHER"')
+    else:
+        contents += b"\n" + {
+            "duplicate": _PANELIZE_OFF.encode(),
+            "malformed": b'{"type":"PANELIZE"}||{|',
+            "encoding": b"\xff",
+            "incomplete": b'{"type":"PANELIZE"}||null|',
+        }[fault]
+    pcb.write_bytes(contents)
+    old = tmp_path / "prior"
+    old.mkdir()
+    sentinel = old / "keep"
+    sentinel.write_text("previous", encoding="utf-8")
+    spec = PanelSpec(allow_rotate=False)
+    with pytest.raises(PanelGenError):
+        generate_panel_project(src, old, solve_grid(96.52, 49.53, spec), spec, overwrite=True)
+    assert sentinel.read_text(encoding="utf-8") == "previous" and pcb.read_bytes() == contents
+
+
+@pytest.mark.parametrize("fault", ["wrong_cell", "wrong_panel", "wrong_total", "missing_frame",
+                                    "undersize", "thin", "oversize", "nonfinite", "stamp_spacing",
+                                    "vcut_spacing", "ambiguous_route", "edge_copper"])
+def test_actual_grid_checked_before_copy(tmp_path, fault):
+    src = _make_project(tmp_path, size=(40, 30))
+    pcb = src.parent / "pcb" / "PCB1.epcb2"
+    out = tmp_path / "out"
+    spec = PanelSpec(allow_rotate=False, max_w=100, max_h=100)
+    thickness = 1.6
+    if fault == "undersize":
+        spec.max_h = 50
+    if fault == "thin":
+        thickness = 0.5
+    if fault == "oversize":
+        spec.max_w, thickness = 200, 0.6
+    if fault == "nonfinite":
+        thickness = float("nan")
+    if fault == "stamp_spacing":
+        spec.cut, spec.spacing = CutType.STAMP, 0.1
+    if fault == "vcut_spacing":
+        spec.spacing = 1.6
+    if fault == "ambiguous_route":
+        spec.cut = CutType.NONE
+    if fault == "missing_frame":
+        pcb.write_text(MINI_EPCB2, encoding="utf-8")
+    if fault == "edge_copper":
+        with pcb.open("ab") as f:
+            f.write(b'\n{"type":"LINE","id":"near"}||{"layerId":1,"netName":"GND",'
+                    b'"width":5,"startX":8,"startY":500,"endX":500,"endY":500}|')
+    grid = solve_grid(40, 30, spec)
+    assert grid.ok
+    if fault == "wrong_cell":
+        grid.rows[-1].board_w += 1
+    if fault == "wrong_panel":
+        grid.panel_w += 1
+    if fault == "wrong_total":
+        grid.total -= 1
+    before = pcb.read_bytes()
+    with pytest.raises(PanelGenError):
+        generate_panel_project(src, out, grid, spec, thickness_mm=thickness)
+    assert not out.exists() and pcb.read_bytes() == before
+
+
+def test_only_main_board_panelize_is_written(tmp_path):
+    path = tmp_path / "mixed.epcb2"
+    footprint = _DOCHEAD.replace('"PCB"', '"FOOTPRINT"') + "\n" + _PANELIZE_OFF
+    src = "\n".join([footprint, MINI_EPCB2, footprint])
+    path.write_bytes(src.encode())
+    record = {"on": True, "row": 2, "column": 3}
+    assert patch_panelize(path, record) == 1
+    assert path.read_bytes().count(footprint.encode()) == 2
+    assert [p["on"] for p in _panelize_records(path)] == [False, True, False]
+    for bad in (footprint, src + "\n" + _DOCHEAD, _DOCHEAD.replace('"PCB"', 'null') + "\n" + _PANELIZE_OFF):
+        path.write_bytes(bad.encode())
+        with pytest.raises(PanelGenError):
+            patch_panelize(path, record)
+        assert path.read_bytes() == bad.encode()
 
 
 def _panelize_records(epcb2: Path) -> list[dict]:
@@ -88,7 +175,7 @@ class TestPatchPanelize:
 
 class TestGenerateProject:
     def test_rejects_unrepresentable_grids_before_copy_or_overwrite(self, tmp_path):
-        src = _make_project(tmp_path)
+        src = _make_project(tmp_path, size=(40, 30))
         out = tmp_path / "panel_out"
         spec = PanelSpec(spacing=1.6, cut=CutType.STAMP)
         mixed = solve_grid(40, 30, spec)
@@ -101,7 +188,7 @@ class TestGenerateProject:
         with pytest.raises(PanelGenError, match="重叠"):
             generate_panel_project(src, src.parent / "out", grid, spec)
         pcb = src.parent / "pcb" / "PCB1.epcb2"
-        pcb.write_text(MINI_EPCB2.replace('"type":"PANELIZE"', '"type": "PANELIZE"'), encoding="utf-8")
+        pcb.write_text(pcb.read_text(encoding="utf-8").replace('"type":"PANELIZE"', '"type": "PANELIZE"'), encoding="utf-8")
         generate_panel_project(src, out, grid, spec)
         result = _panelize_records(out / "pcb/PCB1.epcb2")[0]
         assert result["row"] * result["column"] == grid.total
@@ -164,7 +251,7 @@ class TestGenerateProject:
             generate_panel_project(src, tmp_path / "out", res, spec)
 
     def test_stamp_mode_writes_stamp_on(self, tmp_path):
-        src = _make_project(tmp_path)
+        src = _make_project(tmp_path, size=(40, 30))
         spec = PanelSpec(allow_rotate=False, spacing=1.6, cut=CutType.STAMP)
         res = solve_grid(40, 30, spec)
         out = tmp_path / "panel_out"

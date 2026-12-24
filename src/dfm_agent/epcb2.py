@@ -1061,7 +1061,7 @@ def _extract_panel_board_fields(res: StaticResult) -> dict:
     min_sp = round(min(spacings), 4) if spacings else 0.0
 
     # 邮票孔或带明确单元间距的铣槽拼板 -> 填充 unit_spacing 供 panel_spacing 规则检查
-    if stamp_on or min_sp > 1e-6:
+    if stamp_on or any(sp > 1e-6 for sp in spacings):
         return {
             "is_panel": True,
             "unit_spacing": min_sp,
@@ -1070,6 +1070,18 @@ def _extract_panel_board_fields(res: StaticResult) -> dict:
 
     # 无邮票孔、零间距且多行/多列 -> V-CUT 拼板，自动推导单板边缘 V-CUT 切割线
     if rows > 1 or cols > 1:
+        # 夹持尺寸取整个零间距阵列。切割线及铜图元坐标仍在单元板局部坐标系。
+        def rail(key: str) -> float:
+            block = p.get(key)
+            if not isinstance(block, dict) or not block.get("on"):
+                return 0.0
+            if type(block.get("sideHeight")) not in (int, float):
+                raise ValueError(f"缺少有效的 PANELIZE 工艺边 {key}.sideHeight")
+            value = mil(block["sideHeight"])
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"无效的 PANELIZE 工艺边 {key}")
+            return value
+
         vcut_lines: list[list] = []
         if cols > 1 and res.width_mm > 0:
             vcut_lines.append(["v", 0.0])
@@ -1082,6 +1094,11 @@ def _extract_panel_board_fields(res: StaticResult) -> dict:
             "vcut_enabled": True,
             "vcut_lines": vcut_lines,
         }
+        if res.board_ok and rows > 0 and cols > 0:
+            out["vcut_panel_mm"] = [
+                round(cols * res.width_mm + 2 * rail("verticalSize"), 4),
+                round(rows * res.height_mm + 2 * rail("horizontalSize"), 4),
+            ]
         if isinstance(p.get("vcutTabWidths"), list):
             out["vcut_tab_widths"] = [round(mil(v), 4) for v in p["vcutTabWidths"]]
         return out
