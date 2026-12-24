@@ -169,7 +169,7 @@ class TestRotatedPadBoardEdgeOBB:
 class TestUnattendedFixClosedLoop:
     """无人闭环 `dfm-guard fix --project ... --out ...` 端到端实测。"""
 
-    def test_fix_command_writes_valid_copy_and_rescans_disk_diff(self, tmp_path, capsys):
+    def test_fix_command_writes_valid_copy_and_rescans_disk_diff(self, tmp_path, capsys, simulated_format_pass):
         proj_dir = tmp_path / "src_proj"
         pcb_dir = proj_dir / "pcb"
         pcb_dir.mkdir(parents=True)

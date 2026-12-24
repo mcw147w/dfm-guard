@@ -90,7 +90,7 @@ class TestProjectWriter:
         res = write_fixes_to_project(src, out, [], overwrite=True)
         assert res.project_path.exists()
 
-    def test_cli_scan_apply_write_project(self, tmp_path, capsys):
+    def test_cli_scan_apply_write_project(self, tmp_path, capsys, simulated_format_pass):
         src = _make_sample_project(tmp_path)
         snap = tmp_path / "snap.json"
         snap.write_text(
@@ -125,7 +125,7 @@ REFERENCE = (Path(__file__).resolve().parents[1]
              / "third_party/aidileide/case4-4layer-294part-audit/board")
 
 
-def test_writeback_passes_official_format_validate(tmp_path):
+def test_writeback_passes_official_format_validate(tmp_path, official_cli):
     """在真实官方 4 层参考板上写回过孔外径微调，验证官方 format validate 零新增错误。"""
     from dfm_agent.validate import compare
 
@@ -146,5 +146,4 @@ def test_writeback_passes_official_format_validate(tmp_path):
 
     orig_epcb = next(REFERENCE.rglob("*.epcb2"))
     cmp_res = compare(orig_epcb, wb.epcb2_files[0])
-    if cmp_res.available:
-        assert cmp_res.clean, cmp_res.summary()
+    assert cmp_res.passed, cmp_res.summary()

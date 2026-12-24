@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, apply_physics_overrides, load_config, parse_net_value_pairs
-from .extractor import ExtractError, LcedaCli, load_geometry
+from .extractor import ExtractError, LcedaCli, load_geometry, require_scan_input
 from .pipeline import run_with_fixes
 from .reporter import write_fix_run, write_html, write_json
 from .scanner import available_rules, scan
@@ -136,6 +136,7 @@ def _build_parser() -> argparse.ArgumentParser:
     fx.add_argument("--profile", default=None, help="内置嘉立创工艺预设")
     fx.add_argument("--overwrite", action="store_true", help="允许覆盖已存在的输出工程目录")
     fx.add_argument("--json", action="store_true", help="输出结构化 JSON")
+    fx.add_argument("--exe", default=None, help="官方格式校验器路径（优先于 LCEDA_EXE）")
     fx.add_argument("--quiet", action="store_true", help="静默模式")
 
     # ---- diff（改板前后对比）----
@@ -315,6 +316,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--drill", metavar="DRL", default=None, help="导出标准 Excellon 2 公制 NC 钻孔文件（定位孔 + STAMP 邮票孔）")
     mp.add_argument("--pack-zip", metavar="ZIP", default=None, help="打包工艺参考包 ZIP（DXF + GKO 机械边框 + DRL 钻孔 + 交互 HTML + SHA-256 校验清单，不含铜层 Gerber）")
     mp.add_argument("--json", action="store_true")
+    mp.add_argument("--exe", default=None, help="官方格式校验器路径（优先于 LCEDA_EXE）")
 
     # ---- mcp（零依赖 stdio MCP Server）----
     sub.add_parser(
@@ -404,6 +406,9 @@ def _merge_cli_physics(cfg: dict, args: argparse.Namespace) -> dict:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
+    if getattr(args, "write_project", None) and not getattr(args, "apply", False):
+        print("[参数错误] --write-project 必须配合 --apply", file=sys.stderr)
+        return 2
     try:
         cfg = _merge_cli_physics(
             load_config(args.config, profile=getattr(args, "profile", None)),
@@ -415,6 +420,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
     try:
         geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+        require_scan_input(geo)
     except ExtractError as exc:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
@@ -456,13 +462,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 return 4
 
             from .validate import compare
-            try:
-                orig_epcb = wb_res.orig_epcb2
-                gen_epcb = wb_res.target_epcb2 or wb_res.epcb2_files[0]
-                if orig_epcb is not None:
-                    wb_check = compare(orig_epcb, gen_epcb)
-            except IndexError:
-                pass
+            wb_check = compare(wb_res.orig_epcb2, wb_res.target_epcb2, exe=args.exe)
 
         det_apply = bool(getattr(args, "deterministic", False))
         fail_on_apply = getattr(args, "fail_on", "fatal") or "fatal"
@@ -519,9 +519,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 payload["baseline_gate"] = apply_baseline_gate
             if wb_res is not None:
                 payload["writeback"] = wb_res.to_dict()
-                payload["writeback_validation"] = (
-                    wb_check.to_dict() if wb_check else None
-                )
+                payload["writeback_validation"] = wb_check.to_dict()
+                payload["ok"] = wb_check.passed and apply_gate_rc == 0
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         elif not getattr(args, "quiet", False):
             s = run.summary()
@@ -546,20 +545,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 print(f"  新工程  : {wb_res.project_path}")
                 print(f"  已落盘  : {len(wb_res.written)} 条（顶层 LINE/VIA/独立PAD/PANELIZE）")
                 print(f"  待人工  : {len(wb_res.deferred)} 条（封装库内部焊盘或人工确认项）")
-                if wb_check is not None:
-                    if not wb_check.available:
-                        print(f"  官方校验: 未执行（{wb_check.reason}）")
-                    elif wb_check.clean:
-                        print(f"  ✅ 官方格式校验通过：{wb_check.summary()}")
-                    else:
-                        print(f"  ⛔ 官方格式校验新增问题：{wb_check.summary()}")
+                print(f"  官方格式校验: {wb_check.summary()}")
             else:
                 _print_scope_notice()
-            if run.clean:
+            if wb_check is not None and not wb_check.passed:
+                print("写回副本未通过校验门禁，请勿用于生产。")
+            elif run.clean:
                 print("\n✅ 修复后无致命违例，可进入下单前人工复核。")
             else:
                 print(f"\n⚠ 仍有 {run.after.fatal_count} 条致命违例，需人工处理。")
-        if wb_check is not None and wb_check.available and not wb_check.clean:
+        if wb_check is not None and not wb_check.passed:
             return 1
         return apply_gate_rc
 
@@ -777,6 +772,7 @@ def cmd_ci(args: argparse.Namespace) -> int:
         return 2
     try:
         geo = load_geometry(project=args.project, snapshot=args.geometry, exe=args.exe)
+        require_scan_input(geo)
     except ExtractError as exc:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
@@ -1319,6 +1315,9 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         solve_grid,
     )
 
+    if args.generate and (not args.project or args.yin_yang):
+        print("[参数错误] --generate 仅支持 --project 的规则阵列", file=sys.stderr)
+        return 2
     geo = None
     # 若提供了离线几何快照，直接加载完整几何以启用板边 DFM 联动预检；否则走快速板框路径
     try:
@@ -1358,6 +1357,13 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         rail=args.rail, spacing=spacing, cut=cut,
         allow_rotate=not args.generate,  # PANELIZE 按源板朝向重复，不旋转源板图元。
     )
+
+    if args.generate:
+        import math
+        if (not all(math.isfinite(x) for x in (spec.max_w, spec.max_h, spec.rail, spec.spacing, args.thickness))
+                or args.thickness <= 0 or spec.spacing < 0 or spec.validate()):
+            print("[参数错误] 写回尺寸、间距、工艺边或板厚无效", file=sys.stderr)
+            return 2
 
     if getattr(args, "yin_yang", False):
         from .yinyang import render_yin_yang_html, solve_yin_yang
@@ -1497,29 +1503,26 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     if args.generate and result.ok:
         from .panel_project import PanelGenError, generate_panel_project
-        src = args.project
-        if not src:
-            print("[生成需 --project] 生成拼板工程需要源工程路径（.eprj3），"
-                  "仅给 --geometry 无法复制工程", file=sys.stderr)
-        else:
-            try:
-                gen_path = generate_panel_project(
-                    src, args.generate, result, spec,
-                    overwrite=getattr(args, "overwrite", False),
-                )
-            except PanelGenError as exc:
-                print(f"[生成失败] {exc}", file=sys.stderr)
+        src = Path(args.project)
+        try:
+            gen_path = generate_panel_project(
+                src, args.generate, result, spec, thickness_mm=args.thickness,
+                overwrite=getattr(args, "overwrite", False),
+            )
+        except PanelGenError as exc:
+            print(f"[生成失败] {exc}", file=sys.stderr)
+        if gen_path and not args.no_validate:
+            from .validate import compare
+            src_root = src.parent if src.is_file() else src
+            boards = list(src_root.rglob("*.epcb2"))
+            orig = boards[0] if len(boards) == 1 else None
+            dest = Path(args.generate) / orig.relative_to(src_root) if orig else None
+            gen_check = compare(orig, dest, exe=args.exe)
 
-            # 生成后用官方 format validate 自校验
-            if gen_path and not getattr(args, "no_validate", False):
-                from .validate import compare
-                src_root = Path(src).parent if Path(src).is_file() else Path(src)
-                try:
-                    orig_epcb = next(Path(src_root).rglob("*.epcb2"))
-                    gen_epcb = next(Path(args.generate).rglob("*.epcb2"))
-                    gen_check = compare(orig_epcb, gen_epcb)
-                except StopIteration:
-                    pass
+    skipped = bool(gen_path and args.no_validate)
+    ok = result.ok
+    if args.generate:
+        ok = ok and bool(gen_path) and (skipped or (gen_check is not None and gen_check.passed))
 
     # ---- JSON 输出 ----
     if args.json:
@@ -1552,14 +1555,13 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             "gerber_export": gerber_export_path,
             "drill_export": drill_export_path,
             "fab_package_zip": fab_zip_path,
+            "ok": ok,
+            "validation_skipped": skipped,
             "generated": str(gen_path) if gen_path else None,
             "generated_validation": gen_check.to_dict() if gen_check else None,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
-        # 生成后校验不干净 -> 退出码 1
-        if (args.generate and not gen_path) or (gen_check is not None and not gen_check.clean):
-            return 1
-        return 0 if result.ok else 1
+        return 0 if ok else 1
 
     # ---- 终端输出 ----
     from .terminal_ui import Term, render_panel_plan
@@ -1588,30 +1590,14 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         print()
 
     if gen_path:
-        print(f"  ✅ 拼板工程已生成: {gen_path}")
-        print(f"     用 lceda-pro 打开该 .eprj3 即可看到拼板配置（行列已写入）")
-        print()
-        if gen_check is not None:
-            if not gen_check.available:
-                print(f"  ⚠ 官方格式校验未执行：{gen_check.reason}")
-                print()
-            elif gen_check.clean:
-                print(f"  ✅ 官方格式校验通过（不新增问题）")
-                print(f"     {gen_check.summary()}")
-                print()
-            else:
-                print(f"  ⛔ 官方格式校验发现新增问题，请勿直接下单")
-                print(f"     {gen_check.summary()}")
-                if gen_check.new_codes:
-                    print(f"     新增错误码: {sorted(gen_check.new_codes)}")
-                print()
+        print(f"  拼板工程副本: {gen_path}")
+        if skipped:
+            print("  官方格式未校验（--no-validate）")
+        elif gen_check is not None:
+            print(f"  官方格式校验: {gen_check.summary()}")
     elif args.generate:
-        print("  ⚠ 未生成拼板工程（见上方错误）")
-        print()
-
-    if (args.generate and not gen_path) or (gen_check is not None and not gen_check.clean):
-        return 1
-    return 0 if result.ok else 1
+        print("  未生成拼板工程（见上方错误）")
+    return 0 if ok else 1
 
 
 def cmd_mix_panel(args: argparse.Namespace) -> int:
@@ -1631,6 +1617,9 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
 
     proj_specs = getattr(args, "project_board", None) or []
     dim_specs = getattr(args, "board", None) or []
+    if dim_specs and (proj_specs or args.generate):
+        print("[参数错误] --board 不能与 --project-board 或 --generate 混用", file=sys.stderr)
+        return 2
     if not proj_specs and not dim_specs:
         print("[参数错误] 必须提供至少一个 --board 或 --project-board", file=sys.stderr)
         return 2
@@ -1678,7 +1667,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
                 print(f"[混拼工程生成失败] {exc}", file=sys.stderr)
                 return 4
             res = gen_res.packing
-            gen_val = validate_file(gen_res.epcb2_path)
+            gen_val = validate_file(gen_res.epcb2_path, exe=args.exe)
         else:
             from .multi_panel import BoardItem
             from .multi_panel_project import attach_multi_panel_edge_dfm
@@ -1741,11 +1730,11 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         payload["fab_package_zip"] = fab_zip_path
         if gen_res is not None:
             payload["generated_project"] = gen_res.to_dict()
-            payload["generated_validation"] = gen_val.to_dict() if gen_val else None
+            payload["packing_ok"] = res.ok
+            payload["ok"] = res.ok and gen_val.passed
+            payload["generated_validation"] = gen_val.to_dict()
         print(json.dumps(payload, ensure_ascii=False, indent=2))
-        if gen_val is not None and gen_val.available and gen_val.errors > 0:
-            return 1
-        return 0 if res.ok else 1
+        return 0 if payload["ok"] else 1
 
     if not res.ok:
         print(f"[混拼失败] {res.reason}", file=sys.stderr)
@@ -1764,11 +1753,9 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     if len({pl.name for pl in res.placements}) >= 2:
         print("  ⚠ 嘉立创国内站提示：多款不同设计混拼通常触发多款拼板工程费，不享受 100×100mm 5元/免费单款特价，实际以下单系统报价为准。")
     if gen_res is not None:
-        print(f"  ✅ 多板混拼实体工程已生成: {gen_res.project_path}")
+        print(f"  多板混拼实体工程副本: {gen_res.project_path}")
         print(f"     合并子板 {gen_res.merged_boards} 块 | 去重内嵌封装/符号文档 {gen_res.embedded_docs_count} 个")
-        if gen_val is not None and gen_val.available:
-            mark = "✅" if gen_val.errors == 0 else "⛔"
-            print(f"  {mark} 官方格式校验: ok={gen_val.ok} errors={gen_val.errors} warnings={gen_val.warnings}")
+        print(f"  官方格式校验: {gen_val.summary()}")
     if html_path:
         print(f"  📊 多板混拼 SVG 报告: {html_path}")
     if dxf_path:
@@ -1779,7 +1766,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
         print(f"  🔩 Excellon NC 钻孔文件: {drill_path}")
     if fab_zip_path:
         print(f"  📦 一键板厂下单工艺包 ZIP: {fab_zip_path}")
-    if gen_val is not None and gen_val.available and gen_val.errors > 0:
+    if gen_val is not None and not gen_val.passed:
         return 1
     return 0
 
@@ -1803,6 +1790,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
 
     try:
         geo = load_board_any(args.geometry) if args.geometry else load_board_any(src_proj)
+        require_scan_input(geo)
     except (FileNotFoundError, ValueError, ExtractError) as exc:
         print(f"[加载失败] {exc}", file=sys.stderr)
         return 3
@@ -1818,14 +1806,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
         return 4
 
     # 官方格式校验（严格比对被写回的目标板 orig_epcb2 vs target_epcb2，防止多板工程跨板错位）
-    wb_check = None
-    try:
-        orig_epcb = wb_res.orig_epcb2
-        gen_epcb = wb_res.target_epcb2 or wb_res.epcb2_files[0]
-        if orig_epcb is not None:
-            wb_check = validate_compare(orig_epcb, gen_epcb)
-    except IndexError:
-        pass
+    wb_check = validate_compare(wb_res.orig_epcb2, wb_res.target_epcb2, exe=args.exe)
 
     # 生成可交互板面定位与修复明细报告 fix_report.html
     from .fix_report import write_fix_report_html
@@ -1845,7 +1826,8 @@ def cmd_fix(args: argparse.Namespace) -> int:
         "fix_run": run.summary(),
         "action_breakdown": run.action_breakdown,
         "writeback": wb_res.to_dict(),
-        "official_validate": wb_check.to_dict() if wb_check else None,
+        "ok": wb_check.passed and disk_diff.introduced_fatal == 0,
+        "official_validate": wb_check.to_dict(),
         "disk_rescan_diff": disk_diff.to_dict(),
     }
     summary_path = out_root / "fix_summary.json"
@@ -1855,17 +1837,14 @@ def cmd_fix(args: argparse.Namespace) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     elif not getattr(args, "quiet", False):
         s = run.summary()
-        print(f"无人闭环完成: {src_proj} -> {wb_res.project_path}")
+        print(f"修复副本: {src_proj} -> {wb_res.project_path}")
         print(f"  事务修复  : 应用 {s['applied']} 条 / 回滚转人工 {s['skipped']} 条 / 新增回归 {s['regressions']} 条")
         print(f"  工程写回  : 落盘 {len(wb_res.written)} 条 / 待人工 {len(wb_res.deferred)} 条")
-        if wb_check is not None:
-            print(f"  官方校验  : {'通过 ' + wb_check.summary() if (wb_check.available and wb_check.clean) else (wb_check.reason if not wb_check.available else '新增错误 ' + wb_check.summary())}")
+        print(f"  官方格式校验: {wb_check.summary()}")
         print(f"  磁盘复扫  : verdict={disk_diff.verdict} (已解决 -{len(disk_diff.resolved)} / 新增 +{len(disk_diff.introduced)})")
         print(f"  双报告输出: {diff_html} | {summary_path}")
 
-    if wb_check is not None and wb_check.available and not wb_check.clean:
-        return 1
-    return 1 if disk_diff.introduced_fatal > 0 else 0
+    return 0 if payload["ok"] else 1
 
 
 def cmd_diff(args: argparse.Namespace) -> int:

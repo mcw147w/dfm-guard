@@ -86,7 +86,7 @@ class TestBaselineGateAndSarifSuppression:
 class TestMultiActionProjectWritebackAndFixReport:
     """真工程多类动作落盘写回（>=4 类）+ 可交互板面定位报告 fix_report.html。"""
 
-    def test_four_distinct_writeback_actions_and_interactive_html(self, tmp_path, capsys):
+    def test_four_distinct_writeback_actions_and_interactive_html(self, tmp_path, capsys, simulated_format_pass):
         proj = tmp_path / "multi_act_proj"
         (proj / "pcb").mkdir(parents=True)
         eprj = proj / "board.eprj3"

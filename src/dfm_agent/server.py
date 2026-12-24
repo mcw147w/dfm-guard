@@ -28,7 +28,7 @@ from .anthropic_guard import (
 from .clustering import cluster
 from .config import apply_physics_overrides, available_profiles, load_config
 from .epcb2 import MM_PER_MIL
-from .extractor import load_geometry
+from .extractor import load_geometry, require_scan_input
 from .local_context import extract_scan_contexts
 from .multi_panel import (
     BoardItem,
@@ -190,6 +190,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             profile = payload.get("profile") or None
             cfg = apply_physics_overrides(load_config(None, profile=profile), payload)
             geo = _load_any_geometry(geo_path)
+            require_scan_input(geo)
             origin_mil = geo.canvas_origin_mil
             if payload.get("apply_fixes"):
                 run = run_with_fixes(geo, cfg=cfg)
@@ -452,11 +453,19 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             if issues:
                 raise ValueError("，".join(issues))
             packing = _make_uniform_packing(board.width, board.height, rows, cols, False, spec)
-            result = generate_panel_project(pp, dest, packing, spec)
+            result = generate_panel_project(
+                pp, dest, packing, spec, thickness_mm=payload.get("thickness_mm", 1.6),
+            )
             from .validate import compare
             validation = compare(boards[0], dest / boards[0].relative_to(root))
-            ok = validation.clean or not validation.available
-            return _json_resp(HTTPStatus.OK, {
+            ok = validation.passed
+            status = {
+                "unavailable": HTTPStatus.SERVICE_UNAVAILABLE,
+                "execution_failed": HTTPStatus.BAD_GATEWAY,
+                "failed": HTTPStatus.UNPROCESSABLE_ENTITY,
+                "passed": HTTPStatus.OK,
+            }[validation.status]
+            return _json_resp(status, {
                 "ok": ok, "result": str(result), "validation": validation.to_dict(),
                 **({} if ok else {"error": validation.summary()}),
             })

@@ -47,7 +47,7 @@ from .cost import compare_fab_matrix
 from .smt_audit import audit_smt_readiness
 from .clustering import cluster
 from .config import apply_physics_overrides, load_config
-from .extractor import load_board_size, load_geometry
+from .extractor import load_board_size, load_geometry, require_scan_input
 from .multi_panel import (
     BoardItem,
     render_multi_panel_html,
@@ -285,6 +285,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
+                    "thickness_mm": {"type": "number", "default": 1.6},
                     "overwrite": {"type": "boolean", "default": False},
                 },
                 "required": ["source_project", "out_dir"],
@@ -358,7 +359,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "validate_epcb2",
-            "description": "调用官方 lceda-pro format validate 校验单个 .epcb2 或比对修改前后的问题增量。",
+            "description": "校验单个 .epcb2 或比较前后问题。按 status 判断，failed 是有效负面结果，clean 仅表示无新增。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -442,6 +443,7 @@ def _load_any_geometry(path_str: str | Path):
 def _call_dfm_scan(args: dict[str, Any]) -> dict[str, Any]:
     geo_path = _resolve_input_path(args["geometry_path"])
     geo = _load_any_geometry(str(geo_path))
+    require_scan_input(geo)
     cfg = apply_physics_overrides(load_config(None, profile=args.get("profile")), args)
     det = bool(args.get("deterministic", True))
     if args.get("apply_fixes"):
@@ -666,6 +668,8 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
         allow_rotate=False,  # PANELIZE 的规则阵列无法表达旋转或混排行。
     )
     issues = spec.validate()
+    if spacing < 0:
+        issues.append("间距不能为负")
     if issues:
         raise ValueError("，".join(issues))
     res = solve_grid(bw, bh, spec)
@@ -673,10 +677,12 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"单板拼板不可行: {res.reason}")
     gen_path = generate_panel_project(
         str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
+        thickness_mm=args.get("thickness_mm", 1.6),
     )
     src_root = src.parent if src.is_file() else src
-    orig_epcb = next(src_root.rglob("*.epcb2"))
-    gen_epcb = Path(out_dir) / orig_epcb.relative_to(src_root)
+    boards = list(src_root.rglob("*.epcb2"))
+    orig_epcb = boards[0] if len(boards) == 1 else None
+    gen_epcb = Path(out_dir) / orig_epcb.relative_to(src_root) if orig_epcb else None
     val = validate_compare(orig_epcb, gen_epcb).to_dict()
     return {"generated": str(gen_path), "validation": val}
 
@@ -707,6 +713,7 @@ def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
 
 def _call_dfm_writeback_project(args: dict[str, Any]) -> dict[str, Any]:
     geo = _load_any_geometry(args["geometry_path"])
+    require_scan_input(geo)
     cfg = load_config(None)
     run = run_with_fixes(geo, cfg=cfg)
     src = _resolve_input_path(args["source_project"])
@@ -986,12 +993,21 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
         try:
             _validate_input(arguments, _INPUT_SCHEMAS[name])
             data = handler(arguments)
+            # 查询可以正常返回有效的负面结论。写回和生成必须通过校验门禁。
+            is_error = False
+            if name == "validate_epcb2":
+                is_error = data.get("status") not in ("passed", "failed")
+            elif name in ("dfm_writeback_project", "panelize_generate_project", "panelize_merge_projects"):
+                is_error = data["validation"].get("status") != "passed"
+                data["ok"] = not is_error
+                if is_error:
+                    data["error"] = data["validation"]["summary"]
             return _ok({
                 "content": [{
                     "type": "text",
                     "text": json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False),
                 }],
-                "isError": False,
+                "isError": is_error,
             })
         except Exception as exc:
             return _ok({
