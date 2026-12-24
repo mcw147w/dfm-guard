@@ -22,6 +22,8 @@ async function openPanel({native = true, offline = false} = {}) {
   async function request(channel, url, method, body) {
     calls.push({channel, url, method, body:body && JSON.parse(body)});
     if (state.offline) throw new Error(native ? 'permission denied' : 'connection refused');
+    if (url.endsWith('/api/health') && state.healthReply) return state.healthReply();
+    if (url.endsWith('/api/boards') && state.boardsReply) return state.boardsReply();
     if (url.endsWith('/api/health')) return {json:async () => ({
       ok:true, service:'dfm-guard', version:'0.7.3', rules_count:15,
     })};
@@ -457,3 +459,77 @@ test('missing location is not the origin, while real zero and raw mil remain usa
   assert.match(hints[0], /无法按坐标定位/);
   assert.deepEqual(actions, [-120,180]);
 });
+
+// Health and board-list RPCs use independent deferred responses, not timer delays.
+const healthReply = version => ({ok:true, service:'dfm-guard', version, rules_count:15});
+const boardsReply = name => ({ok:true, boards:[{label:name, path:name+'.epcb2'}]});
+const transport = data => ({ok:true, status:200, json:async()=>data});
+const deferredTransport = reply => ({ok:true, status:200, json:()=>reply.promise});
+
+for (const native of [true, false]) {
+  const channel = native ? 'host' : 'fetch';
+  test(channel+' reconnect ordering: only newest health result wins', async () => {
+    for (const outcome of ['old-reject','old-success-late','old-error']) {
+      const {state, field, panel, calls} = await openPanel({native});
+      const older = Promise.withResolvers();
+      state.healthReply = () => deferredTransport(older);
+      const first = panel.checkHealth();
+      const latestOffline = outcome === 'old-success-late';
+      state.healthReply = () => {
+        if (latestOffline) throw new Error('latest offline');
+        return transport(healthReply('0.7.3-new'));
+      };
+      state.boardsReply = () => transport(boardsReply('new-board'));
+      assert.equal(await panel.checkHealth(), !latestOffline);
+      const status = field('status').innerHTML, listing = field('boardPreset').innerHTML;
+      const boardCalls = calls.filter(c=>c.url.endsWith('/api/boards')).length;
+      assert.match(status, latestOffline ? /未连接/ : /在线 v0\.7\.3-new/);
+      if (outcome === 'old-reject') older.reject(new Error('obsolete'));
+      else older.resolve(outcome === 'old-success-late' ? healthReply('0.7.3-old') : {ok:false,error:'obsolete'});
+      await first;
+      assert.equal(field('status').innerHTML, status);
+      assert.equal(field('boardPreset').innerHTML, listing);
+      assert.equal(calls.filter(c=>c.url.endsWith('/api/boards')).length, boardCalls);
+    }
+  });
+
+  test(channel+' board list ordering: obsolete success and rejection cannot repopulate the list', async () => {
+    for (const outcome of ['old-success','old-reject','new-offline']) {
+      const {state, field, panel} = await openPanel({native});
+      const older = Promise.withResolvers(), started = Promise.withResolvers();
+      state.boardsReply = () => { started.resolve(); return deferredTransport(older); };
+      const first = panel.checkHealth();
+      await started.promise;
+      if (outcome === 'new-offline') state.healthReply = () => { throw new Error('latest offline'); };
+      state.boardsReply = () => transport(boardsReply('new-board'));
+      await panel.checkHealth();
+      const status = field('status').innerHTML, listing = field('boardPreset').innerHTML;
+      if (outcome === 'old-reject') older.reject(new Error('obsolete'));
+      else older.resolve(boardsReply('obsolete-board'));
+      await first;
+      assert.equal(field('status').innerHTML, status);
+      assert.equal(field('boardPreset').innerHTML, listing);
+      field('boardPreset').value = '0';
+      panel.applyPreset();
+      assert.equal(field('geoPath').value, outcome === 'new-offline' ? 'synthetic.json' : 'new-board.epcb2');
+    }
+  });
+
+  test(channel+' overlapping board refresh: newest list and empty failure cache win', async () => {
+    for (const latestFailure of [false,true]) {
+      const {state, field, panel} = await openPanel({native});
+      const old = Promise.withResolvers();
+      state.boardsReply = () => deferredTransport(old);
+      const first = panel.loadBoards();
+      state.boardsReply = () => latestFailure ? transport({ok:false,error:'latest failed'}) : transport(boardsReply('new-board'));
+      await panel.loadBoards();
+      const listing = field('boardPreset').innerHTML;
+      old.resolve(boardsReply('old-board'));
+      await first;
+      assert.equal(field('boardPreset').innerHTML, listing);
+      field('boardPreset').value = '0';
+      panel.applyPreset();
+      assert.equal(field('geoPath').value, latestFailure ? 'synthetic.json' : 'new-board.epcb2');
+    }
+  });
+}

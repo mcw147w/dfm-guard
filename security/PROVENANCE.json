@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 85,
-  "root_sha256": "276922ddc505010f4dea0bfc2e538c0fae02bfc562e2322b71c196c728509c13",
+  "root_sha256": "c078814d7107fdca25ac650309f761141030a6f7363cd80bc85258e1e67439cc",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -79,8 +79,8 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/iframe/panel.html",
-      "sha256": "9fbc0da8d4a9ff622fb303e484260b5233252bdbd2f2b00a69e771cbca96dacf",
-      "bytes_lf": 36371
+      "sha256": "51f3cf6e9c65cd7320459d63584314bd560277adf9183c4751768f478e7bcc7a",
+      "bytes_lf": 37250
     },
     {
       "path": "extensions/lceda-dfm-guard/package.json",
@@ -199,8 +199,8 @@
     },
     {
       "path": "src/dfm_agent/_bundled/panel.html",
-      "sha256": "9fbc0da8d4a9ff622fb303e484260b5233252bdbd2f2b00a69e771cbca96dacf",
-      "bytes_lf": 36371
+      "sha256": "51f3cf6e9c65cd7320459d63584314bd560277adf9183c4751768f478e7bcc7a",
+      "bytes_lf": 37250
     },
     {
       "path": "src/dfm_agent/anthropic_guard.py",

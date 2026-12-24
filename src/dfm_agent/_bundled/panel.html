@@ -155,6 +155,8 @@ const BRIDGE = (function () {
 let presetBoards = [];
 let lastViolations = [];
 let boardRevision = 0;
+let healthNumber = 0;
+let boardListNumber = 0;
 let scanNumber = 0;
 let smtNumber = 0;
 let multiNumber = 0;
@@ -265,11 +267,24 @@ async function bridgeRequest(path, options) {
   return d;
 }
 
-async function loadBoards() {
+function clearBoardChoices(message) {
+  presetBoards = [];
   const sel = document.getElementById('boardPreset');
   if (!sel) return;
+  sel.value = '';
+  sel.innerHTML = `<option value="">${esc(message)}</option>`;
+}
+
+async function loadBoards(healthRequest = healthNumber) {
+  if (healthRequest !== healthNumber) return;
+  const sel = document.getElementById('boardPreset');
+  if (!sel) return;
+  const request = ++boardListNumber;
+  const current = () => request === boardListNumber && healthRequest === healthNumber;
+  clearBoardChoices('正在获取板列表，请稍候…');
   try {
     const d = await bridgeRequest('/api/boards');
+    if (!current()) return;
     if (d.ok === true && Array.isArray(d.boards)) {
       presetBoards = d.boards;
       const prompt = d.boards.length ? '选择真板或案例一键填入' : '未发现板文件，请手动填写路径';
@@ -278,7 +293,7 @@ async function loadBoards() {
       return;
     }
   } catch (e) {}
-  sel.innerHTML = '<option value="">无法获取板列表，请手动填写路径</option>';
+  if (current()) clearBoardChoices('无法获取板列表，请手动填写路径');
 }
 
 function detachPreset() {
@@ -345,18 +360,27 @@ function showTab(tab) {
 }
 
 async function checkHealth() {
+  const request = ++healthNumber;
+  // A new connection probe also invalidates any previous board-list fetch.
+  ++boardListNumber;
+  const current = () => request === healthNumber;
   const st = document.getElementById('status');
+  st.textContent = '正在检查本地轻桥…';
+  clearBoardChoices('正在检查轻桥连接，请稍候…');
   try {
     const d = await bridgeRequest('/api/health');
+    if (!current()) return false;
     if (d.ok === true) {
       st.innerHTML = `<span class="dot ok"></span>在线 v${esc(d.version)} (${d.rules_count} 规则)`;
       enableBoardMemory(d.service);
-      await loadBoards();
-      return true;
+      await loadBoards(request);
+      return current();
     }
   } catch (e) {}
+  if (!current()) return false;
+  ++boardListNumber;
   st.innerHTML = '<span class="dot err"></span>未连接 · 请检查 <code>dfm-guard serve</code> 和本地网络权限';
-  document.getElementById('boardPreset').innerHTML = '<option value="">请先启动本地轻桥并点击“重连”</option>';
+  clearBoardChoices('请先启动本地轻桥并点击“重连”');
   return false;
 }
 
