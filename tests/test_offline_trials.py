@@ -136,3 +136,71 @@ def test_invalid_trial_rejected(trial, change):
     put(trial, data)
     with pytest.raises(ValueError):
         model.score(trial)
+
+
+def modern(pair):
+    a, b = [dict(row, test_mode="full", qty=100, shipping_fen=None, tax_fen=None,
+                 other_fen=None, stencil_fen=None, evidence=None, width_mm=37.08, height_mm=28.45)
+            for row in pair]
+    a.update(cut="single", rows=1, columns=1, panels=100, fabrication_fen=20042)
+    b.update(cut="vcut", rows=3, columns=2, panels=20, fabrication_fen=10667)
+    return a, b
+
+
+def group(tmp_path, data):
+    path = tmp_path / "q.json"
+    put(path, {"pairs": [data]})
+    return quotes.compare(path)["groups"][0]
+
+
+def test_prequote_surplus_and_unknown_fees(tmp_path, pair):
+    a, b = modern(pair)
+    row = group(tmp_path, [a, b])
+    single, panel = row["alternatives"]
+    assert row["claim_tier"] == "parameter_prequote_only" and row["known_delta_fen"] == 9375
+    assert not row["same_delivery_qty"] and "totals_fen" not in row
+    assert single["rail_mm"] == 0 and panel["requested_qty"] == 100
+    assert panel["delivered_qty"] == 120 and panel["surplus_pieces"] == 20
+    assert (panel["per_requested_piece_fen"], panel["per_delivered_piece_fen"]) == (107, 89)
+    assert set(panel["unknown_fees"]) == {"shipping_fen", "tax_fen", "other_fen", "stencil_fen"}
+    b.update(cut="stamp", spacing_mm=2)
+    assert group(tmp_path, [a, b])["alternatives"][1]["panel_mm"] == [86.16, 99.35]
+
+
+@pytest.mark.parametrize("bad", [{"spacing_mm": 1}, {"rail_mm": 0}, {"delivered_qty": 100},
+                                 {"test_mode": "sampling"}, {"test_mode": None}, {"panels": 16},
+                                 {"cut": "stamp"}, {"stencil_fen": False}])
+def test_invalid_extended_quote(tmp_path, pair, bad):
+    a, b = modern(pair)
+    with pytest.raises(ValueError):
+        group(tmp_path, [a, dict(b, **bad)])
+
+
+def test_verified_requires_receipts_and_surcharges(tmp_path, pair):
+    for i, q in enumerate(pair):
+        raw = b"%PDF-1.7 synthetic fixture " + bytes([i])
+        path = tmp_path / f"{i}.pdf"
+        path.write_bytes(raw)
+        q.update(test_mode="full", stencil_fen=0, surcharges_verified=True,
+                 evidence={"path": path.name, "sha256": digest(raw)})
+    assert group(tmp_path, pair)["claim_tier"] == "verified_landed_quote"
+    for missing in ({"surcharges_verified": False}, {"tax_fen": None}, {"evidence": None},
+                    {"evidence": put(tmp_path / "text.pdf", {"synthetic": True})}):
+        assert group(tmp_path, [pair[0], dict(pair[1], **missing)])["claim_tier"] == quotes.PREQUOTE
+
+
+@pytest.mark.parametrize("sets", [5, 10, 30])
+def test_multi_bundle_locks_members_and_test_mode(tmp_path, pair, sets):
+    a, b = modern(pair)
+    singles = [dict(a, qty=sets, panels=sets, board_revision=k, fabrication_fen=100) for k in "ABC"]
+    merged = dict(b, width_mm=47.08, height_mm=83.41, qty=3*sets, rows=1, columns=1,
+                  panels=sets, fabrication_fen=200)
+    data = dict(mode="multi_bundle", singles=singles, merged=merged, members=list("ABC"))
+    row = group(tmp_path, data)
+    assert row["known_delta_fen"] == 100 and row["requested_sets"] == row["delivered_sets"] == sets
+    assert row["same_delivery_qty"] and row["alternatives"][0]["delivered_qty"] == 3*sets
+    with pytest.raises(ValueError):
+        group(tmp_path, dict(data, members=list("ABD")))
+    singles[1]["test_mode"] = "sampling"
+    with pytest.raises(ValueError, match="test_mode"):
+        group(tmp_path, data)

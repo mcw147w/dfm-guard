@@ -30,6 +30,10 @@ pricing/estimates.json 只估算板材费用。单价来自仓库内置参数。
 python -B scripts/compare_quotes.py --quotes out/try-01/pricing/quotes.json
 ```
 
+旧模板仍可用于历史小计。新记录在每笔订单增加 `test_mode`（full 或 sampling）、`stencil_fen`、`surcharges_verified` 和 `cut`。单板 single 为 1×1、无边，张数等于需求。vcut 零间距，stamp 另填正数 `spacing_mm`，两种拼板四边各 5 mm。保留 `qty` 或使用 `requested_qty`，实际交付按张数和拼数验证。单价按需求和交付分别四舍五入到分。不同测试方式拒比。除制作费外的未知费用逐项填 null。仅全部已知、工艺附加费已确认且有独立带摘要的 PDF、PNG 或 JPEG 凭据才标为 verified_landed_quote。工具只核对文件头与哈希，仍需人工审核报价内容。其余只比较已知小计，不代表成交价。
+
+三板混拼在 pairs 中放入对象，设 `mode=multi_bundle`，`singles` 为独立单板订单数组，`members` 为每套各一片的版次名称数组，`merged` 为整拼订单。每种单板需求均为套数，整拼需求为套数乘版次数，张数为交付套数，宽高填含边外形，行列均为 1。应填写实际报价工艺，分板建议不能替代工艺确认。案例 C 参数抄录可用 `python scripts/compare_quotes.py --observations quote-observations.json` 只读核算。
+
 正差额表示第二种方案较低。负差额原样保留。工具检查字段、数量、费用和文件指纹。原始凭据真实来源、与录入字段是否相符及优惠适用范围仍靠独立核验。敏感凭据只留在授权的本地目录。
 
 ## 复核有工具与无工具的差别
