@@ -74,7 +74,88 @@ async function verifyPanelHtml() {
       assert.deepEqual(messages, ['dfm-guard:focus']);
     }
   }
-  console.log('[PASS] iframe/panel.html 内嵌 JS、本地轻桥地址及定位回退校验通过');
+  await verifyBoardMemory(script);
+  console.log('[PASS] iframe/panel.html 内嵌 JS、本地轻桥地址、选板记忆及定位回退校验通过');
+}
+
+// 纯内存替身，不访问真实板、存储或轻桥。
+async function verifyBoardMemory(script) {
+  const local = 'http://127.0.0.1:18765/panel';
+  const storage = new Map();
+  const open = async (url = local, blocked = false) => {
+    const fields = { profile: { value: 'jlc_default', options: [{ value: 'jlc_default' }, { value: 'jlc_4layer' }] } };
+    const requests = [];
+    let reads = 0;
+    const panel = {
+      window: {
+        location: new URL(url), addEventListener() {},
+        get localStorage() {
+          reads++;
+          if (blocked) throw new Error('storage denied');
+          return { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) };
+        },
+      },
+      document: { getElementById: id => fields[id] ??= { value: '', style: {}, classList: { toggle() {} } } },
+      fetch: async (target) => {
+        requests.push(new URL(target).pathname);
+        return { json: async () => ({ ok: true, service: 'dfm-guard', boards: [],
+          summary: { total: 1, fatal: 1, cost: 0, delay: 0 },
+          violations: [{ severity: 'fatal', objects: ['e10'], location: [1, 2] }] }) };
+      },
+    };
+    await script.runInNewContext(panel);
+    assert.deepEqual(requests, ['/api/health', '/api/boards']);
+    return { panel, fields, reads };
+  };
+  const first = await open();
+  first.fields.geoPath.value = 'test/one.epcb2';
+  first.fields.profile.value = 'jlc_4layer';
+  first.panel.document.getElementById('netCurrents').value = 'VBAT=2';
+  first.panel.document.getElementById('netVoltages').value = 'VBAT=5,GND=0';
+  await first.panel.runScan();
+  assert.equal(storage.size, 1);
+  const [key, saved] = [...storage][0];
+  assert.deepEqual(JSON.parse(saved), { path: 'test/one.epcb2', profile: 'jlc_4layer' });
+  const { panel, fields } = await open();
+  assert.equal(fields.geoPath.value, 'test/one.epcb2');
+  assert.equal(fields.profile.value, 'jlc_4layer');
+  assert.match(fields['pane-scan'].textContent, /重新扫描/);
+  let clicks = 0;
+  panel.focusOnCanvas = () => clicks++;
+  panel.focusViolationByIndex(0);
+  assert.equal(clicks, 0);
+  await panel.runScan();
+  panel.focusViolationByIndex(0);
+  fields.profile.onchange();
+  panel.focusViolationByIndex(0);
+  assert.equal(clicks, 1);
+  for (const url of ['https://pro.lceda.cn/panel', 'http://localhost:19765/other']) {
+    const other = await open(url);
+    assert.equal(other.reads, 0);
+    other.panel.document.getElementById('geoPath').value = 'test/other.epcb2';
+    await other.panel.runScan();
+    assert.equal(storage.get(key), saved);
+  }
+  const denied = await open(local, true);
+  assert.match(denied.fields.memoryHint.textContent, /存储不可用/);
+  denied.panel.document.getElementById('geoPath').value = 'test/manual.epcb2';
+  await denied.panel.runScan();
+  assert.match(denied.fields['pane-scan'].innerHTML, /扫描完成/);
+  let finish;
+  panel.fetch = () => new Promise(resolve => { finish = resolve; });
+  const late = panel.runScan();
+  panel.forgetBoard();
+  finish({ json: async () => ({ ok: true, summary: { total: 1, fatal: 1, cost: 0, delay: 0 },
+    violations: [{ severity: 'fatal', objects: ['e10'], location: [1, 2] }] }) });
+  await late;
+  panel.focusViolationByIndex(0);
+  assert.equal(clicks, 1);
+  assert.equal(storage.size, 0);
+  assert.equal(fields.geoPath.value, '');
+  assert.equal(fields.profile.value, 'jlc_default');
+  storage.set(key, '{bad');
+  assert.equal((await open()).fields.geoPath.value, '');
+  assert.equal(storage.size, 0);
 }
 
 async function verifyScanInputs(panel, bridge) {
@@ -141,14 +222,15 @@ async function verifyScanInputs(panel, bridge) {
 // 同一组模拟宿主返回值覆盖面板直接调用和扩展消息入口。
 async function verifyFocusFallbacks(eda, focus) {
   const calls = [];
+  let notice;
   const id = '6c557123ec54a229'; // case1-blink-baseline 的真实 VIA
   const run = async () => {
     calls.length = 0;
     await focus(1, 2, [id, id, 'PAD_R1_2'], [300, -400]);
   };
-  eda.sys_Message = { showToastMessage: () => calls.push('toast') };
+  eda.sys_Message = { showToastMessage: (msg) => { notice = msg; calls.push('toast'); } };
   eda.pcb_SelectControl = {
-    clearSelected() {},
+    clearSelected() { return true; },
     doSelectPrimitives(ids) { calls.push(...ids); }, // 旧版允许 void
   };
   eda.dmt_EditorControl = {
@@ -156,8 +238,10 @@ async function verifyFocusFallbacks(eda, focus) {
     zoomToRegion(...coords) { calls.push(...coords); },
   };
   await run();
-  assert.deepEqual(calls, [id, 'zoom', 'toast']);
-  // 仅丝印 ID 可选，焊盘中心不在自动缩放视口内时保留两者。
+  assert.deepEqual(calls, [180, 420, -280, -520, 'toast']);
+  assert.match(notice, /宿主未确认.*按坐标缩放/);
+  // 确认丝印 ID 后，焊盘中心不在自动缩放视口内时保留两者。
+  eda.pcb_SelectControl.getAllSelectedPrimitives_PrimitiveId = async () => [id];
   eda.dmt_EditorControl.zoomToSelectedPrimitives = async () => ({ left: 0, right: 100, top: -250, bottom: -420 });
   await run();
   assert.deepEqual(calls, [id, 0, 420, -250, -520, 'toast']);
@@ -184,6 +268,37 @@ async function verifyFocusFallbacks(eda, focus) {
   delete eda.dmt_EditorControl.zoomToSelectedPrimitives;
   await run();
   assert.deepEqual(calls, [id, 180, 420, -280, -520, 'toast']);
+  const control = eda.pcb_SelectControl;
+  const attr = '119fa4d33c18849ce3';
+  const wanted = ['e10', id, attr, 'e1234'];
+  const invalid = ['LED6.1', 'PAD_R1_2', 'e', ':e10', 'a:b:e10', 'x e10', 'e10!', attr + 'x',
+                   id + 'e', id + '0', id.slice(1), '', null, 42, {}];
+  control.doSelectPrimitives = async ids => { calls.push(...ids); return true; };
+  eda.dmt_EditorControl.zoomToSelectedPrimitives = () => { calls.push('zoom'); };
+  control.getAllSelectedPrimitives_PrimitiveId = async () => [...wanted].reverse();
+  calls.length = 0;
+  await focus(1, 2, ['e10', id, attr, 'U1:e1234', attr, ...invalid], [300, -400]);
+  assert.deepEqual(calls, [...wanted, 'zoom', 'toast']);
+  assert.ok(notice.includes('宿主确认选中') && notice.includes(attr));
+  for (const actual of [[], ['e10'], ['119fa4d33c18849c'], [attr, 'e10']]) {
+    calls.length = 0;
+    control.getAllSelectedPrimitives_PrimitiveId = async () => actual;
+    await focus(1, 2, [attr, 'LED6.1'], [300, -400]);
+    assert.deepEqual(calls, [attr, 180, 420, -280, -520, 'toast']);
+    assert.match(notice, /不符.*按坐标缩放/);
+  }
+  control.getAllSelectedPrimitives_PrimitiveId = async () => { throw new Error('unsupported'); };
+  await run();
+  assert.match(notice, /宿主未确认.*按坐标缩放/);
+  delete control.getAllSelectedPrimitives_PrimitiveId;
+  await run();
+  assert.match(notice, /宿主未确认/);
+  for (const bad of [invalid, 'e10', {}, null]) {
+    calls.length = 0;
+    await focus(1, 2, bad, [300, -400]);
+    assert.deepEqual(calls, [180, 420, -280, -520, 'toast']);
+    assert.doesNotMatch(notice, /选中/);
+  }
   eda.pcb_SelectControl.doSelectPrimitives = async () => false;
   eda.dmt_EditorControl.zoomToSelectedPrimitives = () => calls.push('zoom');
   eda.dmt_EditorControl.zoomToRegion = async () => false;
@@ -245,8 +360,9 @@ async function smokeTestBundle(bundle) {
         zoomToSelectedPrimitives: () => calls.push(['zoom-selected']),
       },
       pcb_SelectControl: {
-        clearSelected: () => calls.push(['clear-selected']),
+        clearSelected: () => { calls.push(['clear-selected']); return true; },
         doSelectPrimitives: (ids) => { calls.push(['select-primitives', ...ids]); return true; },
+        getAllSelectedPrimitives_PrimitiveId: async () => ['e1097', 'e1115'],
       },
     },
   };
@@ -286,8 +402,8 @@ async function smokeTestBundle(bundle) {
   if (!selCall || selCall[1] !== 'e1097' || selCall[2] !== 'e1115') {
     throw new Error(`doSelectPrimitives 未收到原生图元 ID: ${JSON.stringify(selCall)}`);
   }
-  if (!calls.some((c) => c[0] === 'toast' && String(c[1]).includes('已定位并高亮违例图元: e1097, e1115'))) {
-    throw new Error('策略 A 未弹出高亮成功 Toast');
+  if (!calls.some((c) => c[0] === 'toast' && String(c[1]).includes('宿主确认选中 e1097, e1115'))) {
+    throw new Error('策略 A 缺少选中列表回读提示');
   }
 
   // 策略 B 冒烟：无可用原生图元 ID 时使用服务端透传的 raw_location_mil 区域缩放

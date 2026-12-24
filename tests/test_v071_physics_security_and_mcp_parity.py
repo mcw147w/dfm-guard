@@ -522,7 +522,9 @@ def test_v072_extension_focus_highlight_and_bridge_raw_location_mil() -> None:
     assert "zoomToSelectedPrimitives" in panel_html
     assert "zoomToRegion" in panel_html
     assert "raw_location_mil" in panel_html
-    assert "已定位并高亮违例图元" in panel_html
+    for source in (index_ts, panel_html):
+        assert "getAllSelectedPrimitives_PrimitiveId" in source
+        assert "宿主确认选中" in source and "宿主未确认" in source and "按坐标缩放" in source
     assert "window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects, raw_location_mil: rawLocMil }, '*')" in panel_html
 
     # 3. /api/scan 对真实 .epcb2 违例增量透传 raw_location_mil（e1097/e1115 原始画布 mil 坐标）
@@ -605,7 +607,7 @@ def test_v072_mcp_relative_paths_from_external_cwd_and_epcb2_panelize(tmp_path: 
         proc.wait(timeout=15)
 
 
-def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
+def test_v072_extension_bundle_uses_official_eda_esbuild_export_name(tmp_path: Path) -> None:
     """立创 EDA pro-api-sdk 加载器强制读取全局 edaEsbuildExportName；有兼容 Node 时实跑构建并验证产物。"""
     import shutil
 
@@ -629,13 +631,22 @@ def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
         except Exception:  # noqa: BLE001
             can_build = False
     if can_build:
+        # 构建器相对脚本写 dist，单改 cwd 仍会覆盖工作树里的候选。
+        isolated = tmp_path / "extensions/lceda-dfm-guard"
+        for rel in ("scripts/build_eext.mjs", "extension.json", "src/index.ts",
+                    "iframe/panel.html", "images/logo.png", "LICENSE"):
+            dest = isolated / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ext / rel, dest)
+        for rel in ("LICENSE", "pyproject.toml"):
+            shutil.copyfile(REPO_ROOT / rel, tmp_path / rel)
         proc = subprocess.run(
-            [node, str(build_script)],
-            cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            [node, str(isolated / "scripts/build_eext.mjs")],
+            cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         assert proc.returncode == 0, proc.stderr or proc.stdout
         assert "edaEsbuildExportName" in proc.stdout
-        dist_txt = (ext / "dist" / "index.js").read_text(encoding="utf-8")
+        dist_txt = (isolated / "dist" / "index.js").read_text(encoding="utf-8")
         assert "var edaEsbuildExportName = (function () {" in dist_txt
         assert "var edaExtension = edaEsbuildExportName;" in dist_txt
         assert "module.exports = edaEsbuildExportName" in dist_txt
