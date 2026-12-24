@@ -1,0 +1,50 @@
+# DFM Guard 五分钟离线体验
+
+适合想在下单前核对板级问题和拼板面积的工程师。全程只看自制数据，无需提供工程、打开 EDA 或访问网络。报告用于预检，正式投板仍需工程复核。
+
+## 从源码开始
+
+在包含该脚本的仓库根目录使用已有的 Python 3.10+ 和 PyYAML 6+。选择一个尚不存在的输出目录。
+
+```sh
+python -B scripts/offline_demo.py --out out/try-01
+```
+
+打开输出目录的 **index.html**。该页自带图表，可单独离线阅读。成功运行还会生成 receipt.json，包含同次输出文件的 SHA-256。只有部分文件或命令非零退出时，请保留原目录，排查后另选新目录。
+
+- **第 1 分钟**　看案例 A，比较 cases/A 中的 before.json 和 after.json。副本只允许改变 SIG1 的线宽。原文件前后摘要见 cases/summary.json。
+- **第 2 分钟**　看案例 B。在 64 个过孔中寻找 V3_3 和 V3_4。负间距表示铜环重叠。工具保留致命项并给出人工步骤，不应生成 B/copy。
+- **第 3 分钟**　看案例 C。单板 40×30 mm，3 行 2 列，工艺边各 5 mm，整拼应为 90×100 mm。夹持检查用整拼外形，切割线退让用单板坐标。读回来自合成文件，官方格式和宿主显示仍需独立检查。
+- **第 4 分钟**　对照三组板材面积。核对每组两种方案的行数 × 列数 × 张数都等于需求片数。相同面积差不保证实际订单等额降价。
+- **第 5 分钟**　检查 trial/protocol.json、题面和 receipt.json。本地自检调用同进程的 MCP 处理器，不会调用模型。使用的是公开开发题。
+
+找不到 yaml 时先确认所用解释器和现有依赖。找不到脚本时检查是否处在源码根目录。普通 wheel 的独立体验入口为 `dfm-guard run case1_clearance --apply --out demo-result`，仅在已经安装的环境使用。这个入口对快照进行内存预演，输出 report.html，不包含源码演示脚本。
+
+## 复核报价
+
+pricing/estimates.json 只估算板材费用。单价来自仓库内置参数。板厚假设 1.6 mm，零间距 V-CUT，四边各 5 mm。每种方案按面积先算总价，再四舍五入到分。暂不含工程费、税费、物流、实际阶梯价和特价框折扣，也未代替铜距检查。
+
+有授权的真实报价后，将 pricing/quotes.template.json 另存为 quotes.json。每组填两张独立凭据。两边应有相同板版次、报价方、日期、尺寸、片数、层数、板厚、工艺、配送和计税口径。日期用 YYYY-MM-DD。工艺写明材料、铜厚、表面处理、阻焊及分板方式。金额均为人民币整数分，制作费、运费、税额、其他费用相加。含税价中已计入的税不要重复添加。evidence 填与 quotes.json 同目录下的相对路径 path 和原始字节 sha256。
+
+```sh
+python -B scripts/compare_quotes.py --quotes out/try-01/pricing/quotes.json
+```
+
+正差额表示第二种方案较低。负差额原样保留。工具检查字段、数量、费用和文件指纹。原始凭据真实来源、与录入字段是否相符及优惠适用范围仍靠独立核验。敏感凭据只留在授权的本地目录。
+
+## 复核有工具与无工具的差别
+
+每个厂商、准确模型版本和宿主准备一个独立目录。保留 trial 的题面和协议，另存 trial.template.json 为 trial.json。只向答题者给出同一份提示、预设、输出 Schema 和本题几何。隔离上下文，固定采样参数，先记录预算，经授权后才实际调用。两组各答三题，控制组禁用工具，实验组只开放 dfm_scan。公开题可检查流程，不能作为独立盲题。
+
+- 在 trial.json 填 vendor、model、host 的版本标识和预算 budget_micro_cny。每次运行按 task、mode 绑定一份独立 log，使用相对路径和 SHA-256。
+- 每份日志存为 JSON，复制协议字段 protocol_sha256、vendor、model、host、task、mode。另填带时区的 time、耗时 elapsed_ms、费用 fee_micro_cny（1 元等于 1,000,000 微元）、status、tool_status、response、failure。
+- status 取 ok、timeout 或 error。tool_status 取 unused、ok 或 error。成功时 response 引用原样保存的模型回答文件，含 path 和 sha256，failure 为 null。调用失败时 response 为 null 并填写 failure。日志和回答路径均相对 trial.json 所在目录。费用为零也要记，费用未知时不要按零填。
+- 三个计数与修复后总数均须为非负整数。原始规则 ID 去重、顺序不限。四个计数和完整规则集合都匹配才计正确。超时、调用失败、答案无效和答错均留在分母中。增益为实验组正确率减控制组正确率的百分点差，按工具可用性分组，同时列出实际工具成功次数。超预算会单列。日志来源和未使用其他工具仍需人工核验。
+
+```sh
+python -B scripts/model_trial.py --score out/try-01/trial/trial.json
+```
+
+## 反馈与复验
+
+按[体验反馈表](../.github/ISSUE_TEMPLATE/trial_experience.yml)先在本地记录最短复现步骤。不要上传私有板、密钥或未脱敏日志。维护者记录来源、首次复现版本、失败断言、修复差异、独立复验结果及日期。作者自测、合成故障与外部反馈分开统计。对照展示和取证方法见[演示与对比说明](DEMO-REVIEW.md)。
