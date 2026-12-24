@@ -9,9 +9,10 @@
 
 ## 本地收口补充（2026-12-24）
 
-- 工作树为 0.7.3。Windows 全量复核 871 项，865 项通过、1 项失败、5 项跳过。补全 PANELIZE 提示后定向复测 3 项通过。按用例合并为 866 项通过、5 项跳过。官方格式回执抽查见[校验记录](FORMAT-VALIDATION.md)。
+- 工作树已推进至 0.7.3（本地 `d92a25d` 新增重连/板列表乱序保护，Node 46/46 与 `PROVENANCE` 85/85 通过）。在 `d92a25d` 干净导出树（外置 `--basetemp` + 本机真实离线 `lceda-pro 4.1.128`）完成完整全量回归：**871 collected，869 passed，2 skipped，0 failed**（`103.50s`；仅 `shapely` 未装与多块真实开源 `.eprj3` 样本未落盘 2 项跳过）。官方格式回执抽查见[校验记录](FORMAT-VALIDATION.md)。
 - Dot 在 LCEDA Pro 4.1.128 离线模式使用 0.7.3 候选（SHA-256 前缀 `534fa79b`）与同版轻桥，断桥后 4 个入口均显示恢复指引，重连后 4 个入口均返回结果。混拼使用默认合成规格。未验证浮窗重开、真实跨板或刻意交错请求。
-- 下方记录保留历史版本和对应输入。第三方板与派生展示材料仍须独立处理。远端 CI、制造对账与真实报价均未由本轮本地回归验证。
+- 已完成 4 块已清权 MIT 真实开源板端到端闭环（真板 A 安全自动修复、真板 B 致命拒改 + 3mm 局部拓扑、真板 C `3×2` 规则拼板写回、真板 D 三板混拼合并），全部通过真实 `lceda-pro 4.1.128 OFFLINE` `format validate` 与离线 headless 会话打开/关闭验证，详见 [P2-REAL-BOARDS-E2E.md](P2-REAL-BOARDS-E2E.md)。
+- 已合规下线未清权 `docs/demo/ra6e2_real_board_workbench.html` 并替换为第一方原创 `docs/demo/case2_mask_workbench.html`（历史提交不重写）。远端 CI、官方 JLCDFM 桌面制造终判、嘉立创官网实盘报价、外部多模型盲测与真人试用仍待完成。
 
 ## 1. 已核验基线
 
