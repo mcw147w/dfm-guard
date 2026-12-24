@@ -120,6 +120,7 @@ def score(path):
     require(isinstance(trial["runs"], list), "缺少运行记录")
     missing = {(task, mode) for task in truth for mode in MODES}
     details = []
+    kinds = set()
     for run in trial["runs"]:
         keys(run, "task mode log")
         task, mode = run["task"], run["mode"]
@@ -127,12 +128,26 @@ def score(path):
         missing.remove((task, mode))
         log = read_json(proof(path.parent, run["log"]))
         keys(log, "protocol_sha256 vendor model host task mode time elapsed_ms fee_micro_cny "
-                  "status tool_status response failure")
+                  "status tool_status response failure" + (" record" if "record" in log else ""))
+        kind = "manual"
+        if "record" in log:
+            record = log["record"]
+            keys(record, "kind calls tool_receipt rates_micro_per_token ceiling_micro_cny context_limit")
+            kind = record["kind"]
+            require(kind in ("live", "mock") and isinstance(record["calls"], list)
+                    and (kind == "mock") == (trial["host"] == "local-mock")
+                    and (log["tool_status"] == "ok") == (record["tool_receipt"] is not None)
+                    and (mode != "without_tool" or all("tools" not in c["request"] for c in record["calls"])),
+                    "运行器模式或工具回执不匹配")
+        kinds.add(kind)
         require(all(log[k] == trial[k] for k in ("protocol_sha256", "vendor", "model", "host"))
                 and log["task"] == task and log["mode"] == mode, "运行凭据与本次评测不匹配")
         require(isinstance(log["time"], str), "时间必须包含时区")
         timestamp(log["time"])
         for k in ("fee_micro_cny", "elapsed_ms"):
+            if (k == "fee_micro_cny" and log[k] is None and kind == "live"
+                    and log["status"] in ("error", "timeout") and log["failure"] == "transport_or_usage"):
+                continue
             require(type(log[k]) is int and log[k] >= 0, f"{k} 无效")
         status, tool = log["status"], log["tool_status"]
         require(status in ("ok", "timeout", "error"), "调用状态无效")
@@ -149,21 +164,24 @@ def score(path):
                         "failure": log["failure"], "elapsed_ms": log["elapsed_ms"],
                         "fee_micro_cny": log["fee_micro_cny"]})
     require(not missing, "缺少配对运行，超时和错误也须计入")
+    require(len(kinds) == 1, "不同来源的运行不可混合")
     summary = {}
     for mode in MODES:
         rows = [r for r in details if r["mode"] == mode]
+        costs = [r["fee_micro_cny"] for r in rows]
         summary[mode] = {
             "n": len(rows), "api_success_rate": sum(r["api_ok"] for r in rows) / len(rows),
             "tool_successes": sum(r["tool_status"] == "ok" for r in rows),
             "accuracy": sum(r["verdict"] == "correct" for r in rows) / len(rows),
             "elapsed_ms": sum(r["elapsed_ms"] for r in rows),
-            "fee_micro_cny": sum(r["fee_micro_cny"] for r in rows),
+            "fee_micro_cny": sum(costs) if None not in costs else None,
         }
-    spent = sum(s["fee_micro_cny"] for s in summary.values())
+    fees = [s["fee_micro_cny"] for s in summary.values()]
+    spent = sum(fees) if None not in fees else None
     delta = summary["with_tool"]["accuracy"] - summary["without_tool"]["accuracy"]
-    return {**trial, "cohort": frozen["cohort"], "runs": details, "summary": summary,
+    return {**trial, "runner_kind": kinds.pop(), "cohort": frozen["cohort"], "runs": details, "summary": summary,
             "tool_access_gain_pp": round(100 * delta, 2), "total_micro_cny": spent,
-            "over_budget": spent > budget}
+            "over_budget": spent > budget if spent is not None else None}
 
 
 if __name__ == "__main__":

@@ -49,6 +49,21 @@ python -B scripts/compare_quotes.py --quotes out/try-01/pricing/quotes.json
 python -B scripts/model_trial.py --score out/try-01/trial/trial.json
 ```
 
+### 配对运行器
+
+```sh
+python -B scripts/model_trial.py --prepare out/questions
+python -B scripts/run_model_trial.py --prepared out/questions
+python -B scripts/run_model_trial.py --prepared out/questions --mock --out out/mock
+python -B scripts/model_trial.py --score out/mock/trial.json
+```
+
+默认只核对协议。mock 的无工具答案是固定基线，有工具组使用隔离快照的本地 MCP 摘要，二者均不调用模型。只使用同一评分器版本准备的 Q1–Q3 公开开发题。每家模型单独使用全新输出目录，保留两组各三次请求、回执、回答以及耗时。日志不含授权头。mock 不能充当模型实测，公开题不能充当独立盲测。
+
+真实调用须提前确认提供方、可传数据与预算，遵守 MITNC-1.0。仅在已授权时使用 `--live`，指定 `--vendor`、`--model`、`--base-url`（含 API 版本的 HTTPS 根地址）、`--out` 和 `--max-budget-cny`。密钥只从 DFM_TRIAL_API_KEY 或 `--api-key-env` 指定的环境变量读取。只发送固定题面、工具定义与该题摘要。拒绝任意文件、附加输出和重定向。
+
+每次请求含工具回传后续请求，都以服务端保证的计费输入上限 `--context-limit`、输出上限 `--max-tokens` 和两个单价上界 `--input-micro-per-token`、`--output-micro-per-token` 预留最坏费用。按实际 token 数乘录入单价向上取整到微元。余额不足、超上限或用量不明时停止后续请求。未知费用保留 null。供应商必须支持对应上限且无额外费用，应配置供应商侧硬限额。客户端不能保证未声明费率、超约定计费或多进程共享账户的总账单。
+
 ## 反馈与复验
 
 按[体验反馈表](../.github/ISSUE_TEMPLATE/trial_experience.yml)先在本地记录最短复现步骤。不要上传私有板、密钥或未脱敏日志。维护者记录来源、首次复现版本、失败断言、修复差异、独立复验结果及日期。作者自测、合成故障与外部反馈分开统计。对照展示和取证方法见[演示与对比说明](DEMO-REVIEW.md)。
