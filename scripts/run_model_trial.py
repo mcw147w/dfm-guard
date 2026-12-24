@@ -120,8 +120,7 @@ def _arguments(task):
 
 
 def _request(public, model, task, mode, cap):
-    names = ("prompt.txt", "profile.json", task + ".json", "answer.schema.json")
-    text = "\n\n".join(name + "\n" + public[name].decode() for name in names)
+    text = trial.request_text(public, task)
     body = dict(model=model, messages=[dict(role="user", content=text)], max_tokens=cap)
     if mode == "with_tool":
         args = _arguments(task)
@@ -168,7 +167,8 @@ def _mock(body, task):
                                          after_total=d["after"]["total"]))
     else:
         msg["content"] = json.dumps(dict(fatal=0, rules=[], applied=0, after_fatal=0, after_total=0))
-    return dict(choices=[{"message": msg}], usage=dict(prompt_tokens=0, completion_tokens=0))
+    finish = "tool_calls" if msg.get("tool_calls") else "stop"
+    return dict(choices=[{"message": msg, "finish_reason": finish}], usage=dict(prompt_tokens=0, completion_tokens=0))
 
 
 def _write(root, name, raw):
@@ -205,12 +205,16 @@ def _one(meta, task, mode, public, root, budget, send, cap):
             except ValueError:
                 budget.stopped = True
                 raise
-            msg = reply["choices"][0]["message"]
+            choice = trial.response_choice(reply)
+            msg = choice["message"]
             calls = msg.get("tool_calls")
-            if not calls:
-                require(isinstance(msg.get("content"), str), "missing answer")
-                log["response"] = _write(root, f"answers/{task}-{mode}.json", msg["content"].encode())
-                log["status"] = "ok"
+            if not calls or choice["finish_reason"] != "tool_calls":
+                name = f"answers/{task}-{mode}.json"
+                if msg.get("content") is not None:
+                    log["response"] = _write(root, name, msg["content"].encode())
+                log["failure"], _ = trial.answer_result(choice, root / name)
+                if log["failure"] is None:
+                    log["status"] = "ok"
                 break
             stage = "tool"
             require(mode == "with_tool" and turn == 0 and len(calls) == 1, "tool not permitted")

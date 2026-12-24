@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import run_model_trial as runner
 import model_trial as model
-from dfm_evidence import proof, read_json
+from dfm_evidence import digest, proof, read_json
 
 
 @pytest.fixture(autouse=True)
@@ -122,3 +122,136 @@ def test_live_requires_key_and_rates(paths, monkeypatch):
         runner.run(simulated(paths))
     with pytest.raises(ValueError, match="budget"):
         runner.run(runner.parse(paths + ["--live"]))
+
+
+@pytest.fixture
+def empty_trial(paths, monkeypatch):
+    """Synthetic billed transport. Four zero-byte completions, three successful tool calls."""
+    def local(endpoint, body, secret):
+        prompt = body["messages"][0]["content"]
+        task = next(q for q in ("Q1", "Q2", "Q3") if f"\n\n{q}.json\n" in prompt)
+        reply = runner._mock(body, task)
+        reply["usage"] = dict(prompt_tokens=1, completion_tokens=1)
+        if "tools" not in body and (len(body["messages"]) == 1 or task == "Q3"):
+            choice = reply["choices"][0]
+            choice["finish_reason"] = "length"
+            choice["message"]["content"] = ""
+        return reply
+
+    monkeypatch.setenv("TEST_TRIAL_SECRET", "fixture-only")
+    monkeypatch.setattr(runner, "_post", local)
+    info = runner.run(simulated(paths, "0.000028"))
+    assert info["model_calls"] == 9 and not info["stopped"]
+    return Path(paths[3]) / "trial.json"
+
+
+def test_empty_length_is_a_billed_failure_not_missing_evidence(empty_trial):
+    score = model.score(empty_trial)
+    assert [r["verdict"] for r in score["runs"]] == [
+        "truncated", "correct", "truncated", "correct", "truncated", "truncated"]
+    assert score["total_micro_cny"] == 18 and score["over_budget"] is False
+    for mode, expected, fee in [("without_tool", 0, 6), ("with_tool", 2 / 3, 12)]:
+        group = score["summary"][mode]
+        assert group["n"] == 3 and group["accuracy"] == group["api_success_rate"] == expected
+        assert group["fee_micro_cny"] == fee
+    assert score["summary"]["with_tool"]["tool_successes"] == 3
+    for row in score["runs"]:
+        if row["verdict"] == "truncated":
+            log = read_json(proof(empty_trial.parent, row["log"]))
+            assert log["status"] == "error" and log["failure"] == "truncated" and not row["api_ok"]
+            reply = log["record"]["calls"][-1]["response"]
+            assert reply["usage"] == dict(prompt_tokens=1, completion_tokens=1)
+            assert reply["choices"][0]["finish_reason"] == "length"
+            assert reply["choices"][0]["message"]["content"] == ""
+            assert (empty_trial.parent / log["response"]["path"]).read_bytes() == b""
+            with pytest.raises(ValueError, match="empty evidence"):
+                proof(empty_trial.parent, log["response"])
+
+
+def test_nonempty_length_blank_and_invalid_answers(paths, monkeypatch):
+    original = runner._mock
+    def local(body, task):
+        reply = original(body, task)
+        choice = reply["choices"][0]
+        if "tools" in body:
+            return reply
+        if len(body["messages"]) == 1:
+            choice["message"]["content"] = {"Q1": " \r\n\t", "Q2": '{"fatal":', "Q3": None}[task]
+        elif task == "Q1":
+            choice["finish_reason"] = "length"  # Even a complete, correct object is truncated.
+        elif task == "Q2":
+            choice["finish_reason"] = "length"
+            choice["message"]["content"] = '{"fatal":'
+        return reply
+
+    monkeypatch.setattr(runner, "_mock", local)
+    runner.run(runner.parse(paths + ["--mock"]))
+    score = model.score(Path(paths[3]) / "trial.json")
+    assert [r["verdict"] for r in score["runs"]] == [
+        "empty_answer", "truncated", "invalid_answer", "truncated", "empty_answer", "correct"]
+    assert [r["api_ok"] for r in score["runs"]] == [False] * 5 + [True]
+
+
+def test_empty_stop_and_truncated_tool_call_never_invoke_tool(paths, monkeypatch):
+    original = runner._mock
+    def local(body, task):
+        reply = original(body, task)
+        choice = reply["choices"][0]
+        if "tools" in body:
+            choice["finish_reason"] = "length"
+        else:
+            choice["message"]["content"] = ""
+        return reply
+
+    monkeypatch.setattr(runner, "_mock", local)
+    monkeypatch.setattr(runner, "_mcp", lambda *a: pytest.fail("truncated call executed"))
+    runner.run(runner.parse(paths + ["--mock"]))
+    result = model.score(Path(paths[3]) / "trial.json")
+    assert [r["verdict"] for r in result["runs"]] == ["empty_answer", "truncated"] * 3
+    assert all(not r["api_ok"] and r["tool_status"] == "unused" for r in result["runs"])
+
+
+@pytest.mark.parametrize("change", [
+    "missing", "bad_hash", "wrong_path", "missing_reply", "fake_content", "fake_status",
+    "fake_finish", "missing_usage", "damaged_success", "log_hash", "wrong_question", "fake_null",
+])
+def test_reject_inconsistent_receipts_even_with_rehashed_log(empty_trial, change):
+    root = empty_trial.parent
+    trial = read_json(empty_trial)
+    ref = trial["runs"][int(change == "damaged_success")]["log"]
+    log = read_json(proof(root, ref))
+    answer = log["response"]
+    reply = log["record"]["calls"][-1]["response"]
+    if change == "missing":
+        (root / answer["path"]).unlink()
+    elif change == "bad_hash":
+        answer["sha256"] = "0" * 64
+    elif change == "wrong_path":
+        answer["path"] = "answers/Q2-without_tool.json"  # Same empty digest, different question.
+    elif change == "missing_reply":
+        log["record"]["calls"][-1]["response"] = None
+    elif change == "wrong_question":
+        log["record"] = read_json(proof(root, trial["runs"][2]["log"]))["record"]
+    elif change == "fake_null":
+        log["response"] = None
+        reply["choices"][0]["message"]["content"] = None
+    elif change == "fake_content":
+        reply["choices"][0]["message"]["content"] = "not empty"
+    elif change == "fake_status":
+        log.update(status="ok", failure=None)
+    elif change == "fake_finish":
+        reply["choices"][0]["finish_reason"] = "stop"
+    elif change == "missing_usage":
+        del reply["usage"]
+    elif change == "damaged_success":
+        (root / answer["path"]).write_bytes(b"")
+        answer["sha256"] = digest(b"")
+    elif change == "log_hash":
+        ref["sha256"] = "0" * 64
+    raw = model._encode(log)
+    (root / ref["path"]).write_bytes(raw)
+    if change != "log_hash":
+        ref["sha256"] = digest(raw)
+    empty_trial.write_bytes(model._encode(trial))
+    with pytest.raises(ValueError):
+        model.score(empty_trial)

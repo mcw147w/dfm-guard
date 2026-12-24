@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from dfm_evidence import (ROOT, RULES, digest, fingerprint, keys, proof, read_json,
+from dfm_evidence import (ROOT, RULES, checked, digest, fingerprint, keys, proof, read_json,
                           require, timestamp, token)
 from dfm_agent import __version__, load_config
 from dfm_agent.mcp_server import handle_request
@@ -13,6 +13,7 @@ from dfm_agent.mcp_server import handle_request
 CASES = ("case1_clearance", "case2_mask", "case3_baseline")
 MODES = ("without_tool", "with_tool")
 COUNTS = ("fatal", "applied", "after_fatal", "after_total")
+ANSWER_FAILURES = ("truncated", "empty_answer", "incomplete_answer", "invalid_answer")
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object", "additionalProperties": False, "required": [*COUNTS, "rules"],
@@ -89,19 +90,87 @@ def prepare(out):
     return {"local_mcp_checks": len(truth), "model_calls": 0, "protocol_sha256": template["protocol_sha256"]}
 
 
-def _answer_status(path, expected):
+def _read_answer(path):
     try:
         answer = read_json(path)
         keys(answer, " ".join((*COUNTS, "rules")))
         if not all(type(answer[k]) is int and answer[k] >= 0 for k in COUNTS):
-            return "invalid_answer"
+            return None
         rules = answer["rules"]
         if (not isinstance(rules, list) or any(r not in RULES for r in rules)
                 or len(set(rules)) != len(rules)):
-            return "invalid_answer"
-        return "correct" if {**answer, "rules": sorted(rules)} == expected else "wrong"
-    except ValueError:
-        return "invalid_answer"
+            return None
+        return {**answer, "rules": sorted(rules)}
+    except (ValueError, RecursionError):
+        return None
+
+
+def request_text(public, task):
+    names = ("prompt.txt", "profile.json", task + ".json", "answer.schema.json")
+    return "\n\n".join(name + "\n" + public[name].decode() for name in names)
+
+
+def response_choice(reply):
+    choices = reply.get("choices") if isinstance(reply, dict) else None
+    require(isinstance(choices, list) and len(choices) == 1 and isinstance(choices[0], dict),
+            "expected one response choice")
+    choice = choices[0]
+    msg = choice.get("message")
+    require(isinstance(msg, dict) and msg.get("role") == "assistant"
+            and isinstance(choice.get("finish_reason"), str)
+            and ("content" in msg or msg.get("tool_calls"))
+            and (msg.get("content") is None or isinstance(msg["content"], str)), "invalid response")
+    return choice
+
+
+def answer_result(choice, path):
+    """Classify the terminal turn without consulting the reference answers."""
+    if choice["finish_reason"] == "length":
+        return "truncated", None
+    if choice["finish_reason"] != "stop" or choice["message"].get("tool_calls"):
+        return "incomplete_answer", None
+    if not (choice["message"]["content"] or "").strip():
+        return "empty_answer", None
+    answer = _read_answer(path)
+    return ("invalid_answer" if answer is None else None), answer
+
+
+def _recorded_answer(root, log, public):
+    record = log["record"]
+    calls = record["calls"]
+    require(log["tool_status"] != "error" and len(calls) == 1 + (log["tool_status"] == "ok"),
+            "missing or extra response")
+    question = {"role": "user", "content": request_text(public, log["task"])}
+    for i, call in enumerate(calls):
+        keys(call, "request response")
+        messages = call["request"].get("messages")
+        require(isinstance(messages, list) and messages[:1] == [question], "wrong question in request")
+        reply = call["response"]
+        choice = response_choice(reply)
+        usage = reply.get("usage")
+        require(isinstance(usage, dict) and all(type(usage.get(k)) is int and usage[k] >= 0
+                for k in ("prompt_tokens", "completion_tokens"))
+                and (record["kind"] != "live" or usage["prompt_tokens"] > 0), "invalid usage")
+        if i == 0 and len(calls) == 2:
+            require(choice["finish_reason"] == "tool_calls" and choice["message"].get("tool_calls"),
+                    "missing tool request")
+    content = choice["message"].get("content")
+    ref = log["response"]
+    name = f"answers/{log['task']}-{log['mode']}.json"
+    path = None
+    if content is None:
+        require(ref is None and not (root / name).exists(), "unexpected answer file")
+    else:
+        keys(ref, "path sha256")
+        require(ref["path"] == name and ref["sha256"] == digest(content.encode()),
+                "answer conflicts with recorded response")
+        # Only an explicitly empty, hash-bound assistant string can justify a zero-byte file.
+        path = checked(root, name, ref["sha256"]) if content == "" else proof(root, ref)
+        require(path == root.resolve() / name, "redirected answer")
+    failure, answer = answer_result(choice, path)
+    require(log["failure"] == failure and log["status"] == ("error" if failure else "ok"),
+            "response and recorded outcome disagree")
+    return answer
 
 
 def score(path):
@@ -137,7 +206,10 @@ def score(path):
             require(kind in ("live", "mock") and isinstance(record["calls"], list)
                     and (kind == "mock") == (trial["host"] == "local-mock")
                     and (log["tool_status"] == "ok") == (record["tool_receipt"] is not None)
-                    and (mode != "without_tool" or all("tools" not in c["request"] for c in record["calls"])),
+                    and all(isinstance(c, dict) and isinstance(c.get("request"), dict)
+                            and c["request"].get("model") == log["model"]
+                            and (mode != "without_tool" or "tools" not in c["request"])
+                            for c in record["calls"]),
                     "运行器模式或工具回执不匹配")
         kinds.add(kind)
         require(all(log[k] == trial[k] for k in ("protocol_sha256", "vendor", "model", "host"))
@@ -153,9 +225,16 @@ def score(path):
         require(status in ("ok", "timeout", "error"), "调用状态无效")
         require(tool in ("unused", "ok", "error") and (mode == "with_tool" or tool == "unused"),
                 "无工具组混入工具调用或状态无效")
-        if status == "ok":
-            require(log["failure"] is None, "成功记录不能包含失败原因")
-            verdict = _answer_status(proof(path.parent, log["response"]), truth[task])
+        if status == "ok" or log["failure"] in ANSWER_FAILURES:
+            if kind == "manual":
+                require(status == "ok" and log["failure"] is None, "缺少原始响应或成功记录包含失败原因")
+                answer = _read_answer(proof(path.parent, log["response"]))
+            else:
+                answer = _recorded_answer(path.parent, log, public)
+            if answer is None:
+                verdict = log["failure"] or "invalid_answer"
+            else:
+                verdict = "correct" if answer == truth[task] else "wrong"
         else:
             require(log["response"] is None and isinstance(log["failure"], str)
                     and log["failure"].strip(), "失败记录必须保留原因")
