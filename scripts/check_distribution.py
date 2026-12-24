@@ -1,5 +1,7 @@
 """逐项核对本地 wheel、sdist 或 .eext 的成员范围和根许可。只读，不解包。"""
 import argparse
+import configparser
+import hashlib
 from pathlib import Path
 import stat
 import tarfile
@@ -9,6 +11,39 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ROOT / "extensions/lceda-dfm-guard"
 CASES = {f"dfm_agent/_bundled/cases/{case}/extracted.json"
          for case in ("case1_clearance", "case2_mask", "case3_baseline")}
+
+
+def runtime_files():
+    """从源端枚举，避免包与 _bundled 同时漏文件却通过。"""
+    src = ROOT / "src"
+    resources = {name: ROOT / name.removeprefix("dfm_agent/_bundled/") for name in CASES}
+    resources["dfm_agent/_bundled/panel.html"] = EXT / "iframe/panel.html"
+    resources["dfm_agent/_bundled/data/jlc_spec_2026.json"] = ROOT / "data/jlc_spec_2026.json"
+    resources.update({f"dfm_agent/_bundled/config/{p.name}": p for p in (ROOT / "config").glob("*.yaml")})
+    for name, source in resources.items():
+        if not (src / name).is_file() or (src / name).read_bytes() != source.read_bytes():
+            raise ValueError(f"内置资源缺失或与源文件不一致：{name}")
+    modules = {p.relative_to(src).as_posix() for p in (src / "dfm_agent").rglob("*.py")}
+    required = {"dfm_agent/__init__.py", "dfm_agent/__main__.py", "dfm_agent/precommit.py",
+                "dfm_agent/_bundled/config/jlc_default.yaml"}
+    files = modules | set(resources)
+    if required - files:
+        raise ValueError(f"源码缺少启动文件：{sorted(required - files)}")
+    return files
+
+
+def check_wheel(archive, seen, prefix):
+    required = runtime_files() | {prefix + name for name in (
+        "entry_points.txt", "METADATA", "WHEEL", "RECORD")}
+    if required - seen:
+        raise ValueError(f"wheel 缺少运行文件或元数据：{sorted(required - seen)}")
+    config = configparser.ConfigParser(interpolation=None)
+    config.optionxform = str
+    config.read_string(archive.read(prefix + "entry_points.txt").decode("utf-8"))
+    for cmd, func in {"dfm-guard": "dfm_agent.__main__:main",
+                      "dfm-guard-precommit": "dfm_agent.precommit:main"}.items():
+        if config.get("console_scripts", cmd, fallback=None) != func:
+            raise ValueError(f"wheel 启动入口不匹配：{cmd}")
 
 
 def expected_source(name):
@@ -88,6 +123,8 @@ def check(path):
                 else:
                     source = expected_source(name)
                 member(name, lambda: archive.read(item), source)
+            if path.suffix == ".whl":
+                check_wheel(archive, seen, prefix)
         if entries is not None and entries != seen:
             raise ValueError(f"扩展缺少文件：{sorted(entries - seen)}")
     if not license_seen:
@@ -96,14 +133,20 @@ def check(path):
         missing = CASES - {name.removeprefix("src/") for name in seen}
         if missing:
             raise ValueError(f"缺少内置案例：{sorted(missing)}")
-    print(f"OK {path.name} ({len(seen)} files, LICENSE identical)")
+    print(f"OK {path.name} ({len(seen)} files, LICENSE identical) SHA-256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("packages", nargs="+", type=Path)
-    for package in parser.parse_args().packages:
-        try:
+    parser.add_argument("packages", nargs="*", type=Path)
+    parser.add_argument("--source", action="store_true", help="只读核对源码与内置资源，不构建或安装")
+    args = parser.parse_args()
+    if not args.source and not args.packages:
+        parser.error("请指定包或 --source")
+    try:
+        if args.source:
+            print(f"Source only: {len(runtime_files())} runtime files, no package built or installed")
+        for package in args.packages:
             check(package)
-        except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
-            parser.error(str(exc))
+    except (OSError, ValueError, configparser.Error, tarfile.TarError, zipfile.BadZipFile) as exc:
+        parser.error(str(exc))

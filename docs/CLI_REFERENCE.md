@@ -5,9 +5,9 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
-**当前版本：** v0.7.2
+**当前版本：** v0.7.3
 
-[![tests](https://img.shields.io/badge/tests-630%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-871%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](../LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表)
@@ -16,7 +16,7 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **15 条嘉立创工艺预检（13 工艺几何 + 2 物理查表）& 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（共 630 项，实测 **628 passed, 2 skipped**）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（871 项，含复测的本地结果见测试说明）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
 > - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 15 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](REAL_BOARD_FEEDBACK.md) · [基准压测](BENCHMARKS.md) · [全功能演练数据](SHOWCASE_DATA.md)）。
 
@@ -160,7 +160,7 @@ macOS / Linux 把 `python` 换成 `python3`、`pip` 换成 `pip3`。
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.2
+# dfm-guard 0.7.3
 ```
 
 若提示 `dfm-guard` 不是内部或外部命令，说明 Scripts 目录不在 PATH。三个替代方案：
@@ -342,7 +342,7 @@ dfm-guard doctor
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.2
+# dfm-guard 0.7.3
 ```
 
 ### 常用组合
@@ -649,7 +649,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 本机实测通过 | **630 collected**（本机 `.[dev]` + `lceda-pro` 实测 **628 passed / 2 skipped**，跳过项依赖外部样本或 Shapely） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 本地复核 | **871 collected**，全量与定向复测按用例合并为 **866 passed, 5 skipped** | `pytest tests/ -q`，详见下方测试说明 |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表） | `dfm-guard rules` |
 | 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -923,7 +923,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 630 项 pytest
+├── tests/                             # 871 项 pytest
 │   ├── test_geometry.py               # 22 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：15 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1186,7 +1186,7 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 ### 一条命令跑完全部门禁
 
 ```powershell
-$env:LCEDA_EXE = "<你的安装目录>\lceda-pro.exe"   # 可选；不给则跳过拼板校验
+$env:LCEDA_EXE = "<你的安装目录>\lceda-pro.exe"   # 未指定时在 PATH 查找，找不到则第 5 步失败
 python scripts/ci.py
 ```
 
@@ -1194,14 +1194,14 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 630 项 |
+| 1 | 全量单测 | 871 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
-| 5 | **拼板生成 + 官方校验** | 生成拼板工程后跑 `lceda-pro format validate`，**问题数增加即失败** |
+| 5 | **拼板生成 + 官方校验** | 生成拼板工程后跑 `lceda-pro format validate`，要求退出码为 0、回执完整且无新增问题实例 |
 
-第 5 步是本项目最有价值的门禁：**它用官方校验器验收自己的输出**。
-没有 `lceda-pro` 时该步自动跳过，并在输出里明说「跳过」，不假装通过。
+第 5 步要求官方格式校验通过，并按级别、问题代码及可用定位字段检查新增实例。
+缺少参考板、找不到校验器、执行异常或问题列表不完整时均返回失败。详见[格式校验契约](FORMAT-VALIDATION.md)。
 
 ### 只跑单测
 
@@ -1210,17 +1210,14 @@ $env:PYTHONPATH = "$PWD\src"
 python -m pytest tests/ -q
 ```
 
-本机预期输出（全量复验前仅确认收集数）
+本地测试说明（2026-12-24，Windows、Python 3.12.10、pytest 9.2.0，真实 EDA 命令已隔离）
 
-```text
-============================= test session starts =============================
-platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: <仓库根>
-configfile: pyproject.toml
-collected 630 items
+| 运行范围 | 通过 | 失败 | 跳过 |
+|---|---:|---:|---:|
+| 全量复核（871 collected） | 865 | 1 | 5 |
+| 补全 PANELIZE 错误提示后的定向复测 | 3 | 0 | 0 |
 
-628 passed, 2 skipped
-```
+按用例取最后结果为 **866 passed, 5 skipped**。其中 4 项需要官方校验器，1 项缺外部混拼样本。复测覆盖原失败项、主板文档选择和来源清单检查。
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
@@ -1259,7 +1256,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：630 项测试的框架。
+- **pytest**（MIT）：871 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

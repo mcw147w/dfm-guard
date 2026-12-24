@@ -5,9 +5,9 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.7.2
+**当前版本：** v0.7.3
 
-[![tests](https://img.shields.io/badge/tests-630%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-871%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -25,7 +25,7 @@
   python scripts/demo_30s.py
   python scripts/demo_real_board_mcp.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **630 项**测试（本机 `.[dev]` + `lceda-pro` 实测 **628 passed, 2 skipped**）。
+- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**。本地回归结果见[测试](#测试)。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -104,7 +104,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 本机实测通过 | **630 collected**（本机 `.[dev]` + `lceda-pro` 实测 **628 passed / 2 skipped**） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 本地复核 | **871 collected**，全量与定向复测按用例合并为 **866 passed, 5 skipped** | `pytest tests/ -q`，详见下方测试说明 |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -217,7 +217,9 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-已收集 **630 项**，本机全量实测通过。本机安装 `.[dev]` 并可调用 `lceda-pro` 时实测为 **628 passed, 2 skipped**。四层参考板已随仓库提供。缺少 `lceda-pro` 时会额外跳过 5 项。实际跳过的 1 项需要外部混拼样本，另 1 项是 `synth_pcb` 双轨合成基准，安装 `pip install -e ".[dev,bench]"` 可启用 Shapely。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及文档一致性、确定性哈希与无回归自检均需通过。
+2026-12-24 在 Windows、Python 3.12.10、pytest 9.2.0 和 Shapely 2.2.0 上离线复核。首轮 870 项中 3 项失败，修复并增加一个文档分区回归用例后，全量 871 项中 865 项通过、1 项失败、5 项跳过。最后一项失败是异常提示未指明 PANELIZE。修正提示后，受影响的 3 项全部通过。按用例取最后结果，共 **866 passed, 5 skipped**。最后一次修改后只跑了定向测试。
+
+本轮将真实 EDA 命令隔离在测试环境外，4 项官方校验测试跳过。另有 1 项依赖缺失的外部混拼样本。官方回执复核另见[工程格式校验](docs/FORMAT-VALIDATION.md)。本地结果不代表远端 CI 或制造验收。
 
 ### 开发与提交说明
 
