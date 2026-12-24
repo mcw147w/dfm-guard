@@ -120,3 +120,21 @@ dfm-guard diff-jlcdfm --geometry "$batch/input/board.epcb2" --profile $profile -
 `extension.yaml` 沿用 [扩展清单格式](../data/official_dfm_manifest.yaml)，外置工程使用 `in_repo: false`。`diff-jlcdfm` 只读已转换的 CSV/JSON 用于人工排查，不执行桌面分析。P1 以冻结的逐项复核为准。
 
 每行对照保存 `board_id / revision / input_sha256 / profile / layer / object / rule / severity / D / E / G / locator / reason`。先核对同一版板和工艺、坐标系与单位，再审查严重级别、匹配对象和预先约定的误差。点位不明确时只做能证实的板×规则比较。分别输出 D↔G、E↔G，能同口径时另列 D↔E 分歧。区分双方命中、仅参考端、仅本工具、明确双阴性和无法判定。缺项不得补零。对分歧保留原测量、截图、复核人、结论与适用边界，再交作者决定后续规则调整。
+
+### 用审签草稿分别核对 D、E 与 G
+
+在已授权的隔离目录内准备原始 PCB、同版 Gerber ZIP、桌面原始 PDF 和事先复核的转录表。使用独立留存的摘要，核实层映射、板厚、工艺和文件对应关系。文件头和摘要无法证明报告内容或导出关系。
+
+```sh
+python scripts/jlcdfm_reconcile.py --board-id board01 --profile jlc_default \
+  --pcb input/board.epcb2 --pcb-sha256 "$PCB_SHA" \
+  --gerber proof/gerber.zip --gerber-sha256 "$ZIP_SHA" \
+  --pdf proof/desktop.pdf --pdf-sha256 "$PDF_SHA" \
+  --transcript desktop.csv --material FR4 --thickness-mm 1.6 --out "$NEW_DIR"
+```
+
+CSV 表头为 `board_id,jlcdfm_version,profile,rule_id,state,measured,limit,locator`，也接受同字段的 JSON 数组。版本填 4.3.8，同一规则人工汇总为一行。测量值、阈值和原始页码或对象定位都需可核对，保留单位。缺项、未覆盖、未确认、无适用几何和两条电气规则均不计双阴性。D 只使用转录，不能根据 G 修订标签。状态仅用 pass、fail、unknown、na。
+
+可追加 `--extension report.json --extension-sha256 "$EXT_SHA" --extension-input-sha256 "$BOUND_PCB_SHA"`。第三项须取自独立的工程与报告绑定记录，原件已含该摘要时可省略。仅对照 #12–16 的三条可映射规则，保留异网重叠、孔类和层数的不确定性。层数不一致时 E 全部待核。#18 不能证明丝印压盘。reconciliation.json 分别列 D_vs_G 与 E_vs_G 的五类规则 ID。两组的 jlcdfm_only 均指各自参考端单方命中，E 列仅表示开源扩展。无扩展输入时 E 全部未知。G 使用用户可见的去重告警。
+
+输出不复制原件。review.draft.json 使用 dfm-review/2，manifest.draft.json 使用 dfm-benchmark/2。按相对路径在获准的外部目录核齐原件、许可与历史暴露记录，独立复核后另存审签版并重新计算摘要。占位字段不能直接计分，公开或历史板不得转为未见样本。若历史清单将候选登记为 unverified，应先单独解决资格与绑定，保持原门禁。任何比较均不能代替真实 JLCDFM 操作。

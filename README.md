@@ -7,7 +7,7 @@
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
 **当前版本：** v0.7.3
 
-[![tests](https://img.shields.io/badge/tests-871%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-912%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -104,7 +104,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 本地复核 | **871 collected**，全量与定向复测按用例合并为 **866 passed, 5 skipped** | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | 本地复核 | **912 collected**，另核对同提交全量运行记录 | `pytest tests/ -q`，详见下方测试说明 |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -217,9 +217,9 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-2026-12-24 在 Windows、Python 3.12.10、pytest 9.2.0 和 Shapely 2.2.0 上离线复核。首轮 870 项中 3 项失败，修复并增加一个文档分区回归用例后，全量 871 项中 865 项通过、1 项失败、5 项跳过。最后一项失败是异常提示未指明 PANELIZE。修正提示后，受影响的 3 项全部通过。按用例取最后结果，共 **866 passed, 5 skipped**。最后一次修改后只跑了定向测试。
+本版收集到 **912 collected**。对照[干净导出基线](docs/P2-REAL-BOARDS-E2E.md)的 869 项通过、2 项跳过，本版新增 41 项工具测试。相同依赖下的门禁目标为 **910 passed, 2 skipped**。应核查全量日志中的每个跳过原因，安装了可选依赖或备齐外部样本时相应用例也要通过。
 
-本轮将真实 EDA 命令隔离在测试环境外，4 项官方校验测试跳过。另有 1 项依赖缺失的外部混拼样本。官方回执复核另见[工程格式校验](docs/FORMAT-VALIDATION.md)。本地结果不代表远端 CI 或制造验收。
+实际通过、失败和跳过以同一提交的独立运行记录为准。官方回执复核另见[工程格式校验](docs/FORMAT-VALIDATION.md)。本地结果不代表远端 CI 或制造验收。
 
 ### 开发与提交说明
 

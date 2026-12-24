@@ -8,7 +8,7 @@
 ```bash
 dfm-guard version                                # dfm-guard 0.7.3
 dfm-guard rules                                  # 15 条已注册内置规则（13 条工艺几何 + 2 条物理查表）
-pytest tests/ -q                                 # 871 collected，含定向复测，按用例合并 866 passed, 5 skipped
+pytest tests/ -q                                 # 912 collected，基线环境目标 910 passed, 2 skipped，展示本次实测数
 node extensions/lceda-dfm-guard/scripts/build_eext.mjs   # 生成 dist/lceda-dfm-guard-0.7.3.eext
 dfm-guard serve                                  # 本地轻桥 127.0.0.1:18765（配合嘉立创 EDA 侧边栏）
 ```
@@ -54,7 +54,7 @@ dfm-guard serve                                  # 本地轻桥 127.0.0.1:18765�
 | **1:15–1:45** | **物理查表边界演示**：自然语言追问“给 `VBUS` 标 2A 电流、`HV_48V` 标 48V 电压再查一遍”（提示词 2），AI 自动映射板上实际网络并再次调用 `dfm_scan` | 触发 `trace_current`（IPC-2221 载流经验式）与 `creepage_clearance`（IPC-2221B 电压间距 Table 6-1 双源核验）；每条违例都带出处与阈值。**未声明电流/电压的网络静默不猜**，查表不是仿真、不伪造结论。 |
 | **1:45–2:20** | **一键拼板降本收尾**：输入提示词 3，让 AI 对真实开源板 `third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2` 求解 `≤100×100mm` 嘉立创特价框拼板方案 | AI 调用 `panelize_solve` 直读 `.epcb2` 并开启板边 DFM 联动（`geometry_checked=true`）：检出 `J2.3` / `J2.4` 距板边 `0.328 mm < 0.40 mm` 自动切邮票孔；TOP-1 `1×2`（`78.00×75.61 mm`，利用率 `73.8%`，约 ¥1.21/片）卡进特价框，并输出 TOP-2 / TOP-3 阶梯成本对比与 `dfm_safe` 联动结果。 |
 | **2:20–2:35** | **15 秒实机点亮硬证据**：切到已安装 `extensions/lceda-dfm-guard/dist/lceda-dfm-guard-0.7.3.eext` 的**嘉立创 EDA 专业版**，打开 `dfm-guard` 侧边栏工作台扫描同一块真板 `PCB1_1.epcb2`，点击列表第一条违例 | 画布**瞬间自动居中缩放并高亮选中短路走线 `e1097` / `e1115`**：优先调用 `pcb_SelectControl.clearSelected` → `doSelectPrimitives(['e1097','e1115'])` → `dmt_EditorControl.zoomToSelectedPrimitives()`，无原生 ID 时回退 `dmt_EditorControl.zoomToRegion`（原始画布 mil 坐标，零偏移），并弹出 `已定位并高亮违例图元: e1097, e1115`。 |
-| **2:35–3:00** | **收尾定格**：展示 `pytest tests/ -q` **全量与定向复测结果**，本机按用例合并 871 项测试（866 通过、5 跳过）与 47 条历史标注分栏对账（本地复算 16，缺缓存 31）（`docs/CONFUSION_MATRIX.md`：板级 / 规则级致命 FN=0、FP=0）；画面定格仓库地址与完整话题标签 | 15 条内置规则（13 条工艺几何 + 2 条物理查表）、7 套内置工艺预设（含 `jlc_2026q1` 季度锁定快照）、14 工具 MCP Server、`.eext` 真机定位高亮全链路实测；诚实定位为官方 JLCDFM 下单前的离线第一道网。仓库：<https://github.com/mcw147w/dfm-guard> · `#嘉立创EDA AI生态热身赛` |
+| **2:35–3:00** | **收尾定格**：展示 `pytest tests/ -q` **同一提交的全量运行结果**，逐项核实 912 项测试的通过、失败、跳过情况与 47 条历史标注分栏对账（本地复算 16，缺缓存 31）（`docs/CONFUSION_MATRIX.md`：板级 / 规则级致命 FN=0、FP=0）；画面定格仓库地址与完整话题标签 | 15 条内置规则（13 条工艺几何 + 2 条物理查表）、7 套内置工艺预设（含 `jlc_2026q1` 季度锁定快照）、14 工具 MCP Server、`.eext` 真机定位高亮全链路实测；诚实定位为官方 JLCDFM 下单前的离线第一道网。仓库：<https://github.com/mcw147w/dfm-guard> · `#嘉立创EDA AI生态热身赛` |
 
 ## 五、录制要点
 

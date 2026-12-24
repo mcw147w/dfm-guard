@@ -68,7 +68,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.7.3
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 871 collected，含定向复测，按用例合并 866 passed, 5 skipped
+python -m pytest tests/ -q      # 912 collected，基线环境目标 910 passed, 2 skipped，展示本次实测数
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -86,7 +86,7 @@ $env:PYTHONUTF8 = "1"
 | 1:15–1:45 | **物理查表边界演示**：自然语言追问“给 `VBUS` 标 2A 电流、`HV_48V` 标 48V 电压再查一遍” | 触发 `trace_current`（IPC-2221）与 `creepage_clearance`（IPC-2221B）双源核验；未声明网络静默不猜 |
 | 1:45–2:20 | **一键拼板降本收尾**：让 AI 对真实开源板 `third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2` 求解 `≤100×100mm` 特价框方案 | `panelize_solve` 直读 `.epcb2` 开启板边 DFM 联动（`geometry_checked=true`）：板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔；TOP-1 `1×2`（`78.00×75.61 mm`，利用率 `73.8%`，约 ¥1.21/片）、阶梯成本对比与 `dfm_safe` 联动结果 |
 | 2:20–2:35 | **15 秒实机点亮硬证据**：切到已安装 `lceda-dfm-guard-0.7.3.eext` 的**嘉立创 EDA 专业版**，侧边栏工作台扫描同一真板，点击列表第一条违例 | 画布自动居中缩放并高亮选中短路走线 `e1097` / `e1115`（`pcb_SelectControl.doSelectPrimitives` + `dmt_EditorControl.zoomToSelectedPrimitives`） |
-| 2:35–3:00 | 展示 **全量与定向复测结果**，本机按用例合并 871 项测试（866 通过、5 跳过）与 47 条历史标注分栏对账（本地复算 16，缺缓存 31）（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
+| 2:35–3:00 | 展示 **同一提交的全量运行结果**，逐项核实 912 项测试的通过、失败、跳过情况与 47 条历史标注分栏对账（本地复算 16，缺缓存 31）（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
 
 ### 2.3 录制要点
 
@@ -225,7 +225,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | 本地复核 | 全量 865 项通过、1 项失败、5 项跳过。补全 PANELIZE 错误提示后定向复测 3 项通过。4 项因隔离真实官方程序跳过，1 项缺少外部混拼样本。 |
+| 测试覆盖 | 本地复核 | 本版收集 912 项，含新增的 41 项工具测试。单独核对可选几何依赖、外部混拼样本和官方 CLI 的实际运行状态。 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -257,7 +257,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 871 collected，含定向复测，按用例合并 866 passed, 5 skipped
+# 912 collected，基线环境目标 910 passed, 2 skipped，展示本次实测数
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -330,7 +330,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 871 collected，另核实全量测试结果
+#    - 徽章显示 912 collected，另核实全量测试结果
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
@@ -412,7 +412,7 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 |---|---|
 | 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
 | 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
-| 自动化回归与三系统 CI | **871 collected**，本地含复测按用例合并为 `866 passed, 5 skipped`。此版本尚未运行远端 CI。 |
+| 自动化回归与三系统 CI | **912 collected**，基线环境目标为 `910 passed, 2 skipped`，本地结果以同提交日志为准。此版本尚未运行远端 CI。 |
 | 原生 `.eext` 安装、宿主请求、轻桥与真板违例定位 | `main` `0d919e3`（PR #1）：2026-12-23 LCEDA Pro 4.1.128 已安装扩展 4/4 文件一致，原生请求 HTTP 200 与 82 项扫描逐项对账；代表定位 4/4，原板未修改。MCP 与内嵌 IFrame API 已验证，实际 GUI 菜单/按钮点击待验收。 |
 | 47 条历史标注分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/` |
 | 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |
