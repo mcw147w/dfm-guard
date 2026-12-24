@@ -143,7 +143,7 @@ from dfm_agent.extractor import load_board_size
 
 for page, source in (
     ("workbench.html", "cases/case1_clearance/extracted.json"),
-    ("ra6e2_real_board_workbench.html", "third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2"),
+    ("case2_mask_workbench.html", "cases/case2_mask/extracted.json"),
 ):
     body = demo_pages.get(f"docs/demo/{page}", "")
     embedded = re.search(r'<script id="workbench-data" type="application/json">(.*?)</script>', body, re.S)
