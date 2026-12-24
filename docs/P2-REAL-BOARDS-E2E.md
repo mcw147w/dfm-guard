@@ -14,6 +14,16 @@
 | **C 规则拼板写回** | `candidate_specguard_dualldo` (`Case1_Industrial_DualLDO_Board.eprj3`) | [`downsslowly/SpecGuard-EDA`](https://github.com/downsslowly/SpecGuard-EDA/tree/29d50728555ffae131528e47f31fc060efbf5d3a/cases/Case1_Industrial_DualLDO_Board) @ `29d5072` | MIT | `37.08×28.45 mm` / 2L | `7e287a5a0f6f3699` |
 | **D 三板混拼工程合并** | `DualLDO` + `MOSFET` + `DomesticLDO` | [`downsslowly/SpecGuard-EDA`](https://github.com/downsslowly/SpecGuard-EDA/tree/29d50728555ffae131528e47f31fc060efbf5d3a) @ `29d5072` | MIT | `37.08×28.45` + `37.08×28.45` + `37.08×16.51 mm` / 2L | `7e287a5a…` / `05613da7…` / `74387286…` |
 
+### 从固定版本的外部副本复现
+
+将环境变量指向上表两个固定版本的解压根目录，保留原始换行和根 LICENSE。也支持按案例标识命名的隔离工程目录。输出须为仓库与输入目录外的新目录。
+
+```sh
+python scripts/p2_real_boards_e2e.py --agenteda-dir "$AGENTEDA" --specguard-dir "$SPECGUARD" --out "$NEW_DIR"
+```
+
+脚本核对两份 MIT 许可和五个源 PCB 的原始字节摘要。所有写回都基于快照，前后比对五个工程中的每个文件。A/C 做增量比较与复扫，B 仅提取 3 mm 拓扑，B/D 对单文件做格式检查。D 复现的是零间距 V-CUT 排布，分板分析另行建议邮票孔。默认要求真实官方 CLI 成功。加 `--skip-official-cli` 只运行静态流程，结果显示 `static_only` 和 `not_checked`。输出包括 summary.json、report.md、局部拓扑及工程副本，仅留在已授权的外部目录。脚本不执行编辑器开板、下单或 JLCDFM 桌面终判。
+
 ## 2. 端到端实测结果
 
 | 案例 | 扫描/求解与写回结果 | 真实 `lceda-pro 4.1.128` 格式校验 | 离线 headless 会话打开/关闭 |
