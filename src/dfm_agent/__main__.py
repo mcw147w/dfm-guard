@@ -251,6 +251,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="拼板最大宽 mm（默认 250 保守求解；1.6mm 板可显式设到 300）")
     pz.add_argument("--panel-h", type=float, default=250.0,
                     help="拼板最大高 mm（默认 250 保守求解；1.6mm 板可显式设到 300）")
+    pz.add_argument("--config", help="工艺配置 YAML（优先于 --profile）")
+    pz.add_argument("--profile", help="内置嘉立创工艺预设")
     pz.add_argument("--rail", type=float, default=5.0,
                     help="工艺边宽度 mm（默认 5，SMT 需 5，普通 3）")
     pz.add_argument("--spacing", type=float, default=None,
@@ -302,6 +304,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     mp.add_argument("--panel-w", type=float, default=200.0, help="混拼最大宽 mm（默认 200）")
     mp.add_argument("--panel-h", type=float, default=200.0, help="混拼最大高 mm（默认 200）")
+    mp.add_argument("--config", help="工艺配置 YAML（优先于 --profile）")
+    mp.add_argument("--profile", help="内置嘉立创工艺预设")
     mp.add_argument("--rail", type=float, default=5.0, help="工艺边宽度 mm（默认 5）")
     mp.add_argument("--spacing", type=float, default=None, help="子板间距 mm（默认 vcut=0, stamp=1.6）")
     mp.add_argument("--cut", default="vcut", choices=["vcut", "stamp", "none"])
@@ -1303,6 +1307,19 @@ def cmd_version(_: argparse.Namespace) -> int:
     return 0
 
 
+def _panel_config(args: argparse.Namespace) -> dict:
+    from yaml import YAMLError
+    from .panelize import require_panel_rail
+
+    try:
+        cfg = load_config(args.config, profile=args.profile)
+    except (OSError, YAMLError) as exc:
+        raise ConfigError(f"无法读取拼板配置: {exc}") from exc
+    export = any((args.generate, args.dxf, args.gerber, args.drill, args.pack_zip))
+    require_panel_rail(args.rail, cfg, preview=not export)
+    return cfg
+
+
 def cmd_panelize(args: argparse.Namespace) -> int:
     """拼板编排：求解最优排布、联动板边 DFM 预检、输出 TOP-3 方案、可选生成拼板工程。"""
     from .panelize import (
@@ -1315,6 +1332,11 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         solve_grid,
     )
 
+    try:
+        cfg = _panel_config(args)
+    except ValueError as exc:
+        print(f"[参数错误] {exc}", file=sys.stderr)
+        return 2
     if args.generate and (not args.project or args.yin_yang):
         print("[参数错误] --generate 仅支持 --project 的规则阵列", file=sys.stderr)
         return 2
@@ -1340,12 +1362,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         print(f"[尺寸无效] 板框为 {bw}×{bh}，无法拼板", file=sys.stderr)
         return 3
 
-    try:
-        cfg = load_config(None)
-        vcut_clr = float(cfg.get("vcut_clearance_mm", 0.40))
-        route_clr = float(cfg.get("min_board_edge_margin_mm", 0.20))
-    except Exception:
-        vcut_clr, route_clr = 0.40, 0.20
+    vcut_clr = float(cfg.get("vcut_clearance_mm", 0.40))
+    route_clr = float(cfg.get("min_board_edge_margin_mm", 0.20))
 
     cut = CutType(args.cut)
     spacing = args.spacing
@@ -1361,14 +1379,14 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     if args.generate:
         import math
         if (not all(math.isfinite(x) for x in (spec.max_w, spec.max_h, spec.rail, spec.spacing, args.thickness))
-                or args.thickness <= 0 or spec.spacing < 0 or spec.validate()):
+                or args.thickness <= 0 or spec.spacing < 0 or spec.validate(cfg)):
             print("[参数错误] 写回尺寸、间距、工艺边或板厚无效", file=sys.stderr)
             return 2
 
     if getattr(args, "yin_yang", False):
         from .yinyang import render_yin_yang_html, solve_yin_yang
         t_mm = float(getattr(args, "thickness", 1.6) or 1.6)
-        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
         yy_html = None
         yy_dxf = None
         yy_gerber = None
@@ -1435,6 +1453,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         geo=geo,
         vcut_clearance=vcut_clr,
         route_clearance=route_clr,
+        cfg=cfg,
         layers=int(getattr(args, "layer", 2) or 2),
         thickness_mm=float(getattr(args, "thickness", 1.6) or 1.6),
     )
@@ -1449,7 +1468,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     else:
         result = solve_grid(bw, bh, spec)
 
-    problems = spec.validate()
+    problems = spec.validate(cfg)
     thickness_mm = float(getattr(args, "thickness", 1.6) or 1.6)
     if result.ok:
         from .multi_panel import thickness_panel_limit_warnings
@@ -1458,7 +1477,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         )
     dfm_check = check_panel_dfm(
         bw, bh, spec, result=result, geo=geo,
-        vcut_clearance=vcut_clr, route_clearance=route_clr,
+        vcut_clearance=vcut_clr, route_clearance=route_clr, cfg=cfg,
         thickness_mm=thickness_mm,
     )
 
@@ -1506,7 +1525,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         src = Path(args.project)
         try:
             gen_path = generate_panel_project(
-                src, args.generate, result, spec, thickness_mm=args.thickness,
+                src, args.generate, result, spec, thickness_mm=args.thickness, cfg=cfg,
                 overwrite=getattr(args, "overwrite", False),
             )
         except PanelGenError as exc:
@@ -1609,6 +1628,11 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
     )
     from .panelize import CutType
 
+    try:
+        cfg = _panel_config(args)
+    except ValueError as exc:
+        print(f"[参数错误] {exc}", file=sys.stderr)
+        return 2
     cut = CutType(args.cut)
     spacing = args.spacing
     if spacing is None:
@@ -1656,7 +1680,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
                     args.generate,
                     max_w=args.panel_w,
                     max_h=args.panel_h,
-                    rail=args.rail,
+                    rail=args.rail, cfg=cfg,
                     spacing=spacing,
                     cut=cut,
                     thickness_mm=args.thickness,
@@ -1673,10 +1697,10 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
             from .multi_panel_project import attach_multi_panel_edge_dfm
             items = [BoardItem(s.name, s.width_mm, s.height_mm, s.qty) for s in sources]
             res = solve_multi_board(
-                items, max_w=args.panel_w, max_h=args.panel_h, rail=args.rail,
+                items, max_w=args.panel_w, max_h=args.panel_h, rail=args.rail, cfg=cfg,
                 spacing=spacing, cut=cut, thickness_mm=args.thickness, price_per_m2=price,
             )
-            attach_multi_panel_edge_dfm(res, sources)
+            attach_multi_panel_edge_dfm(res, sources, cfg=cfg)
     else:
         try:
             items = [parse_board_spec(b) for b in dim_specs]
@@ -1688,7 +1712,7 @@ def cmd_mix_panel(args: argparse.Namespace) -> int:
             items,
             max_w=args.panel_w,
             max_h=args.panel_h,
-            rail=args.rail,
+            rail=args.rail, cfg=cfg,
             spacing=spacing,
             cut=cut,
             thickness_mm=args.thickness,

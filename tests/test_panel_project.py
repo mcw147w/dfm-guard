@@ -193,12 +193,24 @@ class TestGenerateProject:
         result = _panelize_records(out / "pcb/PCB1.epcb2")[0]
         assert result["row"] * result["column"] == grid.total
 
-    def test_generates_copy_not_original(self, tmp_path):
+    def test_generates_copy_not_original(self, tmp_path, monkeypatch):
+        from dfm_agent import server, validate
+
         src = _make_project(tmp_path)
         spec = PanelSpec(allow_rotate=False, max_w=250, max_h=250, rail=5, spacing=0,
                          cut=CutType.VCUT)
         res = solve_grid(96.52, 49.53, spec)
         out = tmp_path / "panel_out"
+        with pytest.raises(PanelGenError, match="6mm"):
+            generate_panel_project(src, out, res, spec, cfg={"min_panel_rail_mm": 6})
+        with monkeypatch.context() as mp:
+            mp.setattr(server, "load_config", lambda profile: {"min_panel_rail_mm": 6 if profile == "strict" else 3})
+            mp.setattr(validate, "compare", lambda *a: pytest.fail("无效工艺边不得触发格式校验"))
+            status, _, raw = server.handle_api_request("POST", "/api/panel-project", {
+                "project_path": str(src), "out_dir": str(out), "rail": 5, "profile": "strict",
+            })
+            assert status == 400 and "6mm" in json.loads(raw)["error"]
+        assert not out.exists()
         newproj = generate_panel_project(src, out, res, spec)
         assert newproj.exists()
         # 原工程必须未被改动

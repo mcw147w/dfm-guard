@@ -53,6 +53,26 @@ class CutType(str, Enum):
     NONE = "none"        # 铣槽分离
 
 
+def min_rail_mm(cfg: dict[str, Any] | None, *, for_smt: bool = False) -> float:
+    limits = cfg or {}
+    if for_smt:
+        return float(limits.get("min_panel_rail_smt_mm", 5.0))
+    return float(limits.get("min_panel_rail_mm", 3.0))
+
+
+def require_panel_rail(rail: float, cfg: dict[str, Any] | None, *,
+                       preview: bool = False, for_smt: bool = False) -> None:
+    """仅几何预览允许显式无工艺边；生产写回和导出始终检查下限。"""
+    if not math.isfinite(rail) or rail < 0:
+        raise ValueError("工艺边必须为非负有限数值")
+    if preview and rail == 0:
+        return
+    limit = min_rail_mm(cfg, for_smt=for_smt)
+    if rail < limit - 1e-9:
+        label = "SMT 工艺边" if for_smt else "工艺边"
+        raise ValueError(f"{label} {rail}mm < 最小 {limit:g}mm")
+
+
 @dataclass
 class PanelSpec:
     """拼板规格约束。"""
@@ -75,19 +95,14 @@ class PanelSpec:
         for_smt: bool = False,
     ) -> list[str]:
         """检查规格自身是否合法，返回问题列表（支持通过 cfg 读取工艺边与间距阈值）。"""
-        min_rail = float(
-            cfg.get("min_panel_rail_smt_mm", 5.0) if (cfg and for_smt)
-            else (cfg.get("min_panel_rail_mm", 3.0) if cfg else (5.0 if for_smt else 3.0))
-        )
         min_spacing = float(cfg.get("min_panel_spacing_mm", 1.6)) if cfg else 1.6
         problems = []
         if self.max_w <= 0 or self.max_h <= 0:
             problems.append("拼板最大尺寸必须为正")
-        if self.rail < 0:
-            problems.append("工艺边不能为负")
-        if self.rail < min_rail - 1e-9:
-            label = "SMT 工艺边" if for_smt else "工艺边"
-            problems.append(f"{label} {self.rail}mm < 官方最小 {min_rail:g}mm")
+        try:
+            require_panel_rail(self.rail, cfg, for_smt=for_smt)
+        except ValueError as exc:
+            problems.append(str(exc))
         if self.cut == CutType.STAMP and self.spacing < min_spacing - 1e-9:
             problems.append(f"邮票孔间距 {self.spacing}mm < 官方最小 {min_spacing:g}mm")
         if self.max_w > self.vcut_max_panel or self.max_h > self.vcut_max_panel:
@@ -587,6 +602,7 @@ def check_panel_dfm(
     vcut_clearance: float = 0.40,
     route_clearance: float = 0.20,
     thickness_mm: float | None = None,
+    cfg: dict[str, Any] | None = None,
 ) -> PanelDfmCheck:
     """联动检查单板边缘几何与拼板切法（V-CUT vs 邮票孔）是否冲突。
 
@@ -719,10 +735,12 @@ def check_panel_dfm(
 
     size_issues: list[str] = []
     vcut_size_ok = True
-    if 0 < float(spec.rail) < 3.0 - 1e-9:
+    rail_limit = min_rail_mm(cfg)
+    if 0 < float(spec.rail) < rail_limit - 1e-9:
         vcut_size_ok = False
         size_issues.append(
-            f"工艺边宽度 {float(spec.rail):.2f}mm 小于嘉立创最小要求 3.0mm（建议 ≥ 5.0mm 兼顾 SMT 导轨夹持）"
+            f"工艺边宽度 {float(spec.rail):.2f}mm 小于最小要求 {rail_limit}mm"
+            f"（建议 ≥ {min_rail_mm(cfg, for_smt=True)}mm 兼顾 SMT 导轨夹持）"
         )
     if result is not None and result.ok and result.total > 1:
         if (result.panel_w < spec.vcut_min_panel - 1e-9
@@ -1108,6 +1126,7 @@ def recommend_panel_plans(
     top_k: int = 3,
     layers: int = 2,
     thickness_mm: float | None = None,
+    cfg: dict[str, Any] | None = None,
 ) -> list[PanelPlanOption]:
     """综合 100×100mm 特价尺寸框、目标需求量与板边 DFM 约束，生成 TOP-K 候选拼板方案。
 
@@ -1126,11 +1145,12 @@ def recommend_panel_plans(
     if board_w <= 0 or board_h <= 0 or top_k <= 0:
         return []
 
+    require_panel_rail(spec.rail, cfg, preview=True)
     eval_qty = need_qty if need_qty > 0 else 30
     pre_dfm = check_panel_dfm(
         board_w, board_h, spec, result=None, geo=geo,
         vcut_clearance=vcut_clearance, route_clearance=route_clearance,
-        thickness_mm=thickness_mm,
+        thickness_mm=thickness_mm, cfg=cfg,
     )
     has_route_conflict = any(
         c.conflict_type == "route_margin" for c in pre_dfm.conflicts
@@ -1153,7 +1173,7 @@ def recommend_panel_plans(
         cand_dfm = check_panel_dfm(
             board_w, board_h, cand_spec, result=pk_cand, geo=geo,
             vcut_clearance=vcut_clearance, route_clearance=route_clearance,
-            thickness_mm=thickness_mm,
+            thickness_mm=thickness_mm, cfg=cfg,
         )
         return any(c.conflict_type == "castellated_vcut" for c in cand_dfm.conflicts)
 
@@ -1407,8 +1427,8 @@ def plan_smt_craft_rails(
       - 4 枚 2.0 mm NPTH 工艺定位孔，位于四角工艺边内侧
       - 邮票孔桥接（5 孔 × 0.55 mm 孔径 / 0.85 mm 孔距，总宽 ~5 mm）自动避开距板边 <= 1.0 mm 的焊盘/过孔
     """
-    min_smt_rail = float(cfg.get("min_panel_rail_smt_mm", 5.0)) if cfg else 5.0
-    smt_ready = rail_mm >= min_smt_rail - 1e-6
+    min_smt_rail = min_rail_mm(cfg, for_smt=True)
+    smt_ready = rail_mm >= min_smt_rail - 1e-9
     half_r = round(rail_mm / 2.0, 2)
     fiducials: list[dict[str, Any]] = []
     tooling_holes: list[dict[str, Any]] = []

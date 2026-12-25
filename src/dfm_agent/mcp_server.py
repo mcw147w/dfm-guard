@@ -66,6 +66,7 @@ from .panelize import (
     check_panel_dfm,
     panel_cost,
     plan_smt_craft_rails,
+    require_panel_rail,
     recommend_panel_plans,
     solve_grid,
 )
@@ -162,6 +163,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "qty": {"type": "integer", "default": 30, "description": "目标打样/量产片数"},
                     "panel_w": {"type": "number", "default": 250.0},
                     "panel_h": {"type": "number", "default": 250.0},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -199,6 +201,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "panel_w": {"type": "number", "default": 100.0},
                     "panel_h": {"type": "number", "default": 100.0},
                     "layers": {"type": "integer", "default": 2, "description": "层数（默认 2）"},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -224,6 +227,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "board_h": {"type": "number", "description": "单板高 mm（可选）"},
                     "panel_w": {"type": "number", "default": 200.0},
                     "panel_h": {"type": "number", "default": 200.0},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -263,6 +267,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     },
                     "panel_w": {"type": "number", "default": 200.0},
                     "panel_h": {"type": "number", "default": 200.0},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -282,6 +287,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "out_dir": {"type": "string"},
                     "panel_w": {"type": "number", "default": 250.0},
                     "panel_h": {"type": "number", "default": 250.0},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "vcut"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -305,6 +311,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "out_dir": {"type": "string", "description": "输出混拼新工程目录"},
                     "panel_w": {"type": "number", "default": 100.0},
                     "panel_h": {"type": "number", "default": 100.0},
+                    "profile": {"type": "string", "description": "拼板工艺预设名"},
                     "rail": {"type": "number", "default": 5.0},
                     "cut": {"type": "string", "enum": ["vcut", "stamp", "none"], "default": "stamp"},
                     "spacing": {"type": "number", "description": "可选：拼板单元间距 mm（不填默认 vcut=0, stamp=1.6）"},
@@ -509,7 +516,15 @@ def _call_dfm_rules(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _panel_config(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = load_config(profile=args.get("profile"))
+    outputs = ("out_dir", "zip_out", "pack_zip_out", "dxf_out", "gerber_out", "drill_out")
+    require_panel_rail(float(args.get("rail", 5.0)), cfg, preview=not any(args.get(k) for k in outputs))
+    return cfg
+
+
 def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     geo = None
     if args.get("geometry_path"):
         geo = _load_any_geometry(args["geometry_path"])
@@ -546,11 +561,11 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
 
     result = solve_grid(bw, bh, spec)
     dfm_chk = check_panel_dfm(
-        bw, bh, spec, result=result, geo=geo, thickness_mm=thickness_mm,
+        bw, bh, spec, result=result, geo=geo, thickness_mm=thickness_mm, cfg=cfg,
     )
     top_plans = recommend_panel_plans(
         bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
-        layers=layers, thickness_mm=thickness_mm,
+        layers=layers, thickness_mm=thickness_mm, cfg=cfg,
     )
     cost = panel_cost(result, bw, bh, max(1, qty), spec, price) if result.ok else None
 
@@ -585,7 +600,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
         "board": {"w": bw, "h": bh},
         "dfm_check": dfm_chk.to_dict(),
         "top_plans": [p.to_dict() for p in top_plans],
-        "smt_craft": (plan_smt_craft_rails(result.panel_w, result.panel_h, rail_mm=spec.rail, board_w=bw, board_h=bh, geo=geo) if result.ok else None),
+        "smt_craft": (plan_smt_craft_rails(result.panel_w, result.panel_h, rail_mm=spec.rail, board_w=bw, board_h=bh, geo=geo, cfg=cfg) if result.ok else None),
         "html_report": html_out,
         "dxf_export": dxf_out if result.ok else None,
         "gerber_export": gerber_out if result.ok else None,
@@ -595,6 +610,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     raw_boards = args.get("boards")
     if not isinstance(raw_boards, list) or not raw_boards:
         raise ValueError("boards 必须为非空子板列表")
@@ -612,7 +628,7 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
         1.6 if cut == CutType.STAMP else 0.0
     )
     res = solve_multi_board(
-        items,
+        items, cfg=cfg,
         max_w=float(args.get("panel_w", 100.0)),
         max_h=float(args.get("panel_h", 100.0)),
         rail=float(args.get("rail", 5.0)),
@@ -652,6 +668,7 @@ def _call_panelize_multi_board(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     src = _resolve_input_path(args["source_project"])
     out_dir = args["out_dir"]
     bw, bh, _ = load_board_size(project=str(src))
@@ -667,7 +684,7 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
         cut=cut,
         allow_rotate=False,  # PANELIZE 的规则阵列无法表达旋转或混排行。
     )
-    issues = spec.validate()
+    issues = spec.validate(cfg)
     if spacing < 0:
         issues.append("间距不能为负")
     if issues:
@@ -676,7 +693,7 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
     if not res.ok:
         raise ValueError(f"单板拼板不可行: {res.reason}")
     gen_path = generate_panel_project(
-        str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)),
+        str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)), cfg=cfg,
         thickness_mm=args.get("thickness_mm", 1.6),
     )
     src_root = src.parent if src.is_file() else src
@@ -688,6 +705,7 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     paths = args.get("project_paths") or []
     if not paths:
         raise ValueError("project_paths 不能为空")
@@ -700,6 +718,7 @@ def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
     gen = generate_multi_panel_project(
         sources,
         args["out_dir"],
+        cfg=cfg,
         max_w=float(args.get("panel_w", 100.0)),
         max_h=float(args.get("panel_h", 100.0)),
         rail=float(args.get("rail", 5.0)),
@@ -735,6 +754,7 @@ def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     geo = None
     if args.get("geometry_path"):
         geo = _load_any_geometry(args["geometry_path"])
@@ -764,7 +784,7 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     )
     t_mm = float(args.get("thickness_mm", 1.6))
     layers = int(args.get("layers", 2))
-    yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
+    yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
 
     # 阴阳拼会裁掉未配对的列或行，以最终落位的子板检查切线与板边。
     rows = []
@@ -772,7 +792,7 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
         row = list(slots)
         rows.append(Row(row[0].rotated, len(row), row[0].w, row[0].h))
     layout = PackingResult(ok=yy.ok, rows=rows, total=yy.total_units, panel_w=yy.panel_w, panel_h=yy.panel_h)
-    dfm_check = check_panel_dfm(bw, bh, spec, result=layout, geo=geo, thickness_mm=t_mm)
+    dfm_check = check_panel_dfm(bw, bh, spec, result=layout, geo=geo, thickness_mm=t_mm, cfg=cfg)
 
     html_out = args.get("html_out")
     dxf_out = args.get("dxf_out")
@@ -807,6 +827,7 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
     mode = str(args.get("mode", "single")).lower()
     if mode not in ("single", "yinyang", "multi"):
         raise ValueError(f"不支持的 mode: {mode!r}（仅支持 single / yinyang / multi）")
@@ -830,7 +851,7 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
             for b in raw_boards
         ]
         res = solve_multi_board(
-            items, max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut, thickness_mm=t_mm,
+            items, max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut, thickness_mm=t_mm, cfg=cfg,
         )
         if not res.ok:
             raise ValueError(f"混拼不可行: {res.reason}")
@@ -844,7 +865,7 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
     spec = PanelSpec(max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut)
 
     if mode == "yinyang":
-        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm)
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
         if not yy.ok:
             raise ValueError(f"阴阳拼不可行: {yy.reason}")
         zp = export_yinyang_fab_package_zip(yy, zip_out, thickness_mm=t_mm, layers=layers)

@@ -37,7 +37,7 @@ from .multi_panel import (
     solve_multi_board,
 )
 from .panel_project import generate_panel_project
-from .panelize import CutType, PanelSpec, _make_uniform_packing, recommend_panel_plans
+from .panelize import CutType, PanelSpec, _make_uniform_packing, recommend_panel_plans, require_panel_rail
 from .pipeline import apply_fixes, run_with_fixes
 from .reporter import render_panel_svg
 from .scanner import available_rules, scan
@@ -248,6 +248,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             )
 
         if clean_path == "/api/panelize":
+            cfg = load_config(profile=payload.get("profile"))
             geo = None
             geo_path = str(payload.get("geometry_path") or payload.get("project_path") or "").strip()
             if geo_path:
@@ -276,6 +277,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 bh,
                 spec,
                 need_qty=qty,
+                cfg=cfg,
                 geo=geo,
                 top_k=3,
                 layers=layers,
@@ -316,6 +318,9 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             )
 
         if clean_path == "/api/multi-panel":
+            cfg = load_config(profile=payload.get("profile"))
+            rail = float(payload["rail"]) if payload.get("rail") is not None else 5.0
+            require_panel_rail(rail, cfg, preview=True)
             raw_boards = payload.get("boards") or []
             if not isinstance(raw_boards, list) or not raw_boards:
                 return _json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "缺少 boards 列表（如 ['MCU:45x30:2','PWR:35x20:2']）"})
@@ -340,7 +345,7 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 items,
                 max_w=float(payload.get("max_w") or 200.0),
                 max_h=float(payload.get("max_h") or 200.0),
-                rail=float(payload.get("rail") if payload.get("rail") is not None else 5.0),
+                rail=rail, cfg=cfg,
                 spacing=float(payload["spacing"]) if payload.get("spacing") is not None else (0.0 if cut == CutType.VCUT else 1.6),
                 cut=cut,
                 thickness_mm=float(payload.get("thickness_mm") or 1.6),
@@ -449,12 +454,13 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
                 max_h=board.height * rows + spacing * (rows - 1) + 2 * rail,
                 spacing=spacing, rail=rail, cut=cut, allow_rotate=False,
             )
-            issues = spec.validate()
+            cfg = load_config(profile=payload.get("profile"))
+            issues = spec.validate(cfg)
             if issues:
                 raise ValueError("，".join(issues))
             packing = _make_uniform_packing(board.width, board.height, rows, cols, False, spec)
             result = generate_panel_project(
-                pp, dest, packing, spec, thickness_mm=payload.get("thickness_mm", 1.6),
+                pp, dest, packing, spec, thickness_mm=payload.get("thickness_mm", 1.6), cfg=cfg,
             )
             from .validate import compare
             validation = compare(boards[0], dest / boards[0].relative_to(root))

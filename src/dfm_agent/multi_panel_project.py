@@ -26,7 +26,7 @@ from .epcb2 import _outline_from_path, _outline_layer_ids, parse_epcb2, to_geome
 from .extractor import _epcb2_candidates, from_dict
 from .multi_panel import BoardItem, MultiPanelResult, PlacedBoard, solve_multi_board
 from .panel_project import _split_record
-from .panelize import CutType, PanelSpec, check_panel_dfm
+from .panelize import CutType, PanelSpec, check_panel_dfm, require_panel_rail
 
 MIL_PER_MM = 1.0 / 0.0254
 
@@ -335,6 +335,7 @@ def attach_multi_panel_edge_dfm(
     sources: list[SourceBoardProject],
     vcut_clearance: float = 0.40,
     route_clearance: float = 0.20,
+    cfg: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """扫描各真实 .eprj3 子板的边缘铜皮/焊盘距边距离，将 <0.40mm 冲突映射标红到混拼结果。"""
     if not packing.ok or not packing.placements:
@@ -350,7 +351,7 @@ def attach_multi_panel_edge_dfm(
         chk = check_panel_dfm(
             src.width_mm, src.height_mm, dummy_spec,
             result=None, geo=geo,
-            vcut_clearance=vcut_clearance, route_clearance=route_clearance,
+            vcut_clearance=vcut_clearance, route_clearance=route_clearance, cfg=cfg,
         )
         if chk.conflicts:
             per_board_conflicts[name] = [c.to_dict() for c in chk.conflicts]
@@ -406,22 +407,27 @@ def generate_multi_panel_project(
     thickness_mm: float = 1.6,
     price_per_m2: float = 410.0,
     overwrite: bool = False,
+    cfg: dict[str, Any] | None = None,
 ) -> MultiPanelGenResult:
     """将多块真实 .eprj3 工程按 Guillotine 混拼排布实体合并为一个全新的 .eprj3 工程副本。"""
     if not sources:
         raise MultiPanelGenError("至少需要 1 块源工程")
+    try:
+        require_panel_rail(rail, cfg)
+    except ValueError as exc:
+        raise MultiPanelGenError(str(exc)) from exc
 
     items = [
         BoardItem(name=s.name, w=s.width_mm, h=s.height_mm, qty=s.qty, allow_rotate=s.allow_rotate)
         for s in sources
     ]
     packing = solve_multi_board(
-        items, max_w=max_w, max_h=max_h, rail=rail,
+        items, max_w=max_w, max_h=max_h, rail=rail, cfg=cfg,
         spacing=spacing, cut=cut, thickness_mm=thickness_mm, price_per_m2=price_per_m2,
     )
     if not packing.ok:
         raise MultiPanelGenError(f"多板混拼求解不可行: {packing.reason}")
-    attach_multi_panel_edge_dfm(packing, sources)
+    attach_multi_panel_edge_dfm(packing, sources, cfg=cfg)
 
     # Copy-first：以第 1 块源工程为宿主骨架复制目录，绝不改动任何源工程
     host = sources[0]

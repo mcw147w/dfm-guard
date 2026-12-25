@@ -52,6 +52,8 @@ class TestMultiPanelProjectMerge:
             generate_multi_panel_project([board], project.parent / "out")
         with pytest.raises(MultiPanelGenError, match="名称重复"):
             generate_multi_panel_project([board, board], tmp_path / "out")
+        with pytest.raises(MultiPanelGenError, match="4mm"):
+            generate_multi_panel_project([board], tmp_path / "out", rail=3.5, cfg={"min_panel_rail_mm": 4})
         assert not (tmp_path / "out").exists()
 
     def test_merges_two_boards_with_isolated_ids_and_valid_pad_net(self, tmp_path):

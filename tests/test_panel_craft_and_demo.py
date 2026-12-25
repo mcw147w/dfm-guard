@@ -27,6 +27,13 @@ def test_smt_craft_rails_asymmetric_fiducials_and_stamp_avoidance():
     assert craft["smt_ready"] is True
     assert len(craft["fiducials"]) == 3
     assert len(craft["tooling_holes"]) == 4
+    from dfm_agent.smt_audit import audit_smt_readiness
+
+    cfg = {"min_panel_rail_smt_mm": 6.0}
+    narrow = audit_smt_readiness(geo, rail_mm=5, cfg=cfg)
+    ready = audit_smt_readiness(geo, rail_mm=6, cfg=cfg)
+    assert narrow.readiness_score < ready.readiness_score
+    assert any("6mm" in w and "夹持" in w for w in narrow.warnings)
     # 验证 3 枚 Mark 点非对称（左上角 X != 左下角 X，防 180° 贴反）
     fids = {f["id"]: f for f in craft["fiducials"]}
     assert fids["FID3"]["x"] != fids["FID1"]["x"]

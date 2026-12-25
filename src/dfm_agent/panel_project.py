@@ -27,6 +27,7 @@ import json
 import math
 import shutil
 from pathlib import Path
+from typing import Any
 
 from .epcb2 import parse_epcb2, to_geometry_dict
 from .extractor import ExtractError, from_dict
@@ -138,14 +139,15 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
     return 1
 
 
-def _check_grid(board: Path, result: PackingResult, spec: PanelSpec, thickness_mm: float) -> None:
+def _check_grid(board: Path, result: PackingResult, spec: PanelSpec, thickness_mm: float,
+                cfg: dict[str, Any] | None = None) -> None:
     """调用同一组几何规则检查真正要写入的阵列，不信任求解器的 ok 标记。"""
     if any(type(n) not in (int, float) or not math.isfinite(n) for n in
            (spec.max_w, spec.max_h, spec.rail, spec.spacing, thickness_mm)):
         raise PanelGenError("尺寸、间距和板厚必须是有限数值")
     if thickness_mm <= 0 or spec.spacing < 0:
         raise PanelGenError("板厚必须为正，间距不能为负")
-    issues = spec.validate()
+    issues = spec.validate(cfg)
     if issues:
         raise PanelGenError("，".join(issues))
     if spec.cut not in (CutType.VCUT, CutType.STAMP, CutType.NONE):
@@ -170,7 +172,7 @@ def _check_grid(board: Path, result: PackingResult, spec: PanelSpec, thickness_m
     if ((grid.total, grid.panel_w, grid.panel_h) != (result.total, result.panel_w, result.panel_h)
             or grid.panel_w > spec.max_w + 0.0005 or grid.panel_h > spec.max_h + 0.0005):
         raise PanelGenError("写回阵列数量或外形与规格、求解结果不符")
-    check = check_panel_dfm(w, h, spec, result=grid, geo=geo, thickness_mm=thickness_mm)
+    check = check_panel_dfm(w, h, spec, result=grid, geo=geo, thickness_mm=thickness_mm, cfg=cfg)
     if check.size_issues:
         raise PanelGenError("，".join(check.size_issues))
     if not check.stamp_safe or (spec.cut == CutType.VCUT and not check.vcut_safe):
@@ -182,7 +184,8 @@ def generate_panel_project(source_project: str | Path,
                            result: PackingResult,
                            spec: PanelSpec,
                            overwrite: bool = False, *,
-                           thickness_mm: float = 1.6) -> Path:
+                           thickness_mm: float = 1.6,
+                           cfg: dict[str, Any] | None = None) -> Path:
     """从单板工程生成拼板工程（copy-first）。
 
     Args:
@@ -215,7 +218,7 @@ def generate_panel_project(source_project: str | Path,
     # PANELIZE 没有逐行旋转、列数选择字段。不能把混排按最大列数写回。
     if any(row.rotated or row.count != result.rows[0].count for row in result.rows):
         raise PanelGenError("PANELIZE 仅支持原板朝向的规则阵列，请用 allow_rotate=False 重新求解")
-    _check_grid(boards[0], result, spec, thickness_mm)
+    _check_grid(boards[0], result, spec, thickness_mm, cfg)
     content = _render_panelize(boards[0], to_panelize_record(result, spec))
     if out.exists():
         if not overwrite:
