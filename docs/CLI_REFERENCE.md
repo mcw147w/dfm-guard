@@ -18,7 +18,7 @@
 > - **零安装在线体验**：开启 GitHub Pages（`demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](demo/index.html)
 > - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（927 项，运行条件见测试说明）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
-> - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 15 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](REAL_BOARD_FEEDBACK.md) · [基准压测](BENCHMARKS.md) · [全功能演练数据](SHOWCASE_DATA.md)）。
+> - **工业级离线真板全展开**：离线解析内嵌封装库与 6 层铜层隔离；复杂板历史性能记录见[真板实测反馈](REAL_BOARD_FEEDBACK.md)及[基准压测](BENCHMARKS.md)。未清权素材不用于参赛演示，历史耗时及扫描结果不代表制造终审。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](assets/playground_25d.png)
 
@@ -34,7 +34,7 @@ dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deter
 
 > `--deterministic` 会省略 `elapsed_ms` 等运行态字段，只保留判据与结果——**确定性只对可比较字段承诺，不对耗时承诺**。
 
-本项目定位为**确定性工具 + 零依赖 MCP Server**：可被任何 Agent（Antigravity / Claude Code / Codex / DSH / Trae）通过 `SKILL.md` 或 `dfm-guard mcp` 调用，但**它自身的正确性不依赖任何模型**。
+本项目定位为**确定性工具 + 零依赖 MCP Server**：在项目 [LICENSE](../LICENSE) 允许范围内，支持 stdio MCP 的 Agent（如 Antigravity / Codex / DSH / Trae）可通过 `SKILL.md` 或 `dfm-guard mcp` 调用；**正确性不依赖任何模型**，具体宿主实测见兼容性表。
 
 </details>
 
@@ -209,7 +209,7 @@ python -m dfm_agent version
 
 ### 可选：`easyeda-api` skill（给 AI Agent 用）
 
-想让 Agent（Claude Code / Codex / DSH 等）自己调 `eda.*` API，可装官方 skill：
+想让许可证允许的 Agent（Codex / DSH 等）自己调 `eda.*` API，可装官方 skill：
 
 - Skill 目录（本机实测路径）：`~/.dsh/skills/easyeda-api/`
 - 触发词：`嘉立创EDA，启动！` / `立创EDA，启动！` / `EDA，启动！`
@@ -464,7 +464,7 @@ dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --au
 # 把 3 款 4 块不同尺寸小板混拼进 100×100mm 特价框，并输出 SVG 混拼图纸
 dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30x20:1 --panel-w 100 --panel-h 100 --html out/demo_mix_panel.html
 
-# 启动零第三方依赖 stdio MCP Server（暴露 14 个确定性工具，适配 Claude Code / Antigravity / Cursor / DSH）
+# 启动零第三方依赖 stdio MCP Server（暴露 14 个确定性工具；使用须遵守项目 LICENSE）
 dfm-guard mcp
 
 # 切换嘉立创官方工艺预设（4层 0.09mm / 黑白油墨 0.13mm 阻焊桥 / 2oz 厚铜）
@@ -649,7 +649,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | CI #47 | **927 collected**，7 个任务完成 pytest | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | CI #49（R1，三系统 9/9） | **927 collected**（#47 历史收集数；#49 各 pytest 明细以同提交日志为准） | `pytest tests/ -q`，详见下方测试说明 |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表） | `dfm-guard rules` |
 | 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -690,7 +690,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 |---|---|---|---|---|---|---|---|
 | 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 3 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
 | 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 3 | OpenAI / Codex | 待统一同题盲测 | 待填 | 待填 | 待填 | 待填 | 不把宿主工具链实测等同于模型盲测 |
 
 评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 3 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
@@ -1211,6 +1211,8 @@ python -m pytest tests/ -q
 ```
 
 CI #47（ac090de）中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；另有 2 个 macOS 任务取消，文档审计失败。6 项跳过原因未逐项记录，不视为新的允许上限。具备相应条件时也应运行这些测试。每次须核实本次全量运行的实际结果与跳过原因。
+
+2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|

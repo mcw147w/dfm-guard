@@ -68,7 +68,7 @@ python --version                # 3.10+
 dfm-guard version               # dfm-guard 0.7.3
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # CI #47：927 collected，921 passed, 6 skipped，展示本次实测数
+python -m pytest tests/ -q      # CI #49 三系统任务 9/9；#47：927 collected，921 passed, 6 skipped（历史），展示本次实测数
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -82,11 +82,11 @@ $env:PYTHONUTF8 = "1"
 | 时间 | 画面 / 操作 | 旁白与硬证据 |
 |---|---|---|
 | 0:00–0:20 | 开场亮明痛点（板厂退单 / 加价、官方 JLCDFM 无法被 AI / CI 自动调用）+ 展示已挂载 `dfm-guard` **14 工具** stdio MCP Server 的真实 AI 客户端界面 | 工具列表可见 14 个确定性工具；dfm-guard 是下单前可被 AI / CI 直接调用的离线第一道网 |
-| 0:20–1:15 | **一镜到底自然语言扫真板**：提示词让 AI 扫描真实开源板 `third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2` | 毫秒级拦截 **18 处致命短路**（`0.051–0.076 mm`）；AI 自动调用 `dfm_local_context` 给出 3 mm 四向净空可执行改板方案 |
-| 1:15–1:45 | **物理查表边界演示**：自然语言追问“给 `VBUS` 标 2A 电流、`HV_48V` 标 48V 电压再查一遍” | 触发 `trace_current`（IPC-2221）与 `creepage_clearance`（IPC-2221B）双源核验；未声明网络静默不猜 |
-| 1:45–2:20 | **一键拼板降本收尾**：让 AI 对真实开源板 `third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2` 求解 `≤100×100mm` 特价框方案 | `panelize_solve` 直读 `.epcb2` 开启板边 DFM 联动（`geometry_checked=true`）：板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔；TOP-1 `1×2`（`78.00×75.61 mm`，利用率 `73.8%`，约 ¥1.21/片）、阶梯成本对比与 `dfm_safe` 联动结果 |
-| 2:20–2:35 | **15 秒实机点亮硬证据**：切到已安装 `lceda-dfm-guard-0.7.3.eext` 的**嘉立创 EDA 专业版**，侧边栏工作台扫描同一真板，点击列表第一条违例 | 画布自动居中缩放并高亮选中短路走线 `e1097` / `e1115`（`pcb_SelectControl.doSelectPrimitives` + `dmt_EditorControl.zoomToSelectedPrimitives`） |
-| 2:35–3:00 | 展示 **同一提交的全量运行结果**，逐项核实 927 项测试的通过、失败、跳过情况与 47 条历史标注分栏对账（本地复算 16，缺缓存 31）（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
+| 0:20–1:15 | **一镜到底自然语言扫描**：调用 `dfm_scan` 扫描第一方 `cases/case1_clearance/extracted.json`；按实际返回调用局部上下文或展示修复建议 | 预期 3 项 Fatal（焊盘间距、过孔环宽、线宽）；展示实际规则、测量值、阈值，未完成的操作不算通过 |
+| 1:15–1:45 | **三例边界**：扫描第一方 `case2_mask`、`case3_baseline`，展示各自预期、实际结果与未声明物理参数的限制 | case2 3 项（Fatal 1 / Cost 2），case3 0 项；查表不是仿真，不虚报无风险 |
+| 1:45–2:20 | **一键拼板**：以第一方 `case1_clearance/extracted.json` 作几何输入，目标 30 片，展示实际求解方案 | 展示真实数量、尺寸、工艺约束和估算成本；不把理论估价当官网成交或净降本 |
+| 2:20–2:35 | **实机硬证据**：LCEDA Pro 中使用已核验 v0.7.3 R1 候选，扫描第一方案例并展示真实结果或断桥/恢复；完整定位需用已清权板另行验收 | 三例实机已观察 Fatal/Cost/Delay 为 3/0/0、1/2/0、0/0/0；断桥与手动重连不自动扫描已验证。复杂乱序仅模拟，不假称该包在未清权真板上实机高亮 |
+| 2:35–3:00 | 展示同一提交实际 CI 结果及历史 47 条标注分栏对账（复算 16、缺缓存 31；FN/FP 仅限复算范围），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与已核验 R1 实机证据；不冒称 47/47 或发布通过 |
 
 ### 2.3 录制要点
 
@@ -225,7 +225,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | CI #47 | pytest 收集 927 项。单独核对可选几何依赖、外部混拼样本和官方 CLI 的实际运行状态。 |
+| 测试覆盖 | CI #49（R1，三系统 9/9） | 历史 #47 pytest 收集 927 项。单独核对可选几何依赖、外部混拼样本及官方 CLI 的实际运行状态。 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -257,7 +257,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# CI #47：927 collected，921 passed, 6 skipped，展示本次实测数
+# CI #49 三系统任务 9/9；#47 历史：927 collected，921 passed, 6 skipped，展示本次实测数
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -412,11 +412,11 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 |---|---|
 | 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
 | 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
-| 自动化回归与三系统 CI | [CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，`921 passed, 6 skipped`，0 失败；随后文档审计失败，另 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，须核查，不视为新的允许上限。 |
-| 原生 `.eext` 安装、宿主请求、轻桥与真板违例定位 | `main` `0d919e3`（PR #1）：2026-12-23 LCEDA Pro 4.1.128 已安装扩展 4/4 文件一致，原生请求 HTTP 200 与 82 项扫描逐项对账；代表定位 4/4，原板未修改。MCP 与内嵌 IFrame API 已验证，实际 GUI 菜单/按钮点击待验收。 |
-| 47 条历史标注分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/` |
+| 自动化回归与三系统 CI | [CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，`921 passed, 6 skipped`，0 失败；随后文档审计失败，另 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，须核查，不视为新的允许上限。2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。 |
+| 原生 `.eext` 安装与轻桥 | v0.7.3 R1 候选（SHA-256 前缀 `82077b25`），2026-12-24/25 LCEDA Pro 4.1.140 实机导入，第一方三例 Fatal/Cost/Delay 分别为 3/0/0、1/2/0、0/0/0，断桥提示、旧结果清除、手动重连不自动扫描及直接恢复提示已观察。复杂交错只在 Node 模拟中验证；实际加载内部字节未独立核验，不将早期真板定位等同本次 R1。 |
+| 47 条历史标注分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/`；本地复算 16，缺缓存 31；未复算不得计为通过或独立盲测 |
 | 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |
-| 单板/多板混拼、V-CUT/邮票孔与板边 DFM 联动 | `scripts/demo_real_board_mcp.py`（`breath555`：`68.00×32.00 mm` → 邮票孔 `78.00×75.61 mm` 特价框） |
+| 单板/多板混拼、V-CUT/邮票孔与板边 DFM 联动 | `历史参考见 [BENCHMARKS.md](BENCHMARKS.md)；真实板 E2E 见 [P2-REAL-BOARDS-E2E.md](P2-REAL-BOARDS-E2E.md)，上线报价与理论估算分开 |
 | 14 工具零依赖 stdio MCP Server 与 Gemini/Antigravity 实测 | `docs/compatibility/gemini_antigravity.md` · `tests/test_mcp_regressions.py` |
 | 密码学存证清单与文档一致性门禁 | `scripts/generate_provenance.py --verify` · `scripts/doc_consistency_audit.py` |
 
@@ -454,5 +454,5 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 - **冲金总路线图（P0–P5）**：[`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)
 - **零安装离线可视化工作台**：[`docs/demo/workbench.html`](demo/workbench.html)（`dfm-guard demo` 一键生成，零 CDN，<2 MB）
 - **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 OpenAI/Codex 待 P2 同题横跑实测
-- **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（**47 条历史标注分栏统计**：合成基线/官方参考 6 块 + 官方开源扩展实跑 39 块 + 资深人工几何复核 2 块，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
+- **历史标注分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（47 条历史标注，复算 16、缺缓存 31；复算范围内致命 0 FN / 0 FP，不代表 47 条全部通过）与 `dfm-guard diff-jlcdfm`
 - **规则覆盖矩阵与自定义规则 SDK**：[`docs/COVERAGE_MATRIX.md`](COVERAGE_MATRIX.md)（15 条内置规则（13 工艺几何 + 2 物理查表）红线不变，`--rules-dir` 30 行扩展）
