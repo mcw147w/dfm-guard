@@ -159,6 +159,7 @@ for (const [action, id, success, label, malformed] of [
   test(action + ' bridge: host and fetch transport failures give recovery steps', async () => {
     for (const native of [true, false]) {
       const {state, panel, field, calls} = await openPanel({native});
+      state.boards = [{label:'previous', path:'previous.epcb2'}];
       const goodBody = async () => success;
       for (const reply of [
         () => { throw new Error('offline'); }, () => null, () => ({}),
@@ -168,10 +169,17 @@ for (const [action, id, success, label, malformed] of [
         () => ({status:0, json:async () => ({ok:false, error:'network'})}),
         () => ({ok:false, status:502, json:async () => ({ok:false})}),
       ]) {
+        assert.equal(await panel.checkHealth(), true);
+        assert.match(field('boardPreset').innerHTML, /previous/);
         state.reply = reply;
         await panel[action]();
         const html = field(id).innerHTML;
         assert.match(html, /dfm-guard serve.*权限/);
+        assert.match(field('status').innerHTML, /未连接/);
+        assert.match(field('boardPreset').innerHTML, /重连/);
+        field('boardPreset').value = '0';
+        panel.applyPreset();
+        assert.equal(field('geoPath').value, 'synthetic.json');
         assert.doesNotMatch(html, /格式错误|扫描完成|目标 31|混拼尺寸|SMT 准备度|无 SMT/);
       }
       assert.ok(calls.every(c => c.channel === (native ? 'host' : 'fetch')));
@@ -180,16 +188,20 @@ for (const [action, id, success, label, malformed] of [
 
   test(action + ' bridge: service errors survive HTTP 400 and successful transport', async () => {
     const {state, panel, field} = await openPanel();
+    const statusBefore = field('status').innerHTML, boardsBefore = field('boardPreset').innerHTML;
     for (const status of [400, 200]) {
       state.reply = () => ({status, ok:status === 200, json:async () => ({ok:false, error:'无效 <item>'})});
       await panel[action]();
       assert.match(field(id).innerHTML, /失败：无效 &lt;item&gt;/);
       assert.doesNotMatch(field(id).innerHTML, /<item>|dfm-guard serve|格式错误/);
+      assert.equal(field('status').innerHTML, statusBefore);
+      assert.equal(field('boardPreset').innerHTML, boardsBefore);
     }
     if (action === 'runMultiPanel') {
       state.reply = () => ({json:async () => ({ok:false, reason:'空间不足'})});
       await panel[action]();
       assert.match(field(id).innerHTML, /混拼失败：空间不足/);
+      assert.equal(field('status').innerHTML, statusBefore);
     }
   });
 
@@ -200,10 +212,100 @@ for (const [action, id, success, label, malformed] of [
       await panel[action]();
       assert.match(field(id).innerHTML, /失败.*格式错误/);
       assert.doesNotMatch(field(id).innerHTML, /dfm-guard serve|<strong>|无 SMT/);
+      assert.match(field('status').innerHTML, /在线/);
     }
     state.reply = () => ({ok:true, status:200, json:async () => success});
     await panel[action]();
     assert.match(field(id).innerHTML, label);
+  });
+
+  test(action + ' direct retry recovers without probing, replaying or claiming a verified version', async () => {
+    for (const native of [true, false]) {
+      const {state, panel, field, calls} = await openPanel({native});
+      const [other, otherId] = id === 'pane-scan' ? ['runSmtAudit','pane-smt'] : ['runScan','pane-scan'];
+      state.offline = true;
+      await panel[other]();
+      await panel[action]();
+      assert.match(field('status').innerHTML, /未连接/);
+      assert.match(field(otherId).innerHTML, /dfm-guard serve/);
+      state.offline = false;
+      const count = calls.length;
+      state.reply = () => transport(success);
+      await panel[action]();
+      assert.match(field(id).innerHTML, label);
+      assert.match(field('status').innerHTML, /轻桥已响应/);
+      assert.doesNotMatch(field('status').innerHTML, /未连接|在线 v|15 规则/);
+      assert.match(field('boardPreset').innerHTML, /重连.*刷新板列表/);
+      assert.match(field(otherId).innerHTML, /手动/);
+      assert.doesNotMatch(field(otherId).innerHTML, /dfm-guard serve|权限|正在/);
+      assert.deepEqual(calls.slice(count).map(c => [c.channel, c.method]), [[native ? 'host' : 'fetch', 'POST']]);
+      assert.equal(await panel.checkHealth(), true);
+      assert.match(field('status').innerHTML, /在线 v0\.7\.3.*15 规则/);
+      assert.match(field(id).innerHTML, label);
+    }
+  });
+
+  test(action + ' render failure stays local, clears targets and permits a manual retry', async () => {
+    for (const native of [true, false]) {
+      const {state, panel, field, calls, messages} = await openPanel({native});
+      state.boards = [{label:'retained', path:'retained.epcb2'}];
+      await panel.loadBoards();
+      const status = field('status').innerHTML, choices = field('boardPreset').innerHTML;
+      const box = field(id);
+      let html = box.innerHTML, fail = true;
+      Object.defineProperty(box, 'innerHTML', {
+        get() { return html; },
+        set(value) {
+          if (fail && label.test(value)) {
+            fail = false;
+            throw new Error('synthetic render error');
+          }
+          html = value;
+        },
+      });
+      state.reply = () => transport(success);
+      const count = calls.length;
+      await panel[action]();
+      assert.equal(fail, false);
+      assert.match(html, /结果显示失败.*重试/);
+      assert.doesNotMatch(html, /synthetic|权限|dfm-guard serve|正在|focusViolation/);
+      assert.equal(field('status').innerHTML, status);
+      assert.equal(field('boardPreset').innerHTML, choices);
+      await panel.focusViolationByIndex(0);
+      assert.deepEqual(messages, []);
+      assert.equal(calls.length, count + 1);
+      await panel[action]();
+      assert.match(html, label);
+    }
+  });
+
+  test(action + ' never restores pre-reconnect results, errors or loading state', async () => {
+    for (const native of [true, false]) {
+      for (const outcome of ['success', 'business', 'reject']) {
+        const {state, panel, field, calls, messages} = await openPanel({native});
+        field('netCurrents').value = 'VBAT=2';
+        field('qty').value = '31';
+        state.pending = [];
+        const old = panel[action]();
+        state.boardsReply = () => transport(boardsReply('fresh'));
+        state.healthReply = () => transport(healthReply('new'));
+        assert.equal(await panel.checkHealth(), true);
+        assert.deepEqual(calls.slice(-2).map(c => new URL(c.url).pathname), ['/api/health', '/api/boards']);
+        const after = field(id).innerHTML;
+        assert.doesNotMatch(after, /正在|无法连接/);
+        if (outcome === 'reject') state.pending[0].reject(new Error('old'));
+        else state.pending[0].resolve(outcome === 'success' ? success : {ok:false, error:'obsolete'});
+        await old;
+        assert.equal(field(id).innerHTML, after);
+        assert.match(field('status').innerHTML, /在线 vnew/);
+        assert.match(field('boardPreset').innerHTML, /fresh/);
+        assert.equal(field('netCurrents').value, 'VBAT=2');
+        assert.equal(field('qty').value, '31');
+        assert.equal(calls.filter(c => c.method === 'POST').length, 1);
+        await panel.focusViolationByIndex(0);
+        assert.deepEqual(messages, []);
+      }
+    }
   });
 
   test(action + ' ignores late success, error and rejection on the same board', async () => {
@@ -222,6 +324,7 @@ for (const [action, id, success, label, malformed] of [
       else old.resolve(outcome === 'error' ? {ok:false,error:'late'} : clean);
       await first;
       assert.equal(field(id).innerHTML, shown);
+      assert.match(field('status').innerHTML, /在线/);
     }
     const late = Promise.withResolvers();
     state.reply = () => late.promise;
@@ -468,6 +571,271 @@ const deferredTransport = reply => ({ok:true, status:200, json:()=>reply.promise
 
 for (const native of [true, false]) {
   const channel = native ? 'host' : 'fetch';
+  test(channel+' older failure cannot disconnect a newer request in a different pane', async () => {
+    for (const newest of [smt, {ok:false, error:'invalid profile'}]) {
+      const {state, panel, field} = await openPanel({native});
+      state.boardsReply = () => transport(boardsReply('current'));
+      await panel.loadBoards();
+      state.pending = [];
+      const older = panel.runScan(), newer = panel.runSmtAudit();
+      state.pending[1].resolve(newest);
+      await newer;
+      const shown = field('pane-smt').innerHTML;
+      state.pending[0].reject(new Error('late scan error'));
+      await older;
+      assert.match(field('status').innerHTML, /在线/);
+      assert.match(field('boardPreset').innerHTML, /current/);
+      assert.equal(field('pane-smt').innerHTML, shown);
+      assert.doesNotMatch(field('pane-scan').innerHTML, /正在/);
+    }
+  });
+
+  test(channel+' disconnect invalidates outstanding board discovery and earlier scans', async () => {
+    const {state, panel, field, calls, messages} = await openPanel({native});
+    const boards = Promise.withResolvers(), started = Promise.withResolvers();
+    state.boardsReply = () => { started.resolve(); return deferredTransport(boards); };
+    const checking = panel.checkHealth();
+    await started.promise;
+    state.pending = [];
+    const oldScan = panel.runScan(), failed = panel.runMultiPanel();
+    state.pending[1].reject(new Error('bridge down'));
+    await failed;
+    assert.match(field('status').innerHTML, /未连接/);
+    boards.resolve(boardsReply('stale'));
+    state.pending[0].resolve(finding);
+    await oldScan;
+    assert.equal(await checking, false);
+    assert.match(field('boardPreset').innerHTML, /重连/);
+    assert.doesNotMatch(field('pane-scan').innerHTML, /正在|扫描完成|focusViolation/);
+    await panel.focusViolationByIndex(0);
+    assert.deepEqual(messages, []);
+    assert.match(field('multi-result').innerHTML, /dfm-guard serve/);
+    state.boardsReply = () => transport(boardsReply('new'));
+    const count = calls.length;
+    assert.equal(await panel.checkHealth(), true);
+    assert.deepEqual(calls.slice(count).map(c=>c.method), ['GET','GET']);
+    assert.match(field('status').innerHTML, /在线/);
+    assert.match(field('boardPreset').innerHTML, /new/);
+    assert.doesNotMatch(field('multi-result').innerHTML, /无法连接|正在/);
+  });
+
+  test(channel+' stale POST cannot change an outstanding reconnect or a newer failed probe', async () => {
+    const {state, panel, field, calls} = await openPanel({native});
+    state.pending = [];
+    const scan = panel.runScan(), smtRequest = panel.runSmtAudit();
+    const health = Promise.withResolvers();
+    state.healthReply = () => deferredTransport(health);
+    const reconnect = panel.checkHealth();
+    state.pending[0].reject(new Error('obsolete'));
+    await scan;
+    assert.match(field('status').innerHTML, /正在检查/);
+    assert.doesNotMatch(field('pane-scan').innerHTML, /无法连接|正在/);
+    health.reject(new Error('still down'));
+    assert.equal(await reconnect, false);
+    state.pending[1].resolve(smt);
+    await smtRequest;
+    assert.match(field('status').innerHTML, /未连接/);
+    assert.match(field('boardPreset').innerHTML, /重连/);
+    assert.doesNotMatch(field('pane-smt').innerHTML, /准备度|正在/);
+    assert.equal(calls.length, 5);
+  });
+
+  test(channel+' board discovery distinguishes a service error from a lost connection', async () => {
+    const {state, panel, field} = await openPanel({native});
+    for (const data of [{ok:false,error:'no directory'}, {ok:true,boards:[null]}]) {
+      state.boardsReply = () => transport(data);
+      await panel.loadBoards();
+      assert.match(field('status').innerHTML, /在线/);
+      assert.match(field('boardPreset').innerHTML, /手动/);
+    }
+    state.boardsReply = () => { throw new Error('offline'); };
+    assert.equal(await panel.checkHealth(), false);
+    assert.match(field('status').innerHTML, /未连接/);
+    assert.match(field('boardPreset').innerHTML, /重连/);
+  });
+
+  test(channel+' a newer manual request supersedes a pending health reply in either direction', async () => {
+    for (const action of ['loadBoards', 'runScan']) {
+      for (const late of ['resolve', 'reject']) {
+        const {state, panel, field, calls} = await openPanel({native});
+        const old = Promise.withResolvers();
+        state.healthReply = () => deferredTransport(old);
+        const checking = panel.checkHealth();
+        state.boardsReply = () => transport(boardsReply('current'));
+        await panel[action]();
+        const status = field('status').innerHTML, choices = field('boardPreset').innerHTML;
+        const count = calls.length;
+        old[late](late === 'resolve' ? healthReply('old') : new Error('old'));
+        assert.equal(await checking, false);
+        assert.doesNotMatch(status, /正在检查|未连接/);
+        assert.equal(field('status').innerHTML, status);
+        assert.equal(field('boardPreset').innerHTML, choices);
+        assert.equal(calls.length, count);
+        if (action === 'loadBoards') assert.match(choices, /current/);
+        else assert.match(field('pane-scan').innerHTML, /0 项违例/);
+      }
+    }
+  });
+
+  test(channel+' newer disconnect beats a delayed healthy probe without fetching boards', async () => {
+    const {state, panel, field, calls} = await openPanel({native});
+    const health = Promise.withResolvers();
+    state.healthReply = () => deferredTransport(health);
+    const checking = panel.checkHealth();
+    state.offline = true;
+    await panel.runPanelize();
+    state.offline = false;
+    health.resolve(healthReply('old'));
+    assert.equal(await checking, false);
+    assert.equal(calls.length, 4);
+    assert.match(field('status').innerHTML, /未连接/);
+    assert.match(field('boardPreset').innerHTML, /重连/);
+  });
+
+  test(channel+' an explicit health error displays its reason without a transport warning', async () => {
+    const {state, panel, field, calls} = await openPanel({native});
+    state.healthReply = () => ({ok:false, status:400, json:async()=>({ok:false,error:'unsupported client'})});
+    const count = calls.length;
+    assert.equal(await panel.checkHealth(), false);
+    assert.equal(calls.length, count + 1);
+    assert.match(field('status').innerHTML, /unsupported client/);
+    assert.doesNotMatch(field('status').innerHTML, /未连接|dfm-guard serve/);
+    assert.match(field('boardPreset').innerHTML, /重连/);
+  });
+
+  test(channel+' all four disconnected panes retain guidance until a manual reconnect', async () => {
+    const {state, panel, field, calls} = await openPanel({native});
+    const panes = ['pane-scan', 'pane-panel', 'multi-result', 'pane-smt'];
+    field('profile').value = 'jlc_4layer';
+    field('qty').value = '71';
+    state.offline = true;
+    for (const action of ['runScan', 'runPanelize', 'runMultiPanel', 'runSmtAudit']) await panel[action]();
+    for (const id of panes) assert.match(field(id).innerHTML, /dfm-guard serve.*权限/);
+    state.offline = false;
+    const count = calls.length;
+    assert.equal(await panel.checkHealth(), true);
+    assert.deepEqual(calls.slice(count).map(c=>[c.method, new URL(c.url).pathname]),
+                     [['GET','/api/health'], ['GET','/api/boards']]);
+    for (const id of panes) assert.match(field(id).innerHTML, /手动/);
+    assert.equal(field('geoPath').value, 'synthetic.json');
+    assert.equal(field('profile').value, 'jlc_4layer');
+    assert.equal(field('qty').value, '71');
+    await panel.runScan();
+    assert.equal(calls.length, count + 3);
+    assert.match(field('pane-scan').innerHTML, /0 项违例/);
+  });
+
+  test(channel+' failed or malformed retries cannot claim recovery; a valid board list can', async () => {
+    const {state, panel, field, calls} = await openPanel({native, offline:true});
+    state.offline = false;
+    for (const reply of [{ok:false,error:'bad path'}, {ok:true,summary:clean.summary}]) {
+      state.reply = () => transport(reply);
+      await panel.runScan();
+      assert.match(field('pane-scan').innerHTML, /扫描失败/);
+      assert.match(field('status').innerHTML, /未连接/);
+    }
+    state.boardsReply = () => transport(boardsReply('recovered'));
+    await panel.loadBoards();
+    assert.match(field('status').innerHTML, /轻桥已响应/);
+    assert.match(field('boardPreset').innerHTML, /recovered/);
+    assert.match(field('pane-scan').innerHTML, /扫描失败/);
+    assert.deepEqual(calls.map(c => c.method), ['GET','POST','POST','GET']);
+    field('boardPreset').value = '0';
+    panel.applyPreset();
+    assert.equal(field('geoPath').value, 'recovered.epcb2');
+  });
+
+  test(channel+' direct recovery leaves other pending requests and input invalidations intact', async () => {
+    const {state, panel, field} = await openPanel({native, offline:true});
+    field('qty').value = '30';
+    await panel.runPanelize();
+    field('qty').value = '31';
+    field('qty').oninput();
+    const notice = field('pane-panel').innerHTML;
+    state.offline = false;
+    state.pending = [];
+    const scan = panel.runScan(), audit = panel.runSmtAudit();
+    state.pending[1].resolve(smt);
+    await audit;
+    assert.match(field('status').innerHTML, /轻桥已响应/);
+    assert.match(field('pane-scan').innerHTML, /正在/);
+    assert.match(notice, /重新计算/);
+    assert.equal(field('pane-panel').innerHTML, notice);
+    state.pending[0].resolve(finding);
+    await scan;
+    assert.match(field('pane-scan').innerHTML, /trace_width/);
+    assert.match(field('pane-smt').innerHTML, /93/);
+  });
+
+  for (const outcome of ['quantity change', 'business rejection', 'new disconnect']) {
+    test(channel+' late scan after panel '+outcome, async () => {
+      const {state, field, calls, panel, view} = await openPanel({native});
+      field('qty').value = '30';
+      field('netCurrents').value = 'VBAT=2.0';
+      state.offline = true;
+      await panel.runSmtAudit();
+      assert.match(field('status').innerHTML, /dot err/);
+      state.offline = false;
+      state.pending = [];
+      const start = calls.length;
+      const scan = panel.runScan(), grid = panel.runPanelize();
+      const [a, b] = state.pending;
+      if (outcome === 'quantity change') {
+        field('qty').value = '31';
+        field('qty').oninput();
+        b.resolve({...boardPlan, qty:30});
+      } else if (outcome === 'business rejection') {
+        b.resolve({ok:false, error:'invalid dimensions'});
+      } else {
+        b.reject(new Error('bridge lost again'));
+      }
+      await grid;
+      const notice = field('pane-panel').innerHTML;
+      assert.match(notice, outcome === 'quantity change' ? /重新计算/ :
+        outcome === 'business rejection' ? /求解失败.*invalid dimensions/ : /无法连接/);
+      assert.match(field('status').innerHTML, /dot err/);
+      a.resolve(finding);
+      await scan;
+      assert.equal(field('pane-panel').innerHTML, notice);
+      if (outcome === 'new disconnect') {
+        assert.match(field('status').innerHTML, /dot err.*未连接/);
+        assert.match(view(), /无法连接/);
+        assert.doesNotMatch(view(), /trace_width/);
+      } else {
+        assert.match(view(), /trace_width/);
+        assert.match(field('status').innerHTML, /轻桥已响应/);
+        assert.doesNotMatch(field('status').innerHTML, /dot err|未连接|在线 v/);
+        assert.match(field('pane-smt').innerHTML, /手动/);
+      }
+      assert.equal(await panel.checkHealth(), true);
+      assert.deepEqual(calls.slice(start).map(c => [c.channel, c.method, c.url.split('/').pop()]), [
+        [channel,'POST','scan'], [channel,'POST','panelize'],
+        [channel,'GET','health'], [channel,'GET','boards'],
+      ]);
+      assert.equal(field('geoPath').value, 'synthetic.json');
+      assert.equal(field('profile').value, 'jlc_default');
+      assert.equal(field('netCurrents').value, 'VBAT=2.0');
+      assert.equal(field('qty').value, outcome === 'quantity change' ? '31' : '30');
+      if (outcome !== 'new disconnect') assert.equal(field('pane-panel').innerHTML, notice);
+    });
+  }
+
+  test(channel+' cancelled quantity request cannot disconnect or replace an invalidation notice', async () => {
+    const {state, panel, field} = await openPanel({native});
+    state.pending = [];
+    field('qty').value = '30';
+    const grid = panel.runPanelize();
+    field('qty').value = '31';
+    field('qty').oninput();
+    const notice = field('pane-panel').innerHTML;
+    state.pending[0].reject(new Error('old quantity'));
+    await grid;
+    assert.match(field('status').innerHTML, /在线/);
+    await panel.checkHealth();
+    assert.match(notice, /重新计算/);
+    assert.equal(field('pane-panel').innerHTML, notice);
+  });
+
   test(channel+' reconnect ordering: only newest health result wins', async () => {
     for (const outcome of ['old-reject','old-success-late','old-error']) {
       const {state, field, panel, calls} = await openPanel({native});
