@@ -715,7 +715,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **2.00 mm** 或 铜/器件到切割线 < **0.40 mm** | 嘉立创官方 guide_69：连接筋极限 ≥2.00 mm（推荐 3.00）；到切割线 ≥0.40 mm |
 | 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 嘉立创官网：走线到走线/焊盘 ≥0.10 mm（多层 0.09 mm） |
 | 13 | `clearance_via_via` | 过孔间距 / 孔边到孔边 | `fatal` | 异网过孔盘-盘 < **0.10 mm**（含物理重叠短路）或 孔边-孔边 < **0.20 mm** | 嘉立创官网：异网过孔盘-盘 ≥0.10 mm，钻孔孔边到孔边 ≥0.20 mm；兼作 `RESIZE_VIA` 自动修复事务回滚安全门 |
-| 14 | `trace_current` | 线宽载流查表 | `fatal` / `cost` | 声明电流下线宽 < IPC-2221 查表需求（缺口 >50% 判 `fatal`） | IPC-2221 载流经验式（外层 k=0.048 / 内层 0.024，1oz=1.37mil，双源对照见 `IPC2221_CROSSCHECK.md`） |
+| 14 | `trace_current` | 线宽载流查表 | `fatal` / `cost` / `delay` | 声明电流下线宽 < IPC-2221 查表需求（缺口 >50% 判 `fatal`）。内层走线缺 `current_inner_copper_oz` 时为 `delay` 待确认 | IPC-2221 载流经验式（外层 k=0.048 / 内层 0.024，1oz=1.37mil，双源对照见 `IPC2221_CROSSCHECK.md`） |
 | 15 | `creepage_clearance` | 电压差间距查表 | `fatal` | 声明电压网络对间距 < IPC-2221B Table 6-1 / 用户档位 | IPC-2221B Table 6-1（B1/B2/B4 双源核验）或用户显式配置 |
 
 > **第 12 条为什么是后来补的**：`fixer` 的 `WIDEN_TRACE` 会把窄线加宽到下限。若邻线很近，加宽后铜可能贴上——在此之前没有任何规则能发现，复扫会报「已解决 + 零回归」，形成**假修复**。`clearance_track` 既是检查项，也是修复安全性的验收依据。

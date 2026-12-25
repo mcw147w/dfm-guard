@@ -45,6 +45,7 @@ from dfm_agent.epcb2 import _parse_lines
 from dfm_agent.geometry_engine import pad_shape, shape_intersects, track_shapes, via_pad_shape
 from dfm_agent.models import copper_layer_key, is_copper_layer, is_through_pad, net_relation
 from dfm_agent.rules.base import registry
+from dfm_agent.rules.physics import is_internal_copper_layer
 
 check_origins()
 RULES = tuple(sorted(registry.ids()))
@@ -414,6 +415,11 @@ def conditions(geo, states, electrical):
                 and all(type(v) in (int, float) and math.isfinite(v) for v in values.values()),
                 f"missing or invalid declaration: {field}")
         missing = (CURRENT if field == "net_currents" else VOLTAGE) - electrical.keys()
+        if "current_inner_copper_oz" in missing:
+            declared = {k.upper() for k in values}
+            if not any(is_copper_layer(t.layer) and is_internal_copper_layer(t.layer)
+                       and str(t.net or "").strip().upper() in declared for t in geo.tracks):
+                missing.remove("current_inner_copper_oz")
         if missing:
             blocked[rule] = "missing " + ", ".join(sorted(missing))
         if field == "net_currents":
@@ -450,8 +456,12 @@ def scoring_config(profile, electrical=None, blocked=None):
             cfg["net_currents"] = {}
         if "creepage_clearance" in (blocked or {}):
             cfg.update(net_voltages={}, voltage_clearance_pairs={})
-    cfg.setdefault("current_inner_copper_oz", cfg["current_copper_oz"])
     return cfg
+
+
+def effective_electrical(cfg):
+    """Bind optional inner copper by presence as well as value, including after a scan."""
+    return {k: cfg[k] for k in sorted(ELECTRICAL) if k != "current_inner_copper_oz" or k in cfg}
 
 
 def reviewed(manifest, root, audit, freeze_sha):
@@ -600,7 +610,7 @@ def reviewed(manifest, root, audit, freeze_sha):
                          permission_sha256=label["permission_sha256"], tool_version=label["tool_version"],
                          gerber_sha256=(label["gerber"] or {}).get("sha256"), reviewed_at=label["reviewed_at"],
                          review_schema=label["schema"], electrical=label["electrical"],
-                         effective_electrical=deepcopy({k: cfg[k] for k in sorted(ELECTRICAL)}),
+                         effective_electrical=deepcopy(effective_electrical(cfg)),
                          physics_unknown=blocked,
                          declared_states=declared, states=states, severities=severities,
                          references=references, _geo=geo,

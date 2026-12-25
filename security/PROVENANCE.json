@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 85,
-  "root_sha256": "b42ca7a01384f8cb942df6db6f3564b084dbbfafb3c797f2bbe8c2af41c6342f",
+  "root_sha256": "c69a1692c7afe3d4cc079f57f5ea21e3169c30a5f6e784ee551e18d699654d32",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -269,8 +269,8 @@
     },
     {
       "path": "src/dfm_agent/fixer.py",
-      "sha256": "2d1fbb4a615e5d1e026d5f365a6d818e5165ab4c8e6e6b46c2b7f6f2e02f52b5",
-      "bytes_lf": 29944
+      "sha256": "1545251d81810396ec52be44bf469504cf7cc62ba74fd101eec33163ecd3aee2",
+      "bytes_lf": 29958
     },
     {
       "path": "src/dfm_agent/geometry_engine.py",
@@ -294,8 +294,8 @@
     },
     {
       "path": "src/dfm_agent/mcp_server.py",
-      "sha256": "4be8e4a53308ccb1df3bc0137d54026d811726dcd9298203f2fbe886f5804214",
-      "bytes_lf": 52734
+      "sha256": "2af405918960273d62d1ccd6dd420b4d2e0e725d97bd2b55a15a557f173fc54f",
+      "bytes_lf": 52781
     },
     {
       "path": "src/dfm_agent/models.py",
@@ -379,8 +379,8 @@
     },
     {
       "path": "src/dfm_agent/rules/physics.py",
-      "sha256": "8a10dcfec2ac8222d1b493f98d69a3d9ea948962f14e8f6592f67876b76eac72",
-      "bytes_lf": 28532
+      "sha256": "a7376403d7b3e296b15ac0d5ea769ddcfa5adfa81a89c7cc225d12bdd4f7c482",
+      "bytes_lf": 29091
     },
     {
       "path": "src/dfm_agent/rules/soldermask.py",

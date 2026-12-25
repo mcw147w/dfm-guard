@@ -114,7 +114,7 @@ def evaluate_board(row):
         fatal.add("vcut_margin")
     result = scan(geo, cfg, with_fixes=False)
     if "effective_electrical" in row:
-        evidence.require({k: result.config_used[k] for k in evidence.ELECTRICAL} == row["effective_electrical"],
+        evidence.require(evidence.effective_electrical(result.config_used) == row["effective_electrical"],
                          "effective electrical configuration changed")
     hits = checked_hits(result.violations)
     if row["source"] == "extension_18":

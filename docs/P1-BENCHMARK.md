@@ -86,7 +86,7 @@ python scripts/benchmark_dfm.py score --manifest "$batch/manifest.json" --sha256
 
 `electrical` 始终保留 `net_currents` 与 `net_voltages` 两个映射。不评某项时，该映射填 `{}`，删除对应的可选参数组。数值必须有限，不得凭材料、板厚或预设猜条件。
 
-- 载流按 IPC-2221 经验式。仅为实际铜走线网络声明正电流 A。冻结温升 `current_temp_rise_c`（℃）、外层 `current_copper_oz` 和内层 `current_inner_copper_oz`（oz），数值均应大于零。即使两者相同也要分别记录。
+- 载流按 IPC-2221 经验式。仅为实际铜走线网络声明正电流 A。冻结温升 `current_temp_rise_c`（℃）和外层铜厚 `current_copper_oz`（oz）。仅当声明电流的网络有内层铜走线时，才须单独记录 `current_inner_copper_oz`（oz），即使内外层等厚也要明示。各值须为正数。缺少必需的内层铜厚时，该板的载流规则记 `unknown`，不计入混淆矩阵。只涉及外层的声明仍可评分。
 - 电压间距至少需要两个实际网络有不同电位 V。冻结 `voltage_clearance_standard`（`ipc2221b` 或 `user`）、`voltage_surface_class`（B1/B2/B4，内层按 B1）、`voltage_clearance_tiers` 和 `voltage_clearance_pairs`。无覆盖时显式填 `[]` 和 `{}`。网络对优先于档位，档位非空时不再回退 IPC 表。档位示例为 `[{"min_delta_v":40,"min_clearance_mm":0.5}]`，网络对示例为 `{"HV|GND":0.6}`。网络对必须已声明且不重复。
 - 报告分别保留 `declared_states`、可计分的 `states`、原始 `electrical` 及实际 `effective_electrical`。参数组缺项、v1 只有网络声明或自定义表未覆盖电位差时，相关规则记 `unknown`，原因见 `physics_unknown`，关闭对应网络输入。非法数值、虚构网络、声称已判但缺少网络声明、冻结后改动和实际生效配置不符均拒绝计分。
 

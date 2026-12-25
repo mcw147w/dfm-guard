@@ -431,11 +431,30 @@ def test_custom_clearance_must_cover_declared_pair(sample, ledger):
 def test_missing_physics_is_unknown_invalid_is_rejected(sample, ledger, rid, field, bad):
     electric, _ = physics_fixture(sample, rid)
     del electric[field]
+    if rid == "trace_current":
+        # Only declared inner copper needs this field. The reference is frozen before scan.
+        outer = bench.summarize(load(sample, ledger))["rows"][0]
+        assert outer["outcomes"][rid] == "TP" and rid not in outer["physics_unknown"]
+        assert field not in outer["effective_electrical"]
+        _, label, path = sample
+        data = ev.read_json(path.parent / "case.json")
+        label.update(layers=4, profile="jlc_4layer")
+        data["board"]["layer_stack"] = ["top", "inner1", "inner2", "bottom"]
+        inner = dict(data["tracks"][0], id="I", net="OTHER", layer="In1.Cu", width=0.6)
+        data["tracks"].append(inner)
+        set_geometry(sample, data)
+        assert bench.summarize(load(sample, ledger))["rows"][0]["outcomes"][rid] == "TP"
+        inner["net"] = "vbat"
+        set_geometry(sample, data)
+        for invalid in (0, -1, float("nan")):
+            with pytest.raises(ValueError, match=field):
+                ev.conditions(Geometry(Board(20, 20)), {}, {**electric, field: invalid})
     result = bench.summarize(load(sample, ledger))
     row = result["rows"][0]
     assert row["declared_states"][rid] == "fail" and field in row["physics_unknown"][rid]
     assert row["board"] == row["outcomes"][rid] == row["raw_outcomes"][rid] == "unknown"
     assert result["strict_issues"] and result["fatal_micro"]["evaluated"] == 0
+    assert result["rules"][rid]["evaluated"] == 0
     electric[field] = bad
     with pytest.raises(ValueError, match=field):
         load(sample, ledger)
@@ -443,15 +462,17 @@ def test_missing_physics_is_unknown_invalid_is_rejected(sample, ledger, rid, fie
 
 def test_effective_settings_are_checked_against_freeze(sample, ledger, monkeypatch):
     physics_fixture(sample, "creepage_clearance")
-    report = load(sample, ledger)
     real_scan = bench.scan
 
-    def changed(geo, cfg, **kwargs):
-        return real_scan(geo, dict(cfg, voltage_surface_class="B4"), **kwargs)
+    for override in ({"voltage_surface_class": "B4"}, {"current_inner_copper_oz": 1}):
+        report = load(sample, ledger)
 
-    monkeypatch.setattr(bench, "scan", changed)
-    with pytest.raises(ValueError, match="effective electrical"):
-        bench.summarize(report)
+        def changed(geo, cfg, **kwargs):
+            return real_scan(geo, {**cfg, **override}, **kwargs)
+
+        monkeypatch.setattr(bench, "scan", changed)
+        with pytest.raises(ValueError, match="effective electrical"):
+            bench.summarize(report)
 
 
 def test_current_detection_and_fatal_grade_are_separate(sample, ledger):

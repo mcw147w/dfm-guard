@@ -211,7 +211,7 @@ def _fix_one(
         if tr is None:
             return _manual(v, "走线对象缺失，无法计算载流目标线宽")
         if v.limit is None or float(v.limit) <= 0:
-            return _manual(v, "载流查表目标线宽缺失，请核对 net_currents / current_temp_rise_c 配置")
+            return _manual(v, v.fix_hint or "载流查表目标线宽缺失，请核对 net_currents / current_temp_rise_c 配置")
         target_w = round(float(v.limit), 4)
         if tr.width + 1e-4 >= target_w:
             return _manual(v, "当前线宽已满足 IPC-2221 载流查表需求，请复核电流声明")
