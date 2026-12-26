@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dfm-agent"
-version = "0.7.2"
+version = "0.8.0"
 description = "DFM guard: JLC process-boundary design-for-manufacturability pre-check agent for .eprj3 projects"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,7 +24,12 @@ dfm-guard-precommit = "dfm_agent.precommit:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dfm_agent = ["_bundled/config/*.yaml", "_bundled/data/*.json", "_bundled/*.html"]
+dfm_agent = [
+    "_bundled/config/*.yaml", "_bundled/data/*.json", "_bundled/*.html",
+    "_bundled/cases/case1_clearance/extracted.json",
+    "_bundled/cases/case2_mask/extracted.json",
+    "_bundled/cases/case3_baseline/extracted.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

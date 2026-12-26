@@ -1,4 +1,4 @@
-# lceda-dfm-guard · 嘉立创 EDA 专业版伴侣扩展（v0.7.2）
+# lceda-dfm-guard · 嘉立创 EDA 专业版伴侣扩展（内部候选 v0.8.0-rc.1，包内版本 0.8.0）
 
 本扩展通过零依赖本地轻桥 `dfm-guard serve`（仅监听 `127.0.0.1:18765`，零外网依赖）把 `dfm-guard` 的 15 条内置规则（13 工艺几何 + 2 物理查表）、违例局部拓扑改板建议与 `≤100×100 mm` 特价框拼板求解直接集成到立创 EDA 专业版侧边栏。
 
@@ -22,7 +22,7 @@ npm run build:offline
 # 产物：dist/lceda-dfm-guard-<version>.eext
 ```
 
-`build:offline` 会校验 `extension.json` 的 32 位 `uuid`、`images.logo` 图标与 `entry` 产物是否齐全，然后把 `extension.json`、`dist/index.js`、`iframe/panel.html` 与 `images/` 压缩为 `.eext`（ZIP 格式），在嘉立创 EDA 专业版 **设置 → 扩展 → 扩展管理器 → 导入扩展** 即可安装。
+`build:offline` 会校验 `extension.json` 的 32 位 `uuid`、`images.logo` 图标与 `entry` 产物是否齐全，然后把 `extension.json`、`dist/index.js`、`iframe/panel.html`、`images/logo.png` 和完整的 `LICENSE` 压缩为 `.eext`（ZIP 格式），在嘉立创 EDA 专业版 **设置 → 扩展 → 扩展管理器 → 导入扩展** 即可安装。在本仓库中构建时，脚本会核对扩展目录内的许可证与根目录原文一致。
 
 LCEDA Pro 4.1.128 的扩展主线程禁用 `fetch`。在扩展管理器中为本扩展启用「外部交互」，让 `SYS_ClientUrl.request` 访问本机轻桥。扩展和轻桥请从同一份源码构建，旧版轻桥会把客户端分块发送的请求误读为空。若健康检查正常、扫描却提示缺少工程路径，请先核对运行中的轻桥版本和来源。
 

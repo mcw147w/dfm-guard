@@ -1,112 +1,34 @@
-# `eprj3-lens-bench v1.0`
+# DFM Guard 第三方来源与使用边界
 
-面向嘉立创 EDA 专业版（`.eprj3` / `.epcb2` / `.esch2`）与 Gerber 生产包审查任务的跨模型盲测评测框架。
+2026-12-23 核对。此目录保存的是评测输入、上游参考实现和历史结果。**暂停打包完整语料、仓库快照和未清权的派生展示材料。** 原件保留供本地核查。根 [MITNC-1.0](../LICENSE) 仅就项目有权许可的部分授权，各上游通知独立保留。下表的 MIT、Apache-2.0 均指相应修订的仓库许可，不能据此认定板图、图库、商标或外部项目一并获授权。
 
-本评测套件支持两种完全等价的运行方式，共享同一套盲测沙箱、统一 JSON 提交格式和 100% 确定性 Python 评分器：
+逐文件记录见 [SOURCES.tsv](SOURCES.tsv)，包含本地相对路径、上游仓库/完整提交/原路径、Git blob 和原始字节 SHA-256。详见 [权利链、派生数据和处置建议](../docs/P0-THIRD-PARTY-AUDIT.md)。
 
-1. **Agent 宿主直测**：直接把导出的盲测沙箱派发给本地/云端 Agent（如 Codex、Claude Code、Antigravity 等）。
-2. **OpenAI 兼容 API 直连跑测**：通过 [`run_api.py`](run_api.py) 驱动同一份 `eprj3-lens --mcp stdio` 服务，原生适配 DeepSeek、OpenAI、Qwen、GLM、Kimi 等接口。
+| 本地副本 | 固定来源与原始通知 | 已核实的范围和仍需处理的内容 |
+|---|---|---|
+| `aidileide/`，55 文件 | [eprj3-eco-pilot · 36db862](https://github.com/aidileide/eprj3-eco-pilot/tree/36db862bd16e7209501471d4823859fefd7dd037/examples) · [MIT，2026 aidileide](aidileide/LICENSE) | 7 组工程逐组核查。地奇星、官方示例、徽章、呼吸灯和 Blink 暂缓。KiCad 迁移例另存 [Apache-2.0](aidileide/LICENSE.kicad)，其库素材仍待核实。 |
+| `eprj3-doctor/`，74 文件 | [eprj3-doctor · a3b3945](https://github.com/naixi000777/eprj3-doctor/tree/a3b3945dcd7363cc92448234aa00868610990c97/tests/fixtures) · [MIT，2026 eprj3-doctor contributors](eprj3-doctor/LICENSE) | 保留上游脚本、测试说明等贡献的通知。旧工程来自无独立许可证的官方格式示例。后续版本换了样板，禁止用其新 NOTICE 补旧板。 |
+| `7vLLL/real-case/`，16 文件 | [eprj3diff · e0957e1](https://github.com/7vLLL/eprj3diff/tree/e0957e1d8b5f696def736bba9590f8bab1f1b0b5/examples/real-case) · [MIT，2026 eprj3diff contributors](7vLLL/LICENSE) | 作者记录了 v1/v2 的创建过程。工程内实际元件、图框和库资源另核。 |
+| `whycantiusemyname/`，25 份 `.epcb2` | [eprj3-lens · 95e388e](https://github.com/whycantiusemyname/eprj3-lens/tree/95e388e37e5873736ee1fa6f10b605b340d85f24/benchmarks) · [MIT，2026 eprj3-lens Contributors](whycantiusemyname/LICENSE) | 4 个合成基板、21 个变体文件，用于自检。已有公开答案，独立盲测请另建集合。 |
+| `whycan/` 的 5 个 JSON 和本层 `boards_manifest.json`、`ground_truth.json`、`real_ground_truth.json` | 同一 [Lens benchmarks](https://github.com/whycantiusemyname/eprj3-lens/tree/95e388e37e5873736ee1fa6f10b605b340d85f24/benchmarks) 与 [MIT 通知](whycantiusemyname/LICENSE) | 8 个路径、5 个独立文件。清单中的 5 个 OSHWHub 项目有各自声明，原工程包未随清单入库。真板衍生答案单独复核。 |
+| [原 Lens 基准说明](whycantiusemyname/README.bench.md) | [原始文档 · ebc8277](https://github.com/whycantiusemyname/eprj3-lens/blob/ebc8277513525728c5aee757ead762f8c3fa454f/benchmarks/README.md) · [MIT 通知](whycantiusemyname/LICENSE) | 原目录首页完整留存。内部相对链接、模型示例和命令属于上游环境，不代表本项目访问政策。 |
+| `evaluable_cases.json`、`tp_good_raw.json` | 前者引用 Lens 评分键，后者与 Doctor 旧样板共享 25 个焊盘 ID | 历史派生数据，生成记录不完整，不作为独立真值。后者含可重建几何。 |
+| [eext-jlc-order-dfm-checker](eext-jlc-order-dfm-checker/README.md) | [EasyEDA · a384a0f](https://github.com/easyeda/eext-jlc-order-dfm-checker/tree/a384a0f42dcd9a2305ca348106b9cf03fba3ae67) · [Apache-2.0](eext-jlc-order-dfm-checker/LICENSE) · [内嵌组件通知](eext-jlc-order-dfm-checker/licenses/) | 官方规则扩展的本地构建，仅供复核。与本项目发行的 `.eext` 分开。复制此 JS 时保留说明、许可、通知和包尾注释。 |
 
-> **关于合成自检语料与正式真板评测的边界**：
-> `benchmarks/boards/` 内置的 4 块基础板与 24 道题用于验证评测框架本身的格式合法性、真值自洽性、防作弊隔离与评分精度。进行正式跨模型榜单评测时，应接入经过真实打样验证的公开开源 `.eprj3` 工程，使用 `lceda-pro` 导出真实光绘并运行原生 DRC 建立基线，再使用 `mutate_board.py inject` 注入可控局部故障。
+## 复核与按需取得
 
----
+在仓库根目录执行。前两条沿用原脚本名，默认离线、只读，缺失或内容不一致会报错退出。第三条覆盖全部 185 个来源路径和官方 JS 包的独立校验清单。
 
-## 目录结构
-
-```text
-benchmarks/
-├── schema/
-│   ├── submission.schema.json   # 统一提交格式
-│   └── task.schema.json         # 题库清单格式
-├── board_builder.py             # EasyEDA Pro / Gerber / Excellon / BOM / CPL 生成器
-├── mutate_board.py              # 语料生成 + 面向任意外部真实 .eprj3 的局部故障注入器
-├── prepare_sandbox.py           # 防作弊盲测沙箱导出器（G0 / G1 / G2）
-├── grade.py                     # 100% 确定性评分器与 Markdown 榜单生成器
-├── run_api.py                   # OpenAI 兼容 API + MCP stdio 统一评测脚本
-├── boards/                      # 自检用公开基础板与突变变体（全部通过 format validate）
-├── tasks/tasks.json             # 24 题分层题库（不含任何真值）
-├── answer_key/ground_truth.json # 隔离存放的确定性真值（绝不进入盲测沙箱）
-└── results/                     # 评测结果：<vendor>/<model>/<group>/ + leaderboard.md
+```powershell
+python scripts/fetch_boards.py
+python scripts/fetch_third_party.py
+python scripts/third_party_samples.py
 ```
 
----
+已确认有权在本地使用时，可按清单选择单个文件或工程子目录。以下示例只取一份合成板及其通知。
 
-## 题目分层与 3 组消融设计
-
-### 四类题目分层（共 24 题）
-
-| 分层 | 题数 | 评测目标 |
-|---|---:|---|
-| **T1** | 6 | 单工具事实排查：过孔咬盘、真光绘 `GBS` 底层阻焊、`RULE.SOLDER` 零扩窗、2D 压降/温升、铜厚扫描、高速跨槽回流 |
-| **T2** | 6 | 多工具联合诊断：Profile 差异（`universal` vs `jlc-fpc`）、幽灵回灌 + 错层锡膏 + 重复钻孔、铜厚选型 + 去耦回路、GND 孤岛 + `GTO` 丝印、工艺下限 + CPL 偏移、多域联合排障 |
-| **T3-V** | 7 | 视觉显微镜专属题：底面/顶面 IC 极性与 CPL 旋转角冲突（需 `--flip` 与 `--annotate`）、零压盘 0402 丝印归属歧义、源码 vs 真光绘 `side_by_side` 分诊、改版前后 `onion_diff` 完整性复核 |
-| **T3-N** | 5 | 零缺陷纯净负样本对照（含完整改版对照），专门测量**纯净板误报率（Clean-Board FPR）** |
-
-### 三组消融模式
-
-| 组别 | 名称 | 允许使用的能力 | 评测意义 |
-|---|---|---|---|
-| **G0** | `no_lens_baseline` | 仅提供基础元数据摘要 + 单张低倍全板概览图，禁用 `eprj3-lens` | 无工具基线 |
-| **G1** | `lens_text_only` | 允许 `summary` / `slice` / `check` / `physics`，**禁用 `view` / `render_view` / `workbench`** | 纯结构化工具增益（也适用于纯文本推理模型） |
-| **G2** | `lens_full_vision` | 开放完整 `eprj3-lens`（含自由组合视觉显微镜）与独立 `SKILL.md` | 用 `G2 - G1` 量化视觉显微镜的真实净增益 |
-
----
-
-## 快速使用
-
-### 1. 向任意外部真实 `.eprj3` 工程注入单个可控缺陷
-
-不修改源工程目录，自动克隆到目标目录并运行 `lceda-pro format validate` 校验：
-
-```bash
-python -m benchmarks.mutate_board inject \
-  --source /path/to/real_open_source_eprj3 \
-  --gerber /path/to/real_Gerber.zip \
-  --bom /path/to/real_BOM.csv \
-  --cpl /path/to/real_CPL.csv \
-  --mutation via_in_non_epad_pad \
-  --out ./out/mut_via_in_pad
+```powershell
+python scripts/fetch_boards.py --fetch-authorized whycantiusemyname/holdout_2l_mcu.epcb2
 ```
 
-支持的局部突变类型：`via_in_non_epad_pad`、`via_biting_pad`、`rule_zero_solder_mask`、`cpl_rotation_mismatch`、`cpl_centroid_drift`、`duplicate_drill`、`gbs_clear_bottom_mask`、`gto_protrude_outline`。
-
-### 2. 导出防作弊盲测沙箱
-
-导出目录仅包含中性化命名的板卡文件、任务提示词与输出 Schema，绝不复制 `answer_key/`：
-
-```bash
-python -m benchmarks.prepare_sandbox --group ALL --out-dir benchmarks/.sandbox_out
-```
-
-### 3. 运行 API 评测（含 `--dry-run` 自检）
-
-```bash
-# 零外部调用自检（验证沙箱、MCP stdio 启动与 G0/G1/G2 工具过滤）
-python -m benchmarks.run_api --vendor deepseek --model deepseek-reasoner --group G1 --dry-run
-
-# 正式跑测（示例：DeepSeek OpenAI 兼容接口）
-python -m benchmarks.run_api \
-  --vendor deepseek \
-  --model deepseek-reasoner \
-  --group G1 \
-  --base-url https://api.deepseek.com/v1 \
-  --api-key-env DEEPSEEK_API_KEY \
-  --no-vision
-```
-
-### 4. 确定性评分与榜单生成
-
-```bash
-# 对单次提交打分
-python -m benchmarks.grade --submissions benchmarks/results/deepseek/deepseek-reasoner/G1 --group G1
-
-# 扫描全部结果目录并生成 Markdown 榜单（自动计算 G2 - G1 视觉净增益）
-python -m benchmarks.grade --scan-results benchmarks/results --leaderboard benchmarks/results/leaderboard.md
-```
-
-### 5. 运行完整自动化测试
-
-```bash
-pytest -v tests/test_benchmark_suite.py
-```
+Doctor 用 `fetch_third_party.py` 的同名选项。下载锁定提交，在新建的 `out/samples-*/` 内保存逐件校验过的文件，不跟随上游分支，不合并到 `third_party/`。失败时不使用部分缓存。选项不授予权利，禁止据此发布缓存或运行外来脚本。需要使用旧路径的回归应在**独立副本**中还原指定版本，避免在工作树内试换样本。

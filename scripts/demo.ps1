@@ -91,9 +91,13 @@ $ref = ".cowork-temp\reference\using-easyeda-cli-to-design-pcb-with-ai-main\boar
 if (Test-Path $ref) {
     Run-Dfm @("panelize", "--project", $ref, "--qty", "100",
               "--generate", "out/demo_panel", "--html", "out/demo_official_panel.html", "--overwrite")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "拼板生成或官方格式校验未通过，请检查上方结果。"
+        exit 1
+    }
     Start-Sleep -Seconds 8
 } else {
-    Write-Host "  （官方参考板未落盘，跳过）" -ForegroundColor DarkGray
+    Write-Host "  （参考板缺失，未校验）" -ForegroundColor Yellow
     Start-Sleep -Seconds 2
 }
 
@@ -124,8 +128,6 @@ Write-Host "  退出码 = $LASTEXITCODE  （有 fatal 即 1，可直接进流水
 Start-Sleep -Seconds 5
 
 Write-Host ""
-Write-Host ("=" * 66) -ForegroundColor Green
-Write-Host "  演示结束  ·  275 项测试全绿  ·  CI 五步门禁全过" -ForegroundColor Green
-Write-Host ("=" * 66) -ForegroundColor Green
+Write-Host "  演示结束。分步结果见上方输出，本演示不执行全量测试。" -ForegroundColor Cyan
 Write-Host ""
 Start-Sleep -Seconds 3

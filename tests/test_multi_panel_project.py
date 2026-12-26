@@ -13,7 +13,7 @@ from dfm_agent.multi_panel_project import (
     load_source_board,
 )
 from dfm_agent.panelize import CutType
-from dfm_agent.validate import validate_file
+from dfm_agent.validate import compare
 
 
 def _make_mini_board(tmp_path: Path, name: str, w_mil: float, h_mil: float) -> Path:
@@ -52,6 +52,8 @@ class TestMultiPanelProjectMerge:
             generate_multi_panel_project([board], project.parent / "out")
         with pytest.raises(MultiPanelGenError, match="名称重复"):
             generate_multi_panel_project([board, board], tmp_path / "out")
+        with pytest.raises(MultiPanelGenError, match="4mm"):
+            generate_multi_panel_project([board], tmp_path / "out", rail=3.5, cfg={"min_panel_rail_mm": 4})
         assert not (tmp_path / "out").exists()
 
     def test_merges_two_boards_with_isolated_ids_and_valid_pad_net(self, tmp_path):
@@ -125,7 +127,7 @@ REAL_BOARDS = Path(__file__).resolve().parents[1] / ".cowork-temp" / "real_board
     not all((REAL_BOARDS / name).exists() for name in ("industrial_dualldo", "blink_baseline")),
     reason="多块真实开源 .eprj3 样本未落盘",
 )
-def test_real_three_boards_merge_passes_official_format_validate(tmp_path):
+def test_real_three_boards_merge_passes_official_format_validate(tmp_path, official_cli):
     """在 3 块不同作者的真实开源 .eprj3 工程上实测合并，并经官方 format validate 校验 0 error、0 新错误码。"""
     sources = [
         load_source_board(Path(__file__).resolve().parents[1] / "third_party/aidileide/_fixtures/breath555-clean", name="Breath555"),
@@ -142,9 +144,5 @@ def test_real_three_boards_merge_passes_official_format_validate(tmp_path):
     assert res.stamp_holes_added >= 5
     assert b"\r\n" not in res.epcb2_path.read_bytes()
 
-    v_host = validate_file(sources[0].epcb2_path)
-    v_merged = validate_file(res.epcb2_path)
-    if v_merged.available:
-        assert v_merged.ok is True
-        assert v_merged.errors == 0
-        assert set(v_merged.codes) <= set(v_host.codes)
+    check = compare(sources[0].epcb2_path, res.epcb2_path)
+    assert check.passed, check.summary()

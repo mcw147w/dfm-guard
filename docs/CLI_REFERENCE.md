@@ -5,9 +5,9 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
-**当前版本：** v0.7.2
+**内部候选** `v0.8.0-rc.1`，包内版本 `0.8.0`，尚未发布。下方测试及实机记录属于各自标注的历史版本，候选验收待完成。
 
-[![tests](https://img.shields.io/badge/tests-595%20collected%20%7C%200%20failed-brightgreen)](#测试)
+[![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](../LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表)
@@ -16,9 +16,9 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **15 条嘉立创工艺预检（13 工艺几何 + 2 物理查表）& 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（**593 passed, 2 skipped**，共 595 项）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（927 项，运行条件见测试说明）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
-> - **工业级离线真板全展开**：零客户端依赖离线解析内嵌封装库与 6 层铜层隔离——实测官方 6 层 **36 MB Intel H610 主板**（`6,485` 焊盘 / `6,646` 过孔 / `32,427` 走线）全量解析 + 15 规则扫描仅 **4.14 s**；官方 **地奇星 RA6E2**（`175` 焊盘，含 45° 旋转 LQFP-48 精确 OBB 求解）仅 **99.9 ms**（详见 [真板实测反馈](REAL_BOARD_FEEDBACK.md) · [基准压测](BENCHMARKS.md) · [全功能演练数据](SHOWCASE_DATA.md)）。
+> - **工业级离线真板全展开**：离线解析内嵌封装库与 6 层铜层隔离；复杂板历史性能记录见[真板实测反馈](REAL_BOARD_FEEDBACK.md)及[基准压测](BENCHMARKS.md)。未清权素材不用于参赛演示，历史耗时及扫描结果不代表制造终审。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](assets/playground_25d.png)
 
@@ -34,7 +34,7 @@ dfm-guard 的核心价值是**判据的确定性与可复现性**：在 `--deter
 
 > `--deterministic` 会省略 `elapsed_ms` 等运行态字段，只保留判据与结果——**确定性只对可比较字段承诺，不对耗时承诺**。
 
-本项目定位为**确定性工具 + 零依赖 MCP Server**：可被任何 Agent（Antigravity / Claude Code / Codex / DSH / Trae）通过 `SKILL.md` 或 `dfm-guard mcp` 调用，但**它自身的正确性不依赖任何模型**。
+本项目定位为**确定性工具 + 零依赖 MCP Server**：在项目 [LICENSE](../LICENSE) 允许范围内，支持 stdio MCP 的 Agent（如 Antigravity / Codex / DSH / Trae）可通过 `SKILL.md` 或 `dfm-guard mcp` 调用；**正确性不依赖任何模型**，具体宿主实测见兼容性表。
 
 </details>
 
@@ -160,7 +160,7 @@ macOS / Linux 把 `python` 换成 `python3`、`pip` 换成 `pip3`。
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.2
+# dfm-guard 0.8.0
 ```
 
 若提示 `dfm-guard` 不是内部或外部命令，说明 Scripts 目录不在 PATH。三个替代方案：
@@ -209,7 +209,7 @@ python -m dfm_agent version
 
 ### 可选：`easyeda-api` skill（给 AI Agent 用）
 
-想让 Agent（Claude Code / Codex / DSH 等）自己调 `eda.*` API，可装官方 skill：
+想让许可证允许的 Agent（Codex / DSH 等）自己调 `eda.*` API，可装官方 skill：
 
 - Skill 目录（本机实测路径）：`~/.dsh/skills/easyeda-api/`
 - 触发词：`嘉立创EDA，启动！` / `立创EDA，启动！` / `EDA，启动！`
@@ -342,7 +342,7 @@ dfm-guard doctor
 
 ```powershell
 dfm-guard version
-# dfm-guard 0.7.2
+# dfm-guard 0.8.0
 ```
 
 ### 常用组合
@@ -464,7 +464,7 @@ dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --au
 # 把 3 款 4 块不同尺寸小板混拼进 100×100mm 特价框，并输出 SVG 混拼图纸
 dfm-guard mix-panel --board MCU:50x40:1 --board KeyPad:35x20:2 --board Sensor:30x20:1 --panel-w 100 --panel-h 100 --html out/demo_mix_panel.html
 
-# 启动零第三方依赖 stdio MCP Server（暴露 14 个确定性工具，适配 Claude Code / Antigravity / Cursor / DSH）
+# 启动零第三方依赖 stdio MCP Server（暴露 14 个确定性工具；使用须遵守项目 LICENSE）
 dfm-guard mcp
 
 # 切换嘉立创官方工艺预设（4层 0.09mm / 黑白油墨 0.13mm 阻焊桥 / 2oz 厚铜）
@@ -649,7 +649,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **595 collected**（本机 `.[dev]` + `lceda-pro` **593 passed / 2 skipped**，跳过项依赖外部样本或 Shapely） | `pytest tests/ -q` |
+| 单元 / 集成测试 | CI #49（R1，三系统 9/9） | **927 collected**（#47 历史收集数；#49 各 pytest 明细以同提交日志为准） | `pytest tests/ -q`，详见下方测试说明 |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表） | `dfm-guard rules` |
 | 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -690,7 +690,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 |---|---|---|---|---|---|---|---|
 | 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 3 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
 | 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 3 | OpenAI / Codex | 待统一同题盲测 | 待填 | 待填 | 待填 | 待填 | 不把宿主工具链实测等同于模型盲测 |
 
 评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 3 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
 
@@ -715,7 +715,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 11 | `vcut_margin` | V-CUT 余量 | `cost` | 连接筋 < **2.00 mm** 或 铜/器件到切割线 < **0.40 mm** | 嘉立创官方 guide_69：连接筋极限 ≥2.00 mm（推荐 3.00）；到切割线 ≥0.40 mm |
 | 12 | `clearance_track` | 走线间距 | `fatal` | 异网走线间铜距 < **0.10 mm**；走线到异网焊盘 < **0.10 mm** | 嘉立创官网：走线到走线/焊盘 ≥0.10 mm（多层 0.09 mm） |
 | 13 | `clearance_via_via` | 过孔间距 / 孔边到孔边 | `fatal` | 异网过孔盘-盘 < **0.10 mm**（含物理重叠短路）或 孔边-孔边 < **0.20 mm** | 嘉立创官网：异网过孔盘-盘 ≥0.10 mm，钻孔孔边到孔边 ≥0.20 mm；兼作 `RESIZE_VIA` 自动修复事务回滚安全门 |
-| 14 | `trace_current` | 线宽载流查表 | `fatal` / `cost` | 声明电流下线宽 < IPC-2221 查表需求（缺口 >50% 判 `fatal`） | IPC-2221 载流经验式（外层 k=0.048 / 内层 0.024，1oz=1.37mil，双源对照见 `IPC2221_CROSSCHECK.md`） |
+| 14 | `trace_current` | 线宽载流查表 | `fatal` / `cost` / `delay` | 声明电流下线宽 < IPC-2221 查表需求（缺口 >50% 判 `fatal`）。内层走线缺 `current_inner_copper_oz` 时为 `delay` 待确认 | IPC-2221 载流经验式（外层 k=0.048 / 内层 0.024，1oz=1.37mil，双源对照见 `IPC2221_CROSSCHECK.md`） |
 | 15 | `creepage_clearance` | 电压差间距查表 | `fatal` | 声明电压网络对间距 < IPC-2221B Table 6-1 / 用户档位 | IPC-2221B Table 6-1（B1/B2/B4 双源核验）或用户显式配置 |
 
 > **第 12 条为什么是后来补的**：`fixer` 的 `WIDEN_TRACE` 会把窄线加宽到下限。若邻线很近，加宽后铜可能贴上——在此之前没有任何规则能发现，复扫会报「已解决 + 零回归」，形成**假修复**。`clearance_track` 既是检查项，也是修复安全性的验收依据。
@@ -923,7 +923,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 595 项 pytest
+├── tests/                             # 927 项 pytest
 │   ├── test_geometry.py               # 22 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：15 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1186,7 +1186,7 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 ### 一条命令跑完全部门禁
 
 ```powershell
-$env:LCEDA_EXE = "<你的安装目录>\lceda-pro.exe"   # 可选；不给则跳过拼板校验
+$env:LCEDA_EXE = "<你的安装目录>\lceda-pro.exe"   # 未指定时在 PATH 查找，找不到则第 5 步失败
 python scripts/ci.py
 ```
 
@@ -1194,14 +1194,14 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 595 项 |
+| 1 | 全量单测 | 927 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
-| 5 | **拼板生成 + 官方校验** | 生成拼板工程后跑 `lceda-pro format validate`，**问题数增加即失败** |
+| 5 | **拼板生成 + 官方校验** | 生成拼板工程后跑 `lceda-pro format validate`，要求退出码为 0、回执完整且无新增问题实例 |
 
-第 5 步是本项目最有价值的门禁：**它用官方校验器验收自己的输出**。
-没有 `lceda-pro` 时该步自动跳过，并在输出里明说「跳过」，不假装通过。
+第 5 步要求官方格式校验通过，并按级别、问题代码及可用定位字段检查新增实例。
+缺少参考板、找不到校验器、执行异常或问题列表不完整时均返回失败。详见[格式校验契约](FORMAT-VALIDATION.md)。
 
 ### 只跑单测
 
@@ -1210,17 +1210,9 @@ $env:PYTHONPATH = "$PWD\src"
 python -m pytest tests/ -q
 ```
 
-本机实测输出：
+CI #47（ac090de）中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；另有 2 个 macOS 任务取消，文档审计失败。6 项跳过原因未逐项记录，不视为新的允许上限。具备相应条件时也应运行这些测试。每次须核实本次全量运行的实际结果与跳过原因。
 
-```text
-============================= test session starts =============================
-platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: <仓库根>
-configfile: pyproject.toml
-collected 595 items
-
-593 passed, 2 skipped
-```
+2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
@@ -1259,7 +1251,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：595 项测试的框架。
+- **pytest**（MIT）：927 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

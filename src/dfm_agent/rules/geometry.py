@@ -16,6 +16,7 @@ from ..geometry_engine import (
 )
 from ..config import severity_for
 from ..models import Board, Geometry, Point, Severity, Violation, is_copper_layer
+from ..panelize import PanelSpec
 from .base import Rule, register
 
 
@@ -524,19 +525,30 @@ class VcutMargin(Rule):
                 )
             )
 
-        # ---- V-CUT 拼板最小外形 70×70 mm 门禁 ----
-        vcut_min_panel = float(cfg.get("vcut_min_panel_mm", 70.0))
-        if (geo.board.is_panel and geo.board.width > 0 and geo.board.height > 0 and
-                (geo.board.width < vcut_min_panel - 1e-9 or geo.board.height < vcut_min_panel - 1e-9)):
-            min_dim = min(geo.board.width, geo.board.height)
+        # 旧快照的 width/height 已是外形，PANELIZE 静态解析则另有整拼尺寸。
+        pw, ph = getattr(geo.board, "vcut_panel_mm", (geo.board.width, geo.board.height))
+        vcut_min_panel = float(cfg.get("vcut_min_panel_mm", PanelSpec.vcut_min_panel))
+        vcut_max_panel = float(cfg.get("vcut_max_panel_mm", PanelSpec.vcut_max_panel))
+        if geo.board.is_panel and 0 < min(pw, ph) < vcut_min_panel - 1e-9:
             v = self.violate(
-                f"V-CUT 拼板外形 {geo.board.width:.2f}×{geo.board.height:.2f} mm 小于嘉立创最小夹持尺寸 {vcut_min_panel:.0f}×{vcut_min_panel:.0f} mm",
+                f"V-CUT 拼板外形 {pw:.2f}×{ph:.2f} mm 小于嘉立创最小夹持尺寸 {vcut_min_panel:.0f}×{vcut_min_panel:.0f} mm",
                 ["BOARD"],
                 cfg,
                 location=Point(geo.board.width / 2.0, geo.board.height / 2.0),
-                measured=min_dim,
+                measured=min(pw, ph),
                 limit=vcut_min_panel,
                 fix_hint=f"增大拼数使拼板长宽均 >= {vcut_min_panel:.0f} mm，或改用邮票孔/CNC 锣空拼板",
+            )
+            v.severity = severity_for(cfg, "vcut_hard_gate", Severity.MORTAL)
+            out.append(v)
+
+        if geo.board.is_panel and max(pw, ph) > vcut_max_panel + 1e-9:
+            v = self.violate(
+                f"V-CUT 拼板外形 {pw:.2f}×{ph:.2f} mm 超过最大尺寸 {vcut_max_panel:g} mm",
+                ["BOARD", "VCUT_MAX"], cfg,
+                location=Point(geo.board.width / 2.0, geo.board.height / 2.0),
+                measured=max(pw, ph), limit=vcut_max_panel,
+                fix_hint="减少行列数并计入两侧工艺边后复核拼板外形",
             )
             v.severity = severity_for(cfg, "vcut_hard_gate", Severity.MORTAL)
             out.append(v)

@@ -5,23 +5,26 @@
 
 ---
 
-## 0. 官方条款核验（2026-12-11 直连官方页面复核）
+## 0. 官方条款核验（2026-12-23 直连官方页面复核）
 
 | 条款 | 官方口径 | 本项目 | 结论 |
 |---|---|---|---|
 | 赛道判别 | FAQ：「请按作品的**核心功能是否依赖大模型**选择」；AI Agent 赛道须接入大模型，工具赛道**不接模型也应可用**，模型只作增强 | 核心功能是确定性几何/规则求解，不接模型 | 报**工具生态赛道**成立 |
 | 选题 | 「参赛者可**自行选题**，选题灵感库仅供参考」；可只聚焦硬件开发中的一个环节，项目规模不是统一门槛 | 自选：工程规则检查 + 拼板编排 | 成立 |
-| 报名/提交窗口 | 2026-12-03 — **2027-02-12**，报名立项与作品提交同期，硬截止 | — | 约剩 2 个月 |
-| 开源交付 | GitHub **公开**仓库（开发期可私有，提交时必须公开；GitLab/Codeberg 不可替代） | <https://github.com/mcw147w/dfm-guard> | ✅ |
+| 报名/提交窗口 | 2026-12-03 — **2027-02-12**，报名立项与作品提交同期，硬截止 | — | 计划 02-10 前提交，留 2 天缓冲 |
+| 开源交付与协议 | GitHub **公开**仓库（GitLab/Codeberg 不可替代）；FAQ 第 10 条原文：「**赛事不指定某一种开源协议，但不接受仅以闭源形式交付的作品**」（FAQ 五-07：不允许部分闭源） | <https://github.com/mcw147w/dfm-guard>（`MITNC-1.0` / `LicenseRef-MITNC-1.0`） | 🟡 源码已全公开；因 `MITNC-1.0` 非 OSI 标准认证，待作者于 12.26 前向组委会确认是否完全认可（未获批准不改许可） |
+| 参赛方式 | FAQ 第 04 条：按**个人报名和评奖**，以报名人信息为准 | 个人参赛（`mcw147w`） | ⏸ 立项审核状态待作者后台复核 |
 | 中文 README + 目标验收表 | 必须 | `README.md` §目标验收表 | ✅ |
 | ≥3 个可运行案例 + 安装/运行/预期结果 | README 须写明 | `cases/case{1,2,3}_*` | ✅ |
-| 连续开发记录 | 「从项目启动起保留真实、连续的 Commit 或 PR，不得临近截止日期才一次性上传成品」 | 70+ 个提交（GitHub 完整历史可验；浅克隆仅见近期提交） | ✅ |
+| 连续开发记录 | 「从项目启动起保留真实、连续的 Commit 或 PR 记录，不得临近截止日期才一次性上传成品」 | 70+ 个提交（GitHub 完整历史可验；浅克隆仅见近期提交） | ✅ |
 | 演示视频 | 评审期可访问；讲清目标用户/场景/输入输出/异常处理/完成情况 | 未录制 | ⬜ |
 | 统一话题 | README.md **与**视频话题或简介都须完整保留 `#嘉立创EDA AI生态热身赛` | README 已含；视频待录 | 🟡 |
-| 模型接入记录 | **仅 AI Agent 赛道强制**；工具生态「可按需接入」 | 不接模型 | 不适用 |
+| 模型接入记录 | **仅 AI Agent 赛道强制**；工具生态「可按需接入」 | 核心不接模型；仅作可选横跑加分 | 按需（见 §3） |
 | 红线 | 赛事期间新立项、原创、不得虚构功能/效果/技术成果 | 新立项；已知限制如实披露 | ✅ |
 
-官方来源：[活动页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem) · [FAQ](https://oshwhub.com/article/article_lmhssouw)（均于 2026-12-11 直连核对）
+官方来源：[活动页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem) · [FAQ](https://oshwhub.com/article/article_lmhssouw)（2026-12-11 初核，**2026-12-23 直连复核**）
+
+> 冲金阶段（P0–P5）可验收任务拆分、里程碑与 `third_party/` 许可盘点见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)；四块已清权 MIT 真板端到端闭环实证与待查价参数单见 [`docs/P2-REAL-BOARDS-E2E.md`](P2-REAL-BOARDS-E2E.md)。
 
 **一处需要主动说清的口径**：官方 23 个参考方向里，「AI 辅助 DFM 检查」列在 **AI Agent 赛道**的 13 项中，工具生态赛道的 10 项里没有它。本项目不接模型，按判别标准报工具生态赛道，并把该方向作为**自选题**实现——依据是 FAQ 第 05 条「参赛者可自行选题，选题灵感库仅供参考」。README「与官方方向的对应关系」一节已按此口径改写，避免被理解为跨赛道申报。
 
@@ -53,6 +56,8 @@
 
 ### 2.1 录制前准备
 
+以下分镜供本地验证。公开前先核对 RA6E2、BREATH-555 等工程及衍生画面的授权。换用自绘板时同步更新脚本、命中数、图元 ID 和报价。
+
 ```powershell
 # 1. 清空旧产物，从干净状态开始
 Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
@@ -60,10 +65,10 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 # 2. 确认环境
 $env:PYTHONPATH = "$PWD\src"
 python --version                # 3.10+
-dfm-guard version               # dfm-guard 0.7.2
+dfm-guard version               # 预期 dfm-guard 0.8.0
 
 # 3. 确认测试全绿（视频里要展示）
-python -m pytest tests/ -q      # 593 passed, 2 skipped (.[dev] + lceda-pro) — 595 collected
+python -m pytest tests/ -q      # CI #49 三系统任务 9/9；#47：927 collected，921 passed, 6 skipped（历史），展示本次实测数
 
 # 4. 把终端字号调大，中文编码设好
 chcp 65001
@@ -72,16 +77,16 @@ $env:PYTHONUTF8 = "1"
 
 ### 2.2 建议分镜（3 分钟真实 AI 客户端一镜到底）
 
-> 完整可执行脚本、MCP 客户端配置片段与 3 句可直接复制的自然语言提示词见 [`docs/VIDEO-SCRIPT.md`](VIDEO-SCRIPT.md)（统一版本 `v0.7.2`）。
+> 完整可执行脚本、MCP 客户端配置片段与 3 句可直接复制的自然语言提示词见 [`docs/VIDEO-SCRIPT.md`](VIDEO-SCRIPT.md)（内部候选 `v0.8.0-rc.1`，包内版本 `0.8.0`。下列 R1 画面与 CI 记录为历史证据，候选须另验）。
 
 | 时间 | 画面 / 操作 | 旁白与硬证据 |
 |---|---|---|
 | 0:00–0:20 | 开场亮明痛点（板厂退单 / 加价、官方 JLCDFM 无法被 AI / CI 自动调用）+ 展示已挂载 `dfm-guard` **14 工具** stdio MCP Server 的真实 AI 客户端界面 | 工具列表可见 14 个确定性工具；dfm-guard 是下单前可被 AI / CI 直接调用的离线第一道网 |
-| 0:20–1:15 | **一镜到底自然语言扫真板**：提示词让 AI 扫描真实开源板 `third_party/aidileide/case1-ra6e2-mcu-devboard/board/pcb/PCB1_1.epcb2` | 毫秒级拦截 **18 处致命短路**（`0.051–0.076 mm`）；AI 自动调用 `dfm_local_context` 给出 3 mm 四向净空可执行改板方案 |
-| 1:15–1:45 | **物理查表边界演示**：自然语言追问“给 `VBUS` 标 2A 电流、`HV_48V` 标 48V 电压再查一遍” | 触发 `trace_current`（IPC-2221）与 `creepage_clearance`（IPC-2221B）双源核验；未声明网络静默不猜 |
-| 1:45–2:20 | **一键拼板降本收尾**：让 AI 对真实开源板 `third_party/aidileide/_fixtures/breath555-clean/pcb/pcb1.epcb2` 求解 `≤100×100mm` 特价框方案 | `panelize_solve` 直读 `.epcb2` 开启板边 DFM 联动（`geometry_checked=true`）：板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔；TOP-1 `1×2`（`78.00×75.61 mm`，利用率 `73.8%`，约 ¥1.21/片）、阶梯成本对比与 `dfm_safe` 联动结果 |
-| 2:20–2:35 | **15 秒实机点亮硬证据**：切到已安装 `lceda-dfm-guard-0.7.2.eext` 的**嘉立创 EDA 专业版**，侧边栏工作台扫描同一真板，点击列表第一条违例 | 画布自动居中缩放并高亮选中短路走线 `e1097` / `e1115`（`pcb_SelectControl.doSelectPrimitives` + `dmt_EditorControl.zoomToSelectedPrimitives`） |
-| 2:35–3:00 | 展示 **595 项测试（593 通过、2 跳过）**与 47 块真值分栏对账（致命 FN=0 / FP=0），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与 `.eext` 真机高亮全链路实测 |
+| 0:20–1:15 | **一镜到底自然语言扫描**：调用 `dfm_scan` 扫描第一方 `cases/case1_clearance/extracted.json`；按实际返回调用局部上下文或展示修复建议 | 预期 3 项 Fatal（焊盘间距、过孔环宽、线宽）；展示实际规则、测量值、阈值，未完成的操作不算通过 |
+| 1:15–1:45 | **三例边界**：扫描第一方 `case2_mask`、`case3_baseline`，展示各自预期、实际结果与未声明物理参数的限制 | case2 3 项（Fatal 1 / Cost 2），case3 0 项；查表不是仿真，不虚报无风险 |
+| 1:45–2:20 | **一键拼板**：以第一方 `case1_clearance/extracted.json` 作几何输入，目标 30 片，展示实际求解方案 | 展示真实数量、尺寸、工艺约束和估算成本；不把理论估价当官网成交或净降本 |
+| 2:20–2:35 | **实机硬证据**：LCEDA Pro 中使用已核验 v0.7.3 R1 候选，扫描第一方案例并展示真实结果或断桥/恢复；完整定位需用已清权板另行验收 | 三例实机已观察 Fatal/Cost/Delay 为 3/0/0、1/2/0、0/0/0；断桥与手动重连不自动扫描已验证。复杂乱序仅模拟，不假称该包在未清权真板上实机高亮 |
+| 2:35–3:00 | 展示同一提交实际 CI 结果及历史 47 条标注分栏对账（复算 16、缺缓存 31；FN/FP 仅限复算范围），定格仓库地址与完整话题 `#嘉立创EDA AI生态热身赛` | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server 与已核验 R1 实机证据；不冒称 47/47 或发布通过 |
 
 ### 2.3 录制要点
 
@@ -109,8 +114,9 @@ $env:PYTHONUTF8 = "1"
 | # | 模型 / 宿主 | 版本或型号 | case1 输出 | case2 输出 | case3 输出 | 判定 | 备注 |
 |---|---|---|---|---|---|---|---|
 | 1 | Gemini 4 / Antigravity | 2026-12-13 实测 | 共 3（致命 3 / 加价 0 / 拖延 0） | 共 3（致命 1 / 加价 2 / 拖延 0） | 共 0 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照、`.eprj3` 离线解析与 `panelize` 链路 |
-| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | Claude / Claude Code | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
+| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑 |
+| 3 | OpenAI / Codex | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑（遵循 `MITNC-1.0` 不测 Anthropic / Claude） |
+| 4 | Qwen / GLM / Kimi 等（逐厂商记录；总目标 6–8 家含已实测） | 待填 | 待填 | 待填 | 待填 | ⬜ 待实测 | 许可允许，待 P2 同题横跑 |
 
 ### 3.2 判定口径（严格）
 
@@ -182,11 +188,11 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 |---|---|---|
 | 解决普遍痛点 | ✅ | DFM 检查是所有硬件工程师的共同环节 |
 | 可脱离本项目独立使用 | ✅ | 换板厂只改 YAML，不改代码 |
-| 有真实工艺依据 | ✅ | 12 个阈值，来源 URL + 抓取日期 2026-12-08 |
-| 开源许可清晰 | ✅ | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方样本保留原许可） |
+| 有真实工艺依据 | ✅ | 完整外置 YAML 阈值（7 套预设），来源 URL + 抓取日期 2026-12-08 |
+| 许可条款已公开，资格及第三方许可待核实 | 🟡 | MIT + NO CLAUDE (MITNC-1.0 / `LicenseRef-MITNC-1.0`)，全文在 `LICENSE`（第三方来源与通知已核对，原始工程及衍生材料再分发待确认；组委会口径待 P0-2 复核） |
 | 有 CI 集成能力 | ✅ | `ci` 子命令 + 退出码语义 |
 | 报告可离线分享 | ✅ | 单文件 HTML，零外部依赖 |
-| 文档完整 | ✅ | README + SKILL + 4 篇 docs |
+| 文档完整 | ✅ | README + SKILL + 完整 `docs/` 体系（含 `GOLD-ROADMAP.md`） |
 | 门槛低 | ✅ | `pip install -e ".[dev]"` 两条命令；离线模式不需要装客户端 |
 
 **待加强：** 没有发布到 PyPI（`pip install dfm-agent` 不可用），目前只能从源码装。
@@ -219,7 +225,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | ✅ | 595 项（本机 `.[dev]` + `lceda-pro` 593 passed / 2 skipped），含异形多边形板框、7 套内置工艺预设（含 `jlc_6layer`、`jlc_hdi` 与季度锁定快照 `jlc_2026q1`）、45 份第三方语料（20 份真实开源导出，去重 13 唯一 + 25 份 eprj3lens 合成盲测）0 异常基准、Playground 3.0 与 `.eext` 伴侣扩展零依赖构建、5 块真实工程泛化、3 块真实工程混拼合并、交互式 SVG 工作台、14 工具 MCP Server 与写回 |
+| 测试覆盖 | CI #49（R1，三系统 9/9） | 历史 #47 pytest 收集 927 项。单独核对可选几何依赖、外部混拼样本及官方 CLI 的实际运行状态。 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -251,7 +257,7 @@ README 里的每个数字都要能跑出来复现：
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 
-# 593 passed, 2 skipped (.[dev] + lceda-pro) — 595 collected
+# CI #49 三系统任务 9/9；#47 历史：927 collected，921 passed, 6 skipped，展示本次实测数
 python -m pytest tests/ -q
 
 # case1 = 3 条（致命 3 / 加价 0）
@@ -324,7 +330,7 @@ git push -u origin main
 # 5. 用无痕窗口打开仓库地址，确认：
 #    - 未登录可见
 #    - README 正常渲染（中文不乱码）
-#    - 徽章显示 595 collected | 0 failed
+#    - 徽章显示 927 collected，另核实全量测试结果
 ```
 
 **注意：** 仓库已发布（<https://github.com/mcw147w/dfm-guard>，main 分支）。仍需用无痕窗口复核渲染与安装步骤。
@@ -357,7 +363,7 @@ git push -u origin main
 | 技术设计文档 | `docs/DESIGN.md` | ✅ |
 | 规则详解 | `docs/RULES.md` | ✅ |
 | 立项方案 | `docs/PLAN.md` | ✅ |
-| 性能基准 | `scripts/benchmark.py` + `scripts/benchmark_third_party.py`（45 份第三方语料 0 异常，20 份真实开源导出 / 25 份合成盲测分列统计）+ `docs/REAL_BOARD_BENCHMARKS.md` | ✅ |
+| 性能基准 | `scripts/benchmark.py` + `scripts/benchmark_third_party.py`（45 份第三方语料 0 异常，20 份真实导出路径 / 25 份合成自检分列统计）+ `docs/REAL_BOARD_BENCHMARKS.md` | ✅ |
 | CI 门禁能力 | `dfm-guard ci` | ✅ |
 
 ---
@@ -381,30 +387,72 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 
 ---
 
-## 8. 待办汇总（按优先级）
+## 8. 待办汇总（按冲金 V2.0 优先级）
 
-| 优先级 | 待办 | 负责人 | 阻塞项 |
-|---|---|---|---|
-| P0 | ~~建 GitHub 公开仓库并 push~~ | 已完成 | — |
-| P0 | 录制演示视频（3~5 分钟） | 待定 | 需先确认环境跑通 |
-| P0 | 视频简介加话题标签 | 待定 | 视频录制 |
-| P1 | 按周补 Commit，形成连续记录 | 待定 | 无 |
-| P1 | 多厂商横跑并填表 | 待定 | 需多个 Agent 宿主 |
-| P2 | ~~`.eprj3` 真机验证~~ | 已完成（官方参考板） | — |
-| P3 | 成本 / 工期量化 | 待定 | 需接报价接口 |
+| 阶段 / 内部截止 | 待办 | 主责 |
+|---|---|---|
+| P0 / 12.26 | 确认资格与许可口径、第三方来源与再分发许可、核对硬性材料 | 作者确认；Dot 整理 |
+| P1 / 01.08 | 8–13 个全新冻结盲测样本、官方对账与精确指标；保留历史集和性能基准 | Dot 整理及复跑；Codex 核验评测机制 |
+| P2 / 01.16 | 制造安全闭环、同口径报价、6–8 家模型目标与真实对照记录 | Codex 工程；Dot 重复评测；作者批准预算/外部动作 |
+| P3 / 01.24 | 干净环境、桌面按钮与异常态验证、预发布及早期视频 | Codex 技术审核；Dot 复验整理；作者批准发布 |
+| P4 / 02.04 | 真实用户问题修复、终版证据包及视频 | Codex 修复审查；Dot 跟踪整理；作者批准发布 |
+| P5 / 02.10 | 冻结复核、仅修阻断问题、参赛提交 | Codex 技术终审；Dot复跑；作者提交 |
+
+完整验收门槛与授权边界见 [冲金路线图 V2.0](GOLD-ROADMAP.md)。
 
 ---
 
-## 9. 一句话
+## 9. 功能与证据三态清单（已验证 / 待验证 / 明确不支持）
 
-**硬性要求 11 项已完成 9 项，剩「视频 / 视频话题」两个动作性待办；加分项里 skill 和文档已齐，缺多厂商横跑实测。所有文档数字都是本机跑出来的，没有估算。**
+> 为方便评委与独立审计核验，所有能力按客观证据严格分为三类，不混淆阶段性计划与已完成实测。
+
+### 9.1 ✅ 已验证（Verified，附仓库可复现证据）
+
+| 能力 | 证据 / 复现命令 |
+|---|---|
+| 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
+| 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
+| 自动化回归与三系统 CI | [CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，`921 passed, 6 skipped`，0 失败；随后文档审计失败，另 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，须核查，不视为新的允许上限。2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。 |
+| 原生 `.eext` 安装与轻桥 | v0.7.3 R1 候选（SHA-256 前缀 `82077b25`），2026-12-24/25 LCEDA Pro 4.1.140 实机导入，第一方三例 Fatal/Cost/Delay 分别为 3/0/0、1/2/0、0/0/0，断桥提示、旧结果清除、手动重连不自动扫描及直接恢复提示已观察。复杂交错只在 Node 模拟中验证；实际加载内部字节未独立核验，不将早期真板定位等同本次 R1。 |
+| 47 条历史标注分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/`；本地复算 16，缺缓存 31；未复算不得计为通过或独立盲测 |
+| 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |
+| 单板/多板混拼、V-CUT/邮票孔与板边 DFM 联动 | `历史参考见 [BENCHMARKS.md](BENCHMARKS.md)；真实板 E2E 见 [P2-REAL-BOARDS-E2E.md](P2-REAL-BOARDS-E2E.md)，上线报价与理论估算分开 |
+| 14 工具零依赖 stdio MCP Server 与 Gemini/Antigravity 实测 | `docs/compatibility/gemini_antigravity.md` · `tests/test_mcp_regressions.py` |
+| 密码学存证清单与文档一致性门禁 | `scripts/generate_provenance.py --verify` · `scripts/doc_consistency_audit.py` |
+
+### 9.2 ⬜ 待验证（Pending，对应 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md) P0–P5）
+
+- 组委会对 `MITNC-1.0` 自定义协议的明确接受口径（P0-2，**未经作者批准不改许可**）
+- 个人报名与立项审核后台状态确认（P0-1）
+- 已补[第三方来源索引](../third_party/README.md)及适用通知。依[板级核验记录](P0-THIRD-PARTY-AUDIT.md)处理未决工程和衍生材料，含视频与网页，放行前暂停分发（P0-3）
+- 55–60 个目标分层样本（47 历史样本 + 8–13 个全新冻结盲测样本）；10–15 块官方 JLCDFM 可匹配范围三向对账，使用 [P1 分层评测](P1-BENCHMARK.md)，旧版混淆矩阵只作历史参考
+- 3 块真实 PCB 按安全副本修复 / 高密短路拒绝盲改 / 拼板降本分工验证与 **≥ 3 组带日期嘉立创实盘报价**（含数量/工艺/运费/税费口径，未经批准不下单）（P2）
+- 全新干净环境一键安装实测、立创 EDA 桌面菜单/按钮及 4 类异常态验收、分层报告视图与 CI wheel 冒烟（P3）
+- 6–8 家许可允许模型厂商为冲刺目标（历史 1 家记录需同版本复测，实际通过才计数；P2）；5–10 位真实硬件开发者试用反馈及早期预发布（P3–P4）
+- 1 月 20 日左右预发布实录（P3）；3–5 分钟终版演示视频、README 30 秒 GIF/视频入口、Release 与评委证据包（P4），P5 冻结复核与正式提交
+
+### 9.3 🚫 明确不支持（Out-of-Scope，诚实边界）
+
+- **不替代**嘉立创官方 JLCDFM / CAM 产线终审与下单前官方确认
+- **不做** AI 自动画板、自动布线或原理图设计
+- **不做** SPICE 电路仿真、热仿真或 SI/PI 电磁仿真（2 条物理规则仅为公开标准查表，未显式声明电流/电压时静默不报）
+- **不越权修改** `LIB_Footprint` 封装库内部焊盘定义
+- **不在未确认情况下**直接修改或覆盖用户原始 PCB / `.eprj3` 工程文件
+- **不提供**云端托管、自动代下单、或面向 `MITNC-1.0` 排除方（Anthropic / Claude）的许可与服务
+
+---
+
+## 10. 一句话
+
+**提交材料清单 11 项中已有 9 项，剩「视频 / 视频话题」两个动作性待办；资格、开源许可及第三方材料合规仍须独立核验；冲金阶段（P0–P5）将以独立盲测基准、实盘报价降本闭环与全新环境复现为核心抓手（详见 [`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)）。**
 
 
 ---
 
 ## v0.3.0 弱项转强项补充核验材料
 
+- **冲金总路线图（P0–P5）**：[`docs/GOLD-ROADMAP.md`](GOLD-ROADMAP.md)
 - **零安装离线可视化工作台**：[`docs/demo/workbench.html`](demo/workbench.html)（`dfm-guard demo` 一键生成，零 CDN，<2 MB）
-- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 Claude Code 已提供标准复测模板（`待真机实测`，不编造日志）
-- **真实开源板分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（合成基线 6 块 + 真实 LCEDA 开源板人工几何复核 10 块分栏统计，0 FN / 0 FP）与 `dfm-guard diff-jlcdfm`
+- **Agent 端到端 MCP 闭环与多宿主记录**：[`docs/AGENT_DEMO.md`](AGENT_DEMO.md)、[`docs/compatibility/gemini_antigravity.md`](compatibility/gemini_antigravity.md)（实测 4/4 PASS）；DeepSeek 与 OpenAI/Codex 待 P2 同题横跑实测
+- **历史标注分栏混淆矩阵与 JLCDFM 三向对账**：[`docs/CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)（47 条历史标注，复算 16、缺缓存 31；复算范围内致命 0 FN / 0 FP，不代表 47 条全部通过）与 `dfm-guard diff-jlcdfm`
 - **规则覆盖矩阵与自定义规则 SDK**：[`docs/COVERAGE_MATRIX.md`](COVERAGE_MATRIX.md)（15 条内置规则（13 工艺几何 + 2 物理查表）红线不变，`--rules-dir` 30 行扩展）

@@ -742,7 +742,8 @@ txt = f"{m:.3f} mm" if m is not None else "相交（无标量）"
 
 - **定位**：物理查表规则（非热场仿真）。仅对配置 `net_currents` 中显式声明电流的网络生效；未声明网络保持**静默（不报不猜）**。
 - **公式**：IPC-2221 公开图表经验拟合式 $I = k \cdot \Delta T^{0.44} \cdot A^{0.725}$（外层 $k=0.048$，内层 $k=0.024$，1 oz 铜厚按 $1.37\ \text{mil}$），双源公开计算器逐点核验见 `docs/IPC2221_CROSSCHECK.md`。
-- **定级**：实测线宽不足需求值的 50% 判 `fatal`，其余不足判 `cost`。
+- 外层按 `current_copper_oz` 计算。声明电流的内层走线需另给 `current_inner_copper_oz`。缺少内层铜厚时，该段标记 `delay` 待确认，保留实测宽度，不生成目标宽度或自动加宽建议。同网外层仍正常计算。
+- 实测线宽不足需求值的 50% 判 `fatal`，其余不足判 `cost`。
 
 ## 15. `creepage_clearance`（电压差间距查表 · IPC-2221B 或用户配置）
 

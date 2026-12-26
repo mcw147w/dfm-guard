@@ -247,6 +247,7 @@ def build_workbench_data(
         top_k=3,
         layers=layers,
         thickness_mm=thickness_mm,
+        cfg=cfg,
     )
 
     panel_cards = []

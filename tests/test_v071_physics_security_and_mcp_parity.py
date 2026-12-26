@@ -117,7 +117,7 @@ def test_creepage_via_pad_via_track_pth_and_zone_matrix() -> None:
     assert hits_ht[0].measured == pytest.approx(0.30, abs=1e-3)
 
 
-def test_physics_internal_layer_and_inner_copper_oz() -> None:
+def test_physics_internal_layer_and_inner_copper_oz(tmp_path: Path) -> None:
     assert is_internal_copper_layer("top") is False
     assert is_internal_copper_layer("bottom") is False
     assert is_internal_copper_layer("inner1") is True
@@ -130,7 +130,10 @@ def test_physics_internal_layer_and_inner_copper_oz() -> None:
         board=BOARD_20,
         tracks=[Track(id="T_IN", pts=[Point(2, 5), Point(12, 5)], width=1.2, layer="15", net="VBAT")],
     )
-    cfg_1oz = {**load_config(), "net_currents": {"VBAT": 1.5}, "current_temp_rise_c": 20.0, "current_copper_oz": 1.0}
+    cfg = {**load_config(), "net_currents": {"VBAT": 1.5}, "current_temp_rise_c": 20.0, "current_copper_oz": 1.0}
+    pending, = scan(geo, cfg=cfg, only=["trace_current"]).violations
+    assert pending.severity.value == "delay" and pending.limit is None
+    cfg_1oz = {**cfg, "current_inner_copper_oz": 1.0}
     # 1.5A @ 20C 内层 1oz 需 ~0.90 mm -> 1.2 mm 合规
     assert len(scan(geo, cfg=cfg_1oz, only=["trace_current"]).violations) == 0
 
@@ -139,6 +142,19 @@ def test_physics_internal_layer_and_inner_copper_oz() -> None:
     hits = scan(geo, cfg=cfg_half, only=["trace_current"]).violations
     assert len(hits) == 1
     assert hits[0].limit > 1.7
+
+    # 合成四层快照经 MCP 的内存修复流程仍须显示待确认，绝不猜宽度。
+    snapshot = tmp_path / "inner.json"
+    snapshot.write_text(json.dumps({
+        "board": {"width": 20, "height": 20, "layer_stack": ["top", "inner1", "inner2", "bottom"]},
+        "tracks": [{"id": "T_IN", "net": "VBAT", "width": 0.6, "layer": "15", "pts": [[2, 5], [12, 5]]}],
+    }), encoding="utf-8")
+    before = snapshot.read_bytes()
+    result = _call_dfm_scan({"geometry_path": str(snapshot), "net_currents": {"VBAT": 1}, "apply_fixes": True})
+    for phase in ("before", "after"):
+        finding, = [v for v in result[phase]["violations"] if v["rule"] == "trace_current"]
+        assert finding["severity"] == "delay" and finding["limit"] is None and finding["measured"] == 0.6
+    assert snapshot.read_bytes() == before
 
 
 def test_physics_rejects_nan_and_inf() -> None:
@@ -423,6 +439,16 @@ def test_bundled_resources_in_sync_and_wheel_fallback(tmp_path: Path) -> None:
     assert "_bundled/data/*.json" in pyp
     assert "_bundled/*.html" in pyp
 
+    # 只允许三个自制案例进入安装包，不能把官方样板或 tp_good 几何一起打包。
+    bundled_cases = REPO_ROOT / "src/dfm_agent/_bundled/cases"
+    names = {"case1_clearance", "case2_mask", "case3_baseline"}
+    assert {p.parent.name for p in bundled_cases.glob("*/extracted.json")} == names
+    for name in names:
+        assert f"_bundled/cases/{name}/extracted.json" in pyp
+        assert (bundled_cases / name / "extracted.json").read_bytes() == (
+            REPO_ROOT / "cases" / name / "extracted.json"
+        ).read_bytes()
+
     # 2. 根目录资源与包内 _bundled 必须逐字节同步
     root_yamls = sorted((REPO_ROOT / "config").glob("*.yaml"))
     assert len(root_yamls) == 7
@@ -512,7 +538,9 @@ def test_v072_extension_focus_highlight_and_bridge_raw_location_mil() -> None:
     assert "zoomToSelectedPrimitives" in panel_html
     assert "zoomToRegion" in panel_html
     assert "raw_location_mil" in panel_html
-    assert "已定位并高亮违例图元" in panel_html
+    for source in (index_ts, panel_html):
+        assert "getAllSelectedPrimitives_PrimitiveId" in source
+        assert "宿主确认选中" in source and "宿主未确认" in source and "按坐标缩放" in source
     assert "window.parent.postMessage({ type: 'dfm-guard:focus', x, y, objects, raw_location_mil: rawLocMil }, '*')" in panel_html
 
     # 3. /api/scan 对真实 .epcb2 违例增量透传 raw_location_mil（e1097/e1115 原始画布 mil 坐标）
@@ -595,7 +623,7 @@ def test_v072_mcp_relative_paths_from_external_cwd_and_epcb2_panelize(tmp_path: 
         proc.wait(timeout=15)
 
 
-def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
+def test_v072_extension_bundle_uses_official_eda_esbuild_export_name(tmp_path: Path) -> None:
     """立创 EDA pro-api-sdk 加载器强制读取全局 edaEsbuildExportName；有兼容 Node 时实跑构建并验证产物。"""
     import shutil
 
@@ -619,13 +647,22 @@ def test_v072_extension_bundle_uses_official_eda_esbuild_export_name() -> None:
         except Exception:  # noqa: BLE001
             can_build = False
     if can_build:
+        # 构建器相对脚本写 dist，单改 cwd 仍会覆盖工作树里的候选。
+        isolated = tmp_path / "extensions/lceda-dfm-guard"
+        for rel in ("scripts/build_eext.mjs", "extension.json", "src/index.ts",
+                    "iframe/panel.html", "images/logo.png", "LICENSE"):
+            dest = isolated / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ext / rel, dest)
+        for rel in ("LICENSE", "pyproject.toml"):
+            shutil.copyfile(REPO_ROOT / rel, tmp_path / rel)
         proc = subprocess.run(
-            [node, str(build_script)],
-            cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            [node, str(isolated / "scripts/build_eext.mjs")],
+            cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         assert proc.returncode == 0, proc.stderr or proc.stdout
         assert "edaEsbuildExportName" in proc.stdout
-        dist_txt = (ext / "dist" / "index.js").read_text(encoding="utf-8")
+        dist_txt = (isolated / "dist" / "index.js").read_text(encoding="utf-8")
         assert "var edaEsbuildExportName = (function () {" in dist_txt
         assert "var edaExtension = edaEsbuildExportName;" in dist_txt
         assert "module.exports = edaEsbuildExportName" in dist_txt

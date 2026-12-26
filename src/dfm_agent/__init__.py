@@ -5,7 +5,7 @@
 # 嘉立创EDA AI生态热身赛
 """
 
-__version__ = "0.7.2"
+__version__ = "0.8.0"
 
 from .config import ConfigError, load_config
 from .extractor import ExtractError, load_geometry

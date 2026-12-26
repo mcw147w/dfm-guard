@@ -1,4 +1,4 @@
-"""第三方真实开源 .epcb2 工程全量基准测试与回归报告生成器。
+"""第三方 .epcb2 工程全量基准测试与回归报告生成器。
 
 自动扫描 `third_party/` 下全部 `.epcb2` 工程文件，按板层数路由至
 `jlc_default` / `jlc_4layer` / `jlc_6layer` 工艺预设，执行 13 条 DFM 全规则扫描、
@@ -179,19 +179,19 @@ def render_markdown(data: dict[str, Any]) -> str:
     synth_f = cb.get("synthetic_eprj3lens_files", 0)
     all_u = cb.get("total_unique_md5", data["total_boards"])
     lines = [
-        f"# 第三方语料全量实测基准报告（{data['total_boards']} 份 `.epcb2`：{real_f} 份真实开源导出 / {synth_f} 份合成盲测语料）",
+        f"# 第三方语料全量实测基准报告（{data['total_boards']} 份 `.epcb2`：{real_f} 份真实导出路径 / {synth_f} 份合成自检语料）",
         "",
         "> 本文档由 `python scripts/benchmark_third_party.py --write-md docs/REAL_BOARD_BENCHMARKS.md` 自动实测生成，100% 可复现。",
         f"> **测量环境**：`{platform.system()} {platform.release()} ({platform.machine()})` · `Python {platform.python_version()}` · `CPU: {platform.processor() or platform.machine()}`（不同硬件/操作系统下绝对毫秒数会有差异，跨机对比请以同机复跑为准）。",
-        f"> **语料构成透明声明**：`third_party/` 共 {data['total_boards']} 份 `.epcb2`（MD5 去重 {all_u} 份唯一文件），由 **{real_f} 份真实开源 EDA 导出（MD5 去重 {real_u} 份唯一文件）** 与 **{synth_f} 份 `eprj3lens` 合成自检/变异盲测语料** 构成，两者分列统计，不混淆为“45 块独立真板”。",
+        f"> **语料构成透明声明**：`third_party/` 共 {data['total_boards']} 份 `.epcb2`（MD5 去重 {all_u} 份唯一文件），由 **{real_f} 份真实 EDA 导出路径（MD5 去重 {real_u} 份唯一文件）** 与 **{synth_f} 份 `eprj3lens` 合成自检/变异语料** 构成，两者分列统计，不混淆为“45 块独立真板”。旧称“真实开源 EDA 导出”只描述来源，逐板权利以 P0 审计为准。",
         "",
         "## 一、总体实测指标",
         "",
         "| 指标 | 实测结果 |",
         "|---|---:|",
         f"| 第三方 `.epcb2` 总文件数（MD5 去重） | **{data['total_boards']}（去重 {all_u} 唯一）** |",
-        f"| 其中：真实开源 EDA 导出（MD5 去重） | **{real_f}（去重 {real_u} 唯一）** |",
-        f"| 其中：`eprj3lens` 合成盲测语料 | **{synth_f}** |",
+        f"| 其中：真实 EDA 导出路径（MD5 去重） | **{real_f}（去重 {real_u} 唯一）** |",
+        f"| 其中：`eprj3lens` 合成自检语料 | **{synth_f}** |",
         f"| 成功解析并完成 13 规则 + SMT 扫描 | **{data['succeeded']} / {data['total_boards']}（异常率 0.0%）** |"
         if data["exceptions"] == 0
         else f"| 成功解析并完成 13 规则 + SMT 扫描 | **{data['succeeded']} / {data['total_boards']}（异常 {data['exceptions']}）** |",

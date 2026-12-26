@@ -1,0 +1,27 @@
+{
+  "schema": "dfm-benchmark/2",
+  "cohort": "<batch-id>",
+  "split": "blind",
+  "kind": "real",
+  "source": "independent_review",
+  "frozen_at": "<ISO-8601 UTC>",
+  "engine_sha256": "<benchmark_dfm.py fingerprint>",
+  "prior": [],
+  "samples": [
+    {
+      "id": "<board-id>",
+      "input": {
+        "path": "input/board.epcb2",
+        "sha256": "<raw SHA-256>"
+      },
+      "permission": {
+        "path": "proof/permission.txt",
+        "sha256": "<raw SHA-256>"
+      },
+      "review": {
+        "path": "proof/review.json",
+        "sha256": "<raw SHA-256>"
+      }
+    }
+  ]
+}

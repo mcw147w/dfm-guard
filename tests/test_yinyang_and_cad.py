@@ -29,11 +29,21 @@ class TestYinYangPanel:
         spec = PanelSpec(max_w=120.0, max_h=120.0, rail=3.0, spacing=0.0, cut=CutType.VCUT)
         yy = solve_yin_yang(40.0, 30.0, spec, thickness_mm=0.6)
         assert yy.ok is True
-        assert any("5.0mm" in w for w in yy.warnings)
+        assert [w for w in yy.warnings if "工艺边" in w] == spec.validate(for_smt=True)
+        assert any("5mm" in w for w in yy.warnings)
         assert any("0.6mm" in w for w in yy.warnings)
         doc = render_yin_yang_html(yy)
         assert "<svg" in doc
         assert "TOP" in doc and "BOT" in doc
+
+        spec.rail = 5.0
+        cfg = {"min_panel_rail_smt_mm": 6}
+        custom = solve_yin_yang(40, 30, spec, cfg=cfg)
+        rails = [w for w in custom.warnings if "工艺边" in w]
+        assert rails == spec.validate(cfg, for_smt=True) and "6mm" in rails[0]
+        spec.rail = 4.0
+        relaxed = solve_yin_yang(40, 30, spec, cfg={"min_panel_rail_smt_mm": 4})
+        assert not any("工艺边" in w for w in relaxed.warnings)
 
     def test_cli_panelize_yin_yang_json_and_html(self, tmp_path, capsys):
         out_html = tmp_path / "yy.html"

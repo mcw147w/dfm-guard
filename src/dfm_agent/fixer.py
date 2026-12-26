@@ -156,6 +156,14 @@ def generate_fixes(
     return fixes
 
 
+def via_clearance_guidance(v: Violation) -> str:
+    """该规则也检查同网孔距及槽孔，不能一律判成异网短路。"""
+    hint = v.fix_hint or "人工调整孔位并核对孔距"
+    target = f"（间距下限 {v.limit:g} mm）" if v.limit is not None else ""
+    return (f"禁止自动移动或缩孔。先核对网络及相连走线，{hint}{target}。"
+            "在副本中复核焊环、邻铜和连通性，再重跑 DRC 与 DFM。")
+
+
 def _fix_one(
     v: Violation,
     pads: dict,
@@ -167,6 +175,9 @@ def _fix_one(
     spatial_idx: _FixerSpatialIndex | None = None,
 ) -> Fix | None:
     rid = v.rule_id
+
+    if rid == "clearance_via_via":
+        return _manual(v, via_clearance_guidance(v))
 
     if rid == "via_annular_ring":
         via = vias.get(v.objects[0]) if v.objects else None
@@ -200,7 +211,7 @@ def _fix_one(
         if tr is None:
             return _manual(v, "走线对象缺失，无法计算载流目标线宽")
         if v.limit is None or float(v.limit) <= 0:
-            return _manual(v, "载流查表目标线宽缺失，请核对 net_currents / current_temp_rise_c 配置")
+            return _manual(v, v.fix_hint or "载流查表目标线宽缺失，请核对 net_currents / current_temp_rise_c 配置")
         target_w = round(float(v.limit), 4)
         if tr.width + 1e-4 >= target_w:
             return _manual(v, "当前线宽已满足 IPC-2221 载流查表需求，请复核电流声明")
