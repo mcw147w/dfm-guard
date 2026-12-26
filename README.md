@@ -3,9 +3,13 @@
 > 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**默认只读离线 Linter 门禁（15 条内置规则（13 条工艺几何 + 2 条物理查表），可选 `--apply` 高置信度 `copy-first` 辅助微调）**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
-**赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
-**对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**内部候选** `v0.8.0-rc.1`，包内版本 `0.8.0`，尚未发布。下方测试及实机记录属于各自标注的历史版本，候选验收待完成。
+**项目方向**　工具生态（EDA 插件、CLI、SDK、MCP 及 CI 脚本），用于 AI 辅助 DFM 检查与拼板方案比较。
+
+**[v0.8.0-rc.1 预发布](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)** · 包内版本 `0.8.0` · [源码 2e1898e](https://github.com/mcw147w/dfm-guard/tree/2e1898e0b66c139979a11d8e5e1dd14ffcb7c57e) · [CI #51，9/9 作业成功](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910)
+
+**[下载 Windows x64 离线试用包（rev2）](https://github.com/mcw147w/dfm-guard/releases/download/v0.8.0-rc.1/DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip)** · [安装与校验](docs/OFFLINE-TRIAL.md) · [盲测、制造复检与询价空表](docs/validation/README.md)
+
+试用包需要 64 位 CPython 3.12，含 PyYAML 和三个合成案例。解压后打开 `START-HERE.md`，无需提供 PCB 或登录 EDA。独立真板盲测、修后制造复检和六拼正式报价仍待核实。
 
 [![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
@@ -48,7 +52,7 @@
 ### 安装（Python 3.10+，仅依赖 `PyYAML`）
 
 ```bash
-git clone https://github.com/mcw147w/dfm-guard.git
+git clone --branch v0.8.0-rc.1 https://github.com/mcw147w/dfm-guard.git
 cd dfm-guard
 pip install -e ".[dev]"
 dfm-guard version
@@ -99,11 +103,11 @@ dfm-guard mcp
 
 ## 目标验收表
 
-所有「实测值」均为本机实跑产出，无估算：
+下表同时列出本地实测和 GitHub Actions 记录。旧版成绩仅适用于标注的版本，测试收集数不等于通过数。
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | CI #49（R1，三系统 9/9） | **927 collected**（#47 历史收集数；#49 各 pytest 明细以同提交日志为准） | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | 三系统 × 三个 Python 版本 | 候选版 [CI #51](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910) 作业 9/9 成功。**927 collected** 为 #47 历史收集数 | `pytest tests/ -q`，详见下方测试说明 |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |

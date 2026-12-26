@@ -1,8 +1,23 @@
-# DFM Guard 五分钟离线体验
+# DFM Guard 离线试用
 
 适合想在下单前核对板级问题和拼板面积的工程师。全程只看自制数据，无需提供工程、打开 EDA 或访问网络。报告用于预检，正式投板仍需工程复核。
 
-## 从源码开始
+## Windows x64 离线安装与试用（约 15 分钟）
+
+[下载 rev2 ZIP](https://github.com/mcw147w/dfm-guard/releases/download/v0.8.0-rc.1/DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip) · [下载 ZIP 校验值](https://github.com/mcw147w/dfm-guard/releases/download/v0.8.0-rc.1/DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip.sha256) · [预发布与许可说明](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)
+
+1. 准备 Windows x64 和 64 位 CPython 3.12（含 venv 和 pip）。ZIP 中包括原版 DFM Guard 0.8.0 和 PyYAML 6.0.4 安装包。
+2. 在下载目录打开 PowerShell，执行以下校验。若结果不符，请停止使用该文件。
+
+   ```powershell
+   (Get-FileHash -Algorithm SHA256 -LiteralPath .\DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip).Hash
+   ```
+
+   ZIP 的 SHA-256 为 `0b40622fa717b48832cee8c7f32afaf416f3250b2f52046b822003308e2f96c1`，忽略字母大小写。该附加试用包单独提供校验值，原三件发行文件的清单保持不变。
+3. 解压到新目录，先读 `START-HERE.md` 和 `LICENSE`，按 `15分钟试用任务单.md` 核对两个安装包、创建独立环境，再运行三个合成案例和一次错误输入。修复预演只处理内存中的案例数据。
+4. 受邀试用者可在 `反馈回收表.md` 记录实际耗时、错误和未完成的步骤。通过约定的私密渠道回传获准的内容。请勿在公开 Issue 中粘贴日志、截图、个人路径或工程文件。
+
+## 从源码开始（约 5 分钟）
 
 在包含该脚本的仓库根目录使用已有的 Python 3.10+ 和 PyYAML 6+。选择一个尚不存在的输出目录。
 
