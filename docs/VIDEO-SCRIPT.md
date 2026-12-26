@@ -1,15 +1,15 @@
-# dfm-guard v0.7.3 演示视频分镜脚本（3 分钟真实 AI 客户端一镜到底）
+# dfm-guard v0.8.0-rc.1 内部候选演示脚本草案（3 分钟真实 AI 客户端一镜到底）
 
 > **参赛话题（视频标题或简介必须完整保留）**：`#嘉立创EDA AI生态热身赛`
-> **赛道**：工具生态赛道 · **版本**：`v0.7.3` · **录制要求**：1080p、终端字号 ≥ 16pt、全程真实运行不剪掉等待、不虚构未跑结果。
+> **赛道**：工具生态赛道 · **包内版本** `0.8.0`（待验收） · **录制要求**：1080p、终端字号 ≥ 16pt、全程真实运行不剪掉等待、不虚构未跑结果。
 
 ## 一、录制前 30 秒环境检查
 
 ```bash
-dfm-guard version                                # dfm-guard 0.7.3
+dfm-guard version                                # 预期 dfm-guard 0.8.0
 dfm-guard rules                                  # 15 条已注册内置规则（13 条工艺几何 + 2 条物理查表）
 pytest tests/ -q                                 # CI #49 三系统9/9；#47 历史：927 collected，921 passed, 6 skipped，展示当前实测数
-node extensions/lceda-dfm-guard/scripts/build_eext.mjs   # 生成 dist/lceda-dfm-guard-0.7.3.eext
+node extensions/lceda-dfm-guard/scripts/build_eext.mjs   # 生成 dist/lceda-dfm-guard-0.8.0.eext
 dfm-guard serve                                  # 本地轻桥 127.0.0.1:18765（配合嘉立创 EDA 侧边栏）
 ```
 
@@ -53,8 +53,8 @@ dfm-guard serve                                  # 本地轻桥 127.0.0.1:18765�
 | **0:20–1:15** | **自然语言扫描**：扫描 `cases/case1_clearance/extracted.json` 并展示实际返回与修复建议 | 预期 3 项 Fatal，展示规则、测量、阈值。只有现场实跑的工具才计入演示。 |
 | **1:15–1:45** | **扫描边界**：依次扫描第一方 case2 与 case3 | 预期 3 项（Fatal 1 / Cost 2）及 0 项；物理参数未声明不能称已验证。 |
 | **1:45–2:20** | **一键拼板**：使用第一方 case1 生成 30 片目标拼板 | 显示实际布局、工程边界、估算与真实报价的区别，不声称未验证的降本。 |
-| **2:20–2:35** | **实机证据**：LCEDA Pro 中展示 v0.7.3 R1 候选、第一方案例扫描或断桥重连 | R1 三例与断桥恢复已观察。复杂并发为模拟证据；如需真实图元定位，必须另用已清权样本现场验证。 |
-| **2:35–3:00** | **收尾定格**：同提交 CI 结果，历史标注 47 条（复算 16，缺缓存 31；FN/FP 仅复算范围），仓库与赛事话题 | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server；[CI #49](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 9/9，真实制造终审仍由官方负责。<https://github.com/mcw147w/dfm-guard> · `#嘉立创EDA AI生态热身赛` |
+| **2:20–2:35** | **历史实机证据**：LCEDA Pro 中展示 v0.7.3 R1 候选、第一方案例扫描或断桥重连 | R1 三例与断桥恢复已观察。复杂并发为模拟证据；如需真实图元定位，必须另用已清权样本现场验证。 |
+| **2:35–3:00** | **收尾定格**：只展示与候选同提交的 CI 结果（待补），历史标注 47 条（复算 16，缺缓存 31；FN/FP 仅复算范围），仓库与赛事话题 | 15 条内置规则（13 工艺几何 + 2 物理查表）、7 套内置工艺预设、14 工具 MCP Server；[历史 CI #49](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 9/9，真实制造终审仍由官方负责。<https://github.com/mcw147w/dfm-guard> · `#嘉立创EDA AI生态热身赛` |
 
 ## 五、录制要点
 

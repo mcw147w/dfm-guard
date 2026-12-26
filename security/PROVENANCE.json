@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 85,
-  "root_sha256": "c69a1692c7afe3d4cc079f57f5ea21e3169c30a5f6e784ee551e18d699654d32",
+  "root_sha256": "682ad6be1026c1584246dfb5dbf7b56b734057ea4325a70d242cc704ae864539",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -74,17 +74,17 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/extension.json",
-      "sha256": "50a22d042a4186585bd7d65bc04a1377422f8eb1833567c73ee1486dafd274c4",
+      "sha256": "01a8ec3c467b46f90d65226c4892976c96d075d13240dd492eb280c8b30d8ee5",
       "bytes_lf": 2031
     },
     {
       "path": "extensions/lceda-dfm-guard/iframe/panel.html",
-      "sha256": "69b416c4e3c650623e6af4957f3b65da7e8f936940a4f9cc6156e389a50a5608",
+      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
       "bytes_lf": 39627
     },
     {
       "path": "extensions/lceda-dfm-guard/package.json",
-      "sha256": "f4c0d6b3671e64064769811826f2e1069436bb8da0b97ae3529837dfb5d8be9f",
+      "sha256": "5522a7c3a4c589327a3f57670a7efd23ef0dfc4c696dfef9985553159f1431f8",
       "bytes_lf": 546
     },
     {
@@ -94,12 +94,12 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/src/index.ts",
-      "sha256": "36d86a4c31b109ec9a52c3f2c5d9506f122f49e361a5c5cae50f6bed3f88e760",
+      "sha256": "a4a83f574b8b8b3f6871da600f714f16710388ecadb15452505fbf4c663baeae",
       "bytes_lf": 14317
     },
     {
       "path": "pyproject.toml",
-      "sha256": "77d1a8615415350f82f945174551ea06d7e57855f508e355738ba54a942f2f3d",
+      "sha256": "10a3bceb14812710ba8b3d05c568eb79f7c8583525139faf155573c3a1918171",
       "bytes_lf": 974
     },
     {
@@ -134,7 +134,7 @@
     },
     {
       "path": "src/dfm_agent/__init__.py",
-      "sha256": "ce62e572c50013d425772268689dcf1a469bcc4fce88570d9d662c623e61621f",
+      "sha256": "f0a4f11ffb5a1b72c340069cc666d5571bdd64ff21b277f23b7f14ae71741182",
       "bytes_lf": 907
     },
     {
@@ -199,7 +199,7 @@
     },
     {
       "path": "src/dfm_agent/_bundled/panel.html",
-      "sha256": "69b416c4e3c650623e6af4957f3b65da7e8f936940a4f9cc6156e389a50a5608",
+      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
       "bytes_lf": 39627
     },
     {

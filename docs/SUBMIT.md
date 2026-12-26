@@ -65,7 +65,7 @@ Remove-Item out -Recurse -Force -ErrorAction SilentlyContinue
 # 2. 确认环境
 $env:PYTHONPATH = "$PWD\src"
 python --version                # 3.10+
-dfm-guard version               # dfm-guard 0.7.3
+dfm-guard version               # 预期 dfm-guard 0.8.0
 
 # 3. 确认测试全绿（视频里要展示）
 python -m pytest tests/ -q      # CI #49 三系统任务 9/9；#47：927 collected，921 passed, 6 skipped（历史），展示本次实测数
@@ -77,7 +77,7 @@ $env:PYTHONUTF8 = "1"
 
 ### 2.2 建议分镜（3 分钟真实 AI 客户端一镜到底）
 
-> 完整可执行脚本、MCP 客户端配置片段与 3 句可直接复制的自然语言提示词见 [`docs/VIDEO-SCRIPT.md`](VIDEO-SCRIPT.md)（统一版本 `v0.7.3`）。
+> 完整可执行脚本、MCP 客户端配置片段与 3 句可直接复制的自然语言提示词见 [`docs/VIDEO-SCRIPT.md`](VIDEO-SCRIPT.md)（内部候选 `v0.8.0-rc.1`，包内版本 `0.8.0`。下列 R1 画面与 CI 记录为历史证据，候选须另验）。
 
 | 时间 | 画面 / 操作 | 旁白与硬证据 |
 |---|---|---|

@@ -5,7 +5,7 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
 **对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.7.3
+**内部候选** `v0.8.0-rc.1`，包内版本 `0.8.0`，尚未发布。下方测试及实机记录属于各自标注的历史版本，候选验收待完成。
 
 [![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
