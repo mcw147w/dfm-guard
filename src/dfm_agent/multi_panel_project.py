@@ -113,7 +113,7 @@ def _split_sections(epcb2_path: Path) -> tuple[list[tuple[str, str, list[str]]],
         parsed = _split_record(ln)
         if parsed is None:
             continue
-        pcb_recs.append((parsed[1]["head"], parsed[1]["body"], ln))
+        pcb_recs.append((parsed[1]["head"], parsed[1]["body"], parsed[1]["body_raw"]))
     return embedded, pcb_recs
 
 
@@ -291,11 +291,12 @@ def _stamp_hole_positions(placements: list[PlacedBoard], spacing: float) -> list
     return pts
 
 
-def _fmt_record(head: dict, body: dict) -> str:
+def _fmt_record(head: dict, body: dict, *, empty: bool = False) -> str:
+    # 空载荷与显式 {} 含义不同。分隔符 "|" 由文件写入处统一添加。
     return (
         json.dumps(head, ensure_ascii=False, separators=(",", ":"))
         + "||"
-        + json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        + ("" if empty else json.dumps(body, ensure_ascii=False, separators=(",", ":")))
     )
 
 
@@ -481,7 +482,7 @@ def generate_multi_panel_project(
 
     pcb_out_lines: list[str] = []
     ticket = 1
-    for h, b, _ in host_pcb_recs:
+    for h, b, raw_body in host_pcb_recs:
         tp = h.get("type")
         if tp not in system_types:
             continue
@@ -490,12 +491,12 @@ def generate_multi_panel_project(
         if "ticket" in nh:
             nh["ticket"] = ticket
             ticket += 1
-        if tp == "PANELIZE" and isinstance(nb, dict):
+        if tp == "PANELIZE" and raw_body.strip() and isinstance(nb, dict):
             # 实体混拼已完成阵列合并，关闭编辑器二次阵列开关
             nb["on"] = False
             nb["row"] = 1
             nb["column"] = 1
-        pcb_out_lines.append(_fmt_record(nh, nb))
+        pcb_out_lines.append(_fmt_record(nh, nb, empty=not raw_body.strip()))
 
     # 3. 写入整板混拼外框（含工艺边 rail）到 OUTLINE 层，以及 SMT 工艺边定位孔 / L形Mark点 / 邮票孔
     top_layer_id = _find_layer_id(host_pcb_recs, "TOP", 1)
@@ -562,6 +563,7 @@ def generate_multi_panel_project(
 
     # 4. 逐块变换并合并每块已落位子板的实体图元（ID 与网络名按板序号隔离）
     entity_types = {"COMPONENT", "ATTR", "LINE", "VIA", "PAD", "POLY", "STRING", "NET", "PAD_NET"}
+    default_net_written = False
     for b_idx, pl in enumerate(packing.placements, 1):
         pcb_recs, (ox, oy, _, h_mil), oids = parsed_cache[pl.name]
         prefix = f"mp{b_idx}_"
@@ -581,7 +583,7 @@ def generate_multi_panel_project(
                 return net_prefix + net_val
             return net_val
 
-        for h, b, _ in pcb_recs:
+        for h, b, raw_body in pcb_recs:
             tp = h.get("type")
             if tp not in entity_types or not isinstance(b, dict):
                 continue
@@ -609,10 +611,27 @@ def generate_multi_panel_project(
                     nb["padId"] = id_map.get(nb["padId"], prefix + nb["padId"])
                 if "componentId" in nb and isinstance(nb["componentId"], str):
                     nb["componentId"] = id_map.get(nb["componentId"], prefix + nb["componentId"])
-                pcb_out_lines.append(_fmt_record(nh, nb))
+                pcb_out_lines.append(_fmt_record(nh, nb, empty=not raw_body.strip()))
                 continue
 
-            if nh.get("id"):
+            if tp == "NET" and isinstance(nh.get("id"), str):
+                # NET 的键本身就是网络引用，不能在序列化数组外加 mpN_。
+                try:
+                    key = json.loads(nh["id"])
+                except json.JSONDecodeError:
+                    key = None
+                if (isinstance(key, list) and len(key) == 2 and key[0] == "NET"
+                        and isinstance(key[1], str)):
+                    if not key[1]:
+                        # 各子板共用唯一的无网络项，和空 padNet 一致。
+                        if default_net_written:
+                            continue
+                        default_net_written = True
+                    key[1] = _remap_net(key[1])
+                    nh["id"] = json.dumps(key, ensure_ascii=False, separators=(",", ":"))
+                else:
+                    nh["id"] = prefix + nh["id"]
+            elif nh.get("id"):
                 nh["id"] = id_map.get(str(nh["id"]), prefix + str(nh["id"]))
 
             # 重置 groupId 避免跨板组引用悬空
@@ -686,11 +705,13 @@ def generate_multi_panel_project(
                 if "netName" in nb:
                     nb["netName"] = _remap_net(nb["netName"])
 
-            pcb_out_lines.append(_fmt_record(nh, nb))
+            pcb_out_lines.append(_fmt_record(nh, nb, empty=not raw_body.strip()))
 
     final_lines = merged_embedded_lines + pcb_out_lines
     with out_epcb.open("w", encoding="utf-8", newline="\n") as f:
         f.write("|\n".join(final_lines))
+        if final_lines[-1].endswith("||"):
+            f.write("|")
 
     eprj_files = list(out.glob("*.eprj3"))
     proj_entry = eprj_files[0] if eprj_files else out

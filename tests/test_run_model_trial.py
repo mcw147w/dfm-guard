@@ -28,6 +28,36 @@ def paths(tmp_path):
     return ["--prepared", str(src), "--out", str(tmp_path / "result")]
 
 
+def test_loopback_real_mode_boundaries(paths, monkeypatch):
+    params = paths + ["--vendor", "fixture", "--model", "fixture-Q4", "--context-limit", "8192"]
+    for extra in (["--local-port", "0"], ["--local-port", "65536"],
+                  ["--local-port", "19001", "--base-url", "https://example.com"],
+                  ["--local-port", "19001", "--max-budget-cny", "1"]):
+        with pytest.raises(ValueError):
+            runner.run(runner.parse(params + extra))
+    sent = []
+
+    def reply(url, body, key):
+        assert key is None and url == "http://127.0.0.1:19001/v1/chat/completions"
+        assert body["temperature"] == 0 and body["seed"] == 42
+        if "tools" in body:
+            assert body["tool_choice"] == "required"
+        else:
+            assert body["response_format"]["json_schema"]["schema"] == model.SCHEMA
+        task = ("Q1", "Q2", "Q3")[len(sent) // 3]
+        sent.append(task)
+        return {**runner._mock(body, task), "usage": dict(prompt_tokens=1, completion_tokens=1),
+                "model": body["model"]}
+
+    monkeypatch.setattr(runner, "_post", reply)
+    result = runner.run(runner.parse(params + ["--local-port", "19001"]))
+    assert len(sent) == result["model_calls"] == 9
+    score = model.score(Path(paths[3]) / "trial.json")
+    assert score["host"] == "llama.cpp-loopback" and score["total_micro_cny"] == 0
+    assert score["summary"]["with_tool"]["tool_successes"] == 3
+    assert not score["over_budget"]
+
+
 def test_mock_pair_no_network_no_writeback(paths):
     src, out = Path(paths[1]), Path(paths[3])
     def snapshot():

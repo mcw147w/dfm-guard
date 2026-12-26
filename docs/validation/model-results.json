@@ -1,0 +1,191 @@
+{
+  "protocol": "ce5327e3e3f9b2575572c5cc98192bb41d0c036ee54988ca1ab0fa63ee1bc85e",
+  "engine": "48b16eb6e17fa2db6bff8ad8596ba357332ba50273c6f40b858c13e73cd60a71",
+  "cohort": "public_development",
+  "local": [
+    {
+      "vendor": "Alibaba",
+      "model": "Qwen3.5-4B-Q4_K_M",
+      "calls": 3,
+      "without_tool": [
+        false,
+        false,
+        true
+      ],
+      "with_tool": [
+        true,
+        true,
+        true
+      ],
+      "stdio": [
+        true,
+        true,
+        true
+      ],
+      "stdio_verdicts": [
+        "pass",
+        "pass",
+        "pass"
+      ],
+      "trial_sha256": "ce5f68435d0ecfd24a0fb3fee29fafed612cf482f696fb97c28fd1c34ec22319",
+      "stdio_sha256": "1fc33014eba61877710b318a431be4d8da9b84710e401ebd854a8edfc8c2700e"
+    },
+    {
+      "vendor": "IBM",
+      "model": "granite-4.0-h-micro-Q4_K_M",
+      "calls": 3,
+      "without_tool": [
+        false,
+        false,
+        true
+      ],
+      "with_tool": [
+        true,
+        false,
+        true
+      ],
+      "stdio": [
+        true,
+        true,
+        true
+      ],
+      "stdio_verdicts": [
+        "pass",
+        "pass",
+        "pass"
+      ],
+      "trial_sha256": "b164a7abcadf44e80f9e6323fc1224cb7080c5b697d02ae6bc986e65e260b40b",
+      "stdio_sha256": "70f9a3f15e1014dab5f3a629f6fb9f9239239662eb60240984a181d5051e950a"
+    },
+    {
+      "vendor": "Mistral",
+      "model": "Ministral-3-3B-Instruct-2512-Q4_K_M",
+      "calls": 3,
+      "without_tool": [
+        false,
+        false,
+        false
+      ],
+      "with_tool": [
+        true,
+        false,
+        true
+      ],
+      "stdio": [
+        true,
+        true,
+        true
+      ],
+      "stdio_verdicts": [
+        "pass",
+        "pass",
+        "pass"
+      ],
+      "trial_sha256": "3dae98a796a85222e59c0a9a1b885e2d953cdbf8bf1fe429a9498a288e78a699",
+      "stdio_sha256": "b8fe27a09fa65c02fa536280e96b3b01c4b12745f2ce74f80e290535fd96f53c"
+    },
+    {
+      "vendor": "Google",
+      "model": "gemma-4-E2B-it-Q4_K_M",
+      "calls": 3,
+      "without_tool": [
+        false,
+        false,
+        false
+      ],
+      "with_tool": [
+        true,
+        false,
+        true
+      ],
+      "stdio": [
+        true,
+        true,
+        false
+      ],
+      "stdio_verdicts": [
+        "pass",
+        "pass",
+        "details"
+      ],
+      "trial_sha256": "972accf829975c32e11883ff2fa9c7d260618408d0c0d9f67227b903c8b84f2d",
+      "stdio_sha256": "1819930401a75f20de0aa8cfa06e6d3e6081d088c9e33600a38cb2c290843110"
+    }
+  ],
+  "trae_terminal": [
+    {
+      "case": "case1_clearance",
+      "snapshot_crlf": "2636f22db8c0f338433b35f021759aa291df0699bd18e7f98d4fbde7b09208d3",
+      "snapshot_lf": "3539c30a035c1526e038c539ddc1daa7701db6b83c3e18e94eabcdeb880afb7a",
+      "fields": 19,
+      "tool_ms": 420,
+      "after": {
+        "total": 0,
+        "fatal": 0,
+        "cost": 0,
+        "delay": 0
+      },
+      "applied": 3,
+      "structured_params_in_final": false,
+      "before": {
+        "total": 3,
+        "fatal": 3,
+        "cost": 0,
+        "delay": 0
+      },
+      "rules": [
+        "clearance_pad_pad",
+        "trace_width",
+        "via_annular_ring"
+      ]
+    },
+    {
+      "case": "case2_mask",
+      "snapshot_crlf": "ad4621ef53015a4b363f94f7440162807f5dad54164760e2f457b4a2797a7add",
+      "snapshot_lf": "e3a799d3fe50fafcf32f403ae525e00a4927a375fa997db6eb8c7e9bb3ebee3c",
+      "fields": 19,
+      "tool_ms": 648,
+      "after": {
+        "total": 1,
+        "fatal": 0,
+        "cost": 1,
+        "delay": 0
+      },
+      "applied": 2,
+      "structured_params_in_final": false,
+      "before": {
+        "total": 3,
+        "fatal": 1,
+        "cost": 2,
+        "delay": 0
+      },
+      "rules": [
+        "clearance_pad_pad",
+        "paste_aperture",
+        "silk_on_pad"
+      ]
+    },
+    {
+      "case": "case3_baseline",
+      "snapshot_crlf": "fb81a786d0d6b35e563d57e204186a4694dc3988e9264498e9a1bccaa3f8b430",
+      "snapshot_lf": "1f675c925b23a3be6096f9edfa74b2e8aa9ae78e38da1df1054cc8581339d58a",
+      "fields": 4,
+      "tool_ms": 647,
+      "after": {
+        "total": 0,
+        "fatal": 0,
+        "cost": 0,
+        "delay": 0
+      },
+      "applied": 0,
+      "structured_params_in_final": false,
+      "before": {
+        "total": 0,
+        "fatal": 0,
+        "cost": 0,
+        "delay": 0
+      },
+      "rules": []
+    }
+  ]
+}

@@ -203,22 +203,26 @@ def test_explicit_opt_out_is_business_success_only(tmp_path, project, capsys, as
 
 
 @pytest.mark.parametrize("cut,rows", [("vcut", 3), ("stamp", 2)])
-def test_same_grid_for_all_three_writers(project, tmp_path, capsys, mock_process, cut, rows):
+@pytest.mark.parametrize("full", [False, True])
+def test_same_grid_for_all_three_writers(project, tmp_path, capsys, mock_process, cut, rows, full):
     """同一板、同一参数的 CLI、MCP、轻桥应写出同一内容并检查正确的副本。"""
     from dfm_agent.epcb2 import parse_epcb2
 
     calls = mock_process(*([GOOD] * 6))
     src, pcb = project
     cmd = _command("panelize", project, tmp_path)
-    assert main(cmd + ["--json", "--panel-w", "100", "--panel-h", "100", "--cut", cut]) == 0
+    assert main(cmd + ["--json", "--panel-w", "100", "--panel-h", "100", "--cut", cut]
+                + (["--all-objects"] if full else [])) == 0
     cli = json.loads(capsys.readouterr().out)
     err, mcp = _tool("panelize_generate_project", {
         "source_project": str(src), "out_dir": str(tmp_path / "mcp"),
+        "all_objects": full,
         "cut": cut, "panel_w": 100, "panel_h": 100, "thickness_mm": 1.6,
     })
     assert not err
     status, _, raw = server.handle_api_request("POST", "/api/panel-project", {
         "project_path": str(src), "out_dir": str(tmp_path / "bridge"), "rows": rows,
+        "all_objects": full,
         "cols": 2, "cut": cut, "thickness_mm": 1.6,
     })
     bridge = json.loads(raw)
@@ -230,6 +234,7 @@ def test_same_grid_for_all_three_writers(project, tmp_path, capsys, mock_process
     assert len({p.read_bytes() for p in dest}) == 1
     parsed = parse_epcb2(dest[0]).panelize
     assert parsed["on"] and (parsed["row"], parsed["column"]) == (rows, 2)
+    assert parsed["onlyOutline"] is (not full)
     assert parsed["horizontalStamp"]["on"] is (cut == "stamp")
     assert parsed["rowSpacing"] == pytest.approx((1.6 if cut == "stamp" else 0) / 0.0254, abs=0.001)
 
@@ -535,3 +540,132 @@ def test_real_board_driver_on_synthetic_tree(tmp_path, monkeypatch, mock_process
     # 前五组完全正常，最后混拼单独注入负面结果。
     mock_process(*([GOOD] * 11), STATES[state])
     assert real_boards_verify.main() == int(state != "passed")
+
+
+@pytest.mark.parametrize("w,h,nx,ny,axis", [
+    (100, 100, 2, 3, "vertical"), (170, 100, 4, 3, "vertical"),
+    (130, 130, 3, 4, "horizontal"),
+])
+def test_yin_yang_native_cli_mcp_match(project, tmp_path, capsys, mock_process, w, h, nx, ny, axis):
+    from dfm_agent.epcb2 import parse_epcb2
+
+    src, _ = project
+    mock_process(*([GOOD] * 6))
+    cmd = _command("panelize", project, tmp_path)
+    assert main(cmd + ["--json", "--yin-yang", "--all-objects", "--panel-w", str(w),
+                       "--panel-h", str(h)]) == 0
+    cli = json.loads(capsys.readouterr().out)
+    err, mcp = _tool("panelize_generate_project", {
+        "source_project": str(src), "out_dir": str(tmp_path / "mcp"),
+        "all_objects": True, "yin_yang": True, "panel_w": w, "panel_h": h,
+    })
+    assert not err and cli["ok"] and mcp["ok"]
+    assert cli["generated_validation"] == mcp["validation"]
+    assert cli["symmetry_axis"] == mcp["symmetry_axis"] == axis
+    assert len(cli["slots"]) == nx * ny
+    assert cli["dfm_check"]["guide"] == mcp["dfm_check"]["guide"]
+    target = tmp_path / "output" / cases.PCB
+    assert target.read_bytes() == (tmp_path / "mcp" / cases.PCB).read_bytes()
+    status, _, raw = server.handle_api_request("POST", "/api/panel-project", {
+        "project_path": str(src), "out_dir": str(tmp_path / "bridge"),
+        "rows": ny, "cols": nx, "mirror_axis": axis, "all_objects": True,
+    })
+    assert status == 200 and json.loads(raw)["ok"], raw
+    assert target.read_bytes() == (tmp_path / "bridge" / cases.PCB).read_bytes()
+    panel = parse_epcb2(target).panelize
+    assert (panel["column"], panel["row"]) == (nx, ny)
+    assert panel["mirrorBoard"] and not panel["onlyOutline"]
+    assert panel["mirrorEvenCol"] == (axis == "vertical")
+    assert panel["mirrorEvenRow"] == (axis == "horizontal")
+    assert panel["evenColRotation"] == panel["evenRowRotation"] == 0
+    marks = [[d * 0.0254 for d in row] for row in panel["markPosition"]]
+    assert len(marks) == 4
+    for top, right, bottom, left in marks:
+        assert min(top, bottom, left, right) == pytest.approx(3.9, abs=1e-5)
+        assert top + bottom == pytest.approx(cli["panel_h"], abs=1e-5)
+        assert left + right == pytest.approx(cli["panel_w"], abs=1e-5)
+    if axis == "horizontal":
+        holes = [[d * 0.0254 for d in row] for row in panel["positionHolePosition"]]
+        assert len(holes) == 4
+        for points in (marks, holes):
+            assert points[1][1] - points[0][3] == pytest.approx(5, abs=1e-5)
+            for (t, r, b, l), flipped in zip(points[:2], points[2:]):
+                assert flipped == pytest.approx((b, r, t, l), abs=1e-5)
+        for mark, hole in zip(marks, holes):
+            assert abs(mark[3] - hole[3]) == pytest.approx(5, abs=1e-5)
+            assert min(hole) == pytest.approx(2.5, abs=1e-5)
+    else:
+        assert panel["positionHolePosition"] is None
+        assert marks[2][3] - marks[0][3] == pytest.approx(5, abs=1e-5)
+        for (t, r, b, l), flipped in zip(marks[::2], marks[1::2]):
+            assert flipped == pytest.approx((t, l, b, r), abs=1e-5)
+    for slot in cli["slots"]:
+        assert (slot["side"] == "TOP") == (slot["col" if panel["mirrorEvenCol"] else "row"] % 2 == 0)
+
+
+def test_yin_yang_missing_inputs_stop_before_copy(project, tmp_path, capsys):
+    cmd = _command("panelize", project, tmp_path) + [
+        "--yin-yang", "--all-objects", "--panel-w", "100", "--panel-h", "100"]
+    assert main(cmd + ["--strict-panel"]) == 1
+    assert "待核" in capsys.readouterr().err
+    for flag in ({"all_objects": False}, {"all_objects": True, "strict_panel": True}):
+        result = mcp_server.handle_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "panelize_generate_project", "arguments": {
+                "source_project": str(project[0]), "out_dir": str(tmp_path / "output"),
+                "yin_yang": True, **flag,
+            }},
+        })["result"]
+        assert result["isError"]
+        text = result["content"][0]["text"]
+        assert ("待核" if flag.get("strict_panel") else "all_objects") in text
+    assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("state", ["failed", "execution_failed", "unavailable"])
+def test_yin_yang_unvalidated_copy_not_published(project, tmp_path, capsys, mock_process, state):
+    mock_process(GOOD, STATES[state])
+    cmd = _command("panelize", project, tmp_path)
+    assert main(cmd + ["--json", "--yin-yang", "--all-objects", "--pack-zip", str(tmp_path / "out.zip")]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["ok"] is False and data["generated_validation"]["status"] == state
+    assert not (tmp_path / "out.zip").exists()
+
+
+def test_regular_grid_clears_existing_flip_settings(project, tmp_path, capsys, mock_process):
+    from dfm_agent.epcb2 import parse_epcb2
+
+    mock_process(*([GOOD] * 4))
+    cmd = _command("panelize", project, tmp_path)
+    assert main(cmd + ["--json", "--yin-yang", "--all-objects"]) == 0
+    yy = json.loads(capsys.readouterr().out)
+    dest = tmp_path / "normal"
+    assert main(["panelize", "--project", yy["generated"], "--generate", str(dest), "--all-objects"]) == 0
+    panel = parse_epcb2(dest / cases.PCB).panelize
+    assert not any(panel[k] for k in ("mirrorBoard", "mirrorEvenRow", "mirrorEvenCol",
+                                       "evenRowRotation", "evenColRotation"))
+
+
+@pytest.mark.parametrize("extra", [
+    {"mirror_axis": "diagonal"}, {"mirror_axis": "vertical", "cols": 3},
+    {"mirror_axis": "horizontal", "rows": 3}, {"mirror_axis": "vertical", "all_objects": False},
+    {"mirror_axis": "vertical", "strict_panel": True}, {"yin_yang": True},
+    {"mirror_axis": "vertical", "rail": 3.0}, {"strict_panel": "false"},
+])
+def test_bridge_rejects_ambiguous_mirrors_before_writing(project, tmp_path, extra):
+    out = tmp_path / "new"
+    status, _, _ = server.handle_api_request("POST", "/api/panel-project", {
+        "project_path": str(project[0]), "out_dir": str(out), "cols": 2, "rows": 4,
+        "all_objects": True, **extra,
+    })
+    assert status == 400 and not out.exists()
+
+
+def test_multilayer_mirror_needs_manual_layer_mapping(tmp_path, capsys):
+    src = cases._fixture(tmp_path / "multilayer", "C")
+    pcb = src.parent / cases.PCB
+    with pcb.open("a", encoding="utf-8") as stream:
+        stream.write('\n{"type":"LAYER","id":"L16"}||{"layerId":16,"layerType":"INNER","use":true}|\n')
+    cmd = _command("panelize", (src, pcb), tmp_path)
+    assert main(cmd + ["--yin-yang", "--all-objects"]) == 1
+    assert "双层" in capsys.readouterr().err and not (tmp_path / "output").exists()

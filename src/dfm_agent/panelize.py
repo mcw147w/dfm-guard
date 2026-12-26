@@ -476,7 +476,8 @@ def panel_cost(result: PackingResult, board_w: float, board_h: float,
     }
 
 
-def to_panelize_record(result: PackingResult, spec: PanelSpec) -> dict:
+def to_panelize_record(result: PackingResult, spec: PanelSpec, *,
+                       mirror_axis: str | None = None) -> dict:
     """转成 .epcb2 的 PANELIZE 记录（单位 mil）。
 
     字段对齐实测的真实记录结构：
@@ -514,9 +515,32 @@ def to_panelize_record(result: PackingResult, spec: PanelSpec) -> dict:
             "markExpansion": round(0.5 * MIL_PER_MM, 3),
         }
 
+    # 4.1.140 默认把光点放在工艺边中线。5 mm 边的实际边距只有 2.5 mm。
+    # TPanelize.markPosition 采用 mil，依次为左上、右上、左下、右下。
+    # 适用于上下均有 SMT 工艺边且能容下两对错开 5 mm 的光点的阵列。
+    # 重排时清掉旧阵列坐标，避免沿用另一个方向或板幅的定位孔。
+    positions = {"markPosition": None, "positionHolePosition": None}
+    pw, ph, rail = result.panel_w, result.panel_h, spec.rail
+    if rail >= 5 and pw - 2 * rail >= 35 and ph > 2 * rail:
+        def positions_mil(points):
+            return [[round(d * MIL_PER_MM, 5) for d in (y, pw - x, ph - y, x)] for x, y in points]
+
+        inset = max(3.9, rail / 2)
+        a, b = rail + 10, rail + 15
+        if mirror_axis == "horizontal":
+            # 翻偶数行时，上下必须同 X，防呆偏移改在左右两端。
+            marks = [(x, y) for y in (inset, ph - inset) for x in (a, pw - b)]
+            positions["positionHolePosition"] = positions_mil(
+                (x, y) for y in (rail / 2, ph - rail / 2) for x in (a - 5, pw - b + 5)
+            )
+        else:
+            marks = [(a, inset), (pw - a, inset), (b, ph - inset), (pw - b, ph - inset)]
+        positions["markPosition"] = positions_mil(marks)
+
     return {
         "on": True,
         "row": rows_n,
+        **positions,
         "column": cols_n,
         "rowSpacing": round(spacing_mil, 3),
         "columnSpacing": round(spacing_mil, 3),
@@ -571,9 +595,11 @@ class PanelDfmCheck:
     conflicts: list[EdgeConflict] = field(default_factory=list)
     size_issues: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    guide: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "guide": self.guide,
             "geometry_checked": self.geometry_checked,
             "min_edge_margin_mm": (
                 round(self.min_edge_margin_mm, 4)
@@ -603,6 +629,9 @@ def check_panel_dfm(
     route_clearance: float = 0.20,
     thickness_mm: float | None = None,
     cfg: dict[str, Any] | None = None,
+    *,
+    panel_facts: dict[str, Any] | None = None,
+    mirrored: bool = False,
 ) -> PanelDfmCheck:
     """联动检查单板边缘几何与拼板切法（V-CUT vs 邮票孔）是否冲突。
 
@@ -776,7 +805,7 @@ def check_panel_dfm(
         if {"top", "bottom"} <= pad_layers:
             notes.append(
                 "检测到单板 TOP/BOTTOM 双面均有焊盘，可评估阴阳拼板"
-                "（panelize --yin-yang）：成对镜像省 1 张 SMT 钢网与 1 次换线"
+                "（panelize --yin-yang）：工艺允许时可评估共用钢网与换线费用"
             )
 
     short_side = min(float(board_w), float(board_h)) if board_w > 0 and board_h > 0 else 0.0
@@ -850,9 +879,9 @@ def check_panel_dfm(
                 f"最小板边距 {min_margin:.3f}mm >= {vcut_clearance:.2f}mm"
                 if min_margin is not None else "板内无边缘铜对象"
             )
-            notes.append(f"板边几何满足 V-CUT 余量要求（{margin_txt}），可安全使用 V-CUT 0 间距省料拼板")
+            notes.append(f"板边几何满足 V-CUT 余量要求（{margin_txt}），仍需核对铺铜、刀路与装配条件")
 
-    return PanelDfmCheck(
+    check = PanelDfmCheck(
         geometry_checked=geometry_checked,
         min_edge_margin_mm=min_margin,
         vcut_safe=vcut_safe,
@@ -863,6 +892,10 @@ def check_panel_dfm(
         size_issues=size_issues,
         notes=notes,
     )
+    if result is not None and result.ok:
+        from .panel_guide import audit_panel
+        check.guide = audit_panel(board_w, board_h, spec, result, check, panel_facts, mirrored=mirrored)
+    return check
 
 
 # ---------------------------------------------------------------------------

@@ -35,6 +35,7 @@ def parse(argv=None):
     p.add_argument("--out", type=Path)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true")
+    mode.add_argument("--local-port", type=int, help="Real local inference via llama.cpp on 127.0.0.1, no API key")
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--mock-runner", "--mock", action="store_true")
     for k in ("vendor", "model", "base-url"):
@@ -61,12 +62,20 @@ def _charge(inp, out, rates):
 class Budget:
     """Reserve the entire contractual per-call ceiling, including a possible second turn."""
     def __init__(self, args):
-        self.live = args.live
+        self.live = args.live or args.local_port is not None
         self.stopped = False
         self.spent = self.limit = self.ceiling = 0
         self.rates = (Decimal(0), Decimal(0))
         self.input_cap = self.output_cap = 0
         if not self.live:
+            return
+        if args.local_port is not None:
+            require(1024 <= args.local_port <= 65535 and not args.base_url
+                    and not any(x is not None for x in (args.max_budget_cny, args.input_micro_per_token,
+                                                        args.output_micro_per_token))
+                    and 0 < args.max_tokens <= (args.context_limit or 0) <= 1_000_000,
+                    "local mode requires a port, context limit and no external URL or rates")
+            self.input_cap, self.output_cap = args.context_limit, args.max_tokens
             return
         rates = (args.input_micro_per_token, args.output_micro_per_token)
         require(all(x is not None and x.is_finite() and 0 < x <= 10**9
@@ -102,15 +111,21 @@ class _NoRedirect(request.HTTPRedirectHandler):
 
 
 def _post(endpoint, body, secret):
-    req = request.Request(endpoint, data=trial._encode(body), headers={
-        "Authorization": "Bearer " + secret, "Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if secret is None:
+        require(re.fullmatch(r"http://127\.0\.0\.1:[0-9]+/v1/chat/completions", endpoint),
+                "local inference requires loopback")
+    else:
+        headers["Authorization"] = "Bearer " + secret
+    req = request.Request(endpoint, data=trial._encode(body), headers=headers)
     opener = request.build_opener(request.ProxyHandler({}), _NoRedirect())
     with opener.open(req, timeout=90) as stream:
         raw = stream.read(4_000_001)
     require(len(raw) <= 4_000_000, "oversized response")
     response = json.loads(raw, object_pairs_hook=unique)
     text = trial._encode(response).decode()
-    require(secret not in text and not re.search(r'(?i)"(authorization|api[_-]?key|cookie)"\s*:|Bearer\s+', text),
+    require((secret is None or secret not in text)
+            and not re.search(r'(?i)"(authorization|api[_-]?key|cookie)"\s*:|Bearer\s+', text),
             "unsafe response")
     return response
 
@@ -239,7 +254,26 @@ def _one(meta, task, mode, public, root, budget, send, cap):
 def run(args):
     guard(args.vendor, args.model, args.base_url)
     budget = Budget(args)
-    if args.live:
+    if args.local_port is not None:
+        token(args.model)
+        token(args.vendor)
+        require(args.vendor.lower() != "mock", "reserved vendor")
+        vendor, model, host = args.vendor, args.model, "llama.cpp-loopback"
+        endpoint = f"http://127.0.0.1:{args.local_port}/v1/chat/completions"
+
+        def send(body, task):
+            # The same response grammar is used in both arms. No expected values
+            # are transmitted. The tool arm measures required, not optional, use.
+            body.update(temperature=0, seed=42, stream=False)
+            if "tools" in body:
+                body["tool_choice"] = "required"
+            else:
+                body["response_format"] = {"type": "json_schema", "json_schema": {
+                    "name": "panel_answer", "schema": trial.SCHEMA}}
+            reply = _post(endpoint, body, None)
+            require(reply.get("model") == model, "local model alias mismatch")
+            return reply
+    elif args.live:
         require(args.vendor != "mock", "reserved vendor")
         token(args.model)
         token(args.vendor)
@@ -267,7 +301,7 @@ def run(args):
             "prepared protocol or public questions changed")
 
     unchanged()
-    if not (args.live or args.mock_runner):
+    if not (budget.live or args.mock_runner):
         return dict(kind="dry_run", tasks=3, paired_runs=6, model_calls=0)
     root = args.out
     require(root and not root.resolve().is_relative_to(prepared.resolve()), "use a separate new --out")
@@ -287,9 +321,9 @@ def run(args):
             runs.append(dict(task=task, mode=mode, log=ref))
     manifest = dict(**meta, budget_micro_cny=budget.limit, runs=runs)
     ref = _write(root, "trial.json", trial._encode(manifest))
-    return dict(kind="live" if args.live else "mock", trial=ref, stopped=budget.stopped,
+    return dict(kind="live" if budget.live else "mock", trial=ref, stopped=budget.stopped,
                 model_calls=sum(len(read_json(root / r["log"]["path"])["record"]["calls"])
-                                for r in runs) if args.live else 0)
+                                for r in runs) if budget.live else 0)
 
 
 def main(argv=None):

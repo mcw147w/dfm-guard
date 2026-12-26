@@ -5,13 +5,34 @@
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
 **项目方向**　工具生态（EDA 插件、CLI、SDK、MCP 及 CI 脚本），用于 AI 辅助 DFM 检查与拼板方案比较。
 
+**[观看或下载 3 分 28 秒静音实录](https://raw.githubusercontent.com/mcw147w/dfm-guard/evidence-20261226/docs/demo/dfm-guard-demo.mp4)**　·　[视频简介和章节](docs/VIDEO-DESCRIPTION.md)　·　[中文字幕](docs/demo/dfm-guard-demo.zh-CN.srt)　·　[本地复现](docs/VIDEO-SCRIPT.md)
+
+本页对应独立分支 `evidence-20261226`，包内版本仍为 `0.8.0`。本次加入的原生阴阳拼写回、18 项复核和实录工作台需要安装该分支源码。下方历史预发布及离线试用包保持原样。
+
+| 实录中的问题 | 实测结果 | 证据 |
+| --- | --- | --- |
+| 哪里必须修改 | 样例 01 在副本中完成 3 个动作，致命项 3 → 0。样例 02 仍有一项钢网开窗风险 | [11 次操作明细](docs/validation/demo-receipt.json) |
+| 需求从 30 片改为 31 片 | 每张 3 对，整拼从 5 张变为 6 张，余 5 片 | [阴阳拼与 18 项复核](docs/PANEL-GUIDE.md) |
+| 能否在资料不全时阻止导出 | 2 项冲突修正后仍有 9 项待核，严格模式两次均未写出 ZIP | [实录第 01 分 39 秒](docs/VIDEO-DESCRIPTION.md) |
+| 翻面是否在编辑器生效 | 公开 C 板竖轴六拼、横轴十二拼均与各自存档匹配。两种方案各 4 项符合、13 项待核、1 项不适用 | [编辑器原图与 CAM](docs/validation/render/README.md) |
+| 模型能否准确转述 | 历史四家量化模型的严格 stdio 组有三家三题全对。TRAE 终端转录单列，42 个字段吻合 | [逐题成绩和限制](docs/MODEL-TRIALS.md) |
+
+在新目录复现本次实录的公开三例，运行以下命令。写回 C 板须另备指定样例和官方 CLI。
+
+```bash
+git clone --branch evidence-20261226 https://github.com/mcw147w/dfm-guard.git
+cd dfm-guard
+python -m pip install -e .
+python scripts/screen_demo/client.py
+```
+
 **[v0.8.0-rc.1 预发布](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)** · 包内版本 `0.8.0` · [源码 2e1898e](https://github.com/mcw147w/dfm-guard/tree/2e1898e0b66c139979a11d8e5e1dd14ffcb7c57e) · [CI #51，9/9 作业成功](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910)
 
 **[下载 Windows x64 离线试用包（rev2）](https://github.com/mcw147w/dfm-guard/releases/download/v0.8.0-rc.1/DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip)** · [安装与校验](docs/OFFLINE-TRIAL.md) · [盲测、制造复检与询价空表](docs/validation/README.md)
 
 试用包需要 64 位 CPython 3.12，含 PyYAML 和三个合成案例。解压后打开 `START-HERE.md`，无需提供 PCB 或登录 EDA。独立真板盲测、修后制造复检和六拼正式报价仍待核实。
 
-[![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-977%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -52,7 +73,7 @@
 ### 安装（Python 3.10+，仅依赖 `PyYAML`）
 
 ```bash
-git clone --branch v0.8.0-rc.1 https://github.com/mcw147w/dfm-guard.git
+git clone --branch evidence-20261226 https://github.com/mcw147w/dfm-guard.git
 cd dfm-guard
 pip install -e ".[dev]"
 dfm-guard version
@@ -107,7 +128,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 三系统 × 三个 Python 版本 | 候选版 [CI #51](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910) 作业 9/9 成功。**927 collected** 为 #47 历史收集数 | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | Windows 本分支 | **977 collected**，补齐可选条件后全量通过。历史 CI 归属见下 | `python -m pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -220,7 +241,9 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-[CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；随后文档审计失败，另有 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，不视为新的允许上限。应核查全量日志中的每个跳过原因，安装了可选依赖或备齐外部样本时相应用例也要通过。
+**977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。
+
+历史 [CI #47](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中运行 pytest 的 7 个任务分别通过 921 项、跳过 6 项，之后文档审计失败，另有两个 macOS 作业取消。该记录只属于对应历史提交。
 
 2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 

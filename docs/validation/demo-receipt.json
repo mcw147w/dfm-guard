@@ -1,0 +1,328 @@
+{
+  "video_sha256": "44e2ba7cf9a6fa9e07817099b88846ac6c8966819f684b4874161cfdc5dec07c",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "fps": 30,
+  "seconds": 208.266667,
+  "sound": false,
+  "captions": "zh-CN",
+  "controlled": "scripted browser input, real time",
+  "archived": [
+    "LCEDA renderings",
+    "model scores",
+    "TRAE terminal counts"
+  ],
+  "events": [
+    {
+      "action": "connect",
+      "elapsed_s": 0.634,
+      "exit": 0,
+      "source_unchanged": true,
+      "tools": [
+        "dfm_scan",
+        "dfm_diff",
+        "dfm_rules",
+        "panelize_solve",
+        "panelize_multi_board",
+        "panelize_yin_yang",
+        "panelize_export_fab_package",
+        "panelize_generate_project",
+        "panelize_merge_projects",
+        "dfm_writeback_project",
+        "dfm_cost_quote",
+        "dfm_smt_audit",
+        "validate_epcb2",
+        "dfm_local_context"
+      ]
+    },
+    {
+      "action": "scan",
+      "elapsed_s": 0.448,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "before": {
+        "total": 3,
+        "fatal": 3,
+        "cost": 0,
+        "delay": 0
+      },
+      "rules": [
+        "clearance_pad_pad",
+        "trace_width",
+        "via_annular_ring"
+      ]
+    },
+    {
+      "action": "fix",
+      "elapsed_s": 0.32,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "summary": {
+        "before": {
+          "total": 3,
+          "fatal": 3,
+          "cost": 0,
+          "delay": 0
+        },
+        "after": {
+          "total": 0,
+          "fatal": 0,
+          "cost": 0,
+          "delay": 0
+        },
+        "applied": 3,
+        "skipped": 0,
+        "resolved": 3,
+        "remaining": 0,
+        "regressions": 0,
+        "broken_nets": [],
+        "improved": true,
+        "clean": true,
+        "fatal_clean": true,
+        "fully_clean": true
+      },
+      "remaining_rules": []
+    },
+    {
+      "action": "fix",
+      "elapsed_s": 0.297,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case2_mask",
+      "summary": {
+        "before": {
+          "total": 3,
+          "fatal": 1,
+          "cost": 2,
+          "delay": 0
+        },
+        "after": {
+          "total": 1,
+          "fatal": 0,
+          "cost": 1,
+          "delay": 0
+        },
+        "applied": 2,
+        "skipped": 1,
+        "resolved": 2,
+        "remaining": 1,
+        "regressions": 0,
+        "broken_nets": [],
+        "improved": true,
+        "clean": true,
+        "fatal_clean": true,
+        "fully_clean": false
+      },
+      "remaining_rules": [
+        "paste_aperture"
+      ]
+    },
+    {
+      "action": "fix",
+      "elapsed_s": 0.392,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case3_baseline",
+      "summary": {
+        "before": {
+          "total": 0,
+          "fatal": 0,
+          "cost": 0,
+          "delay": 0
+        },
+        "after": {
+          "total": 0,
+          "fatal": 0,
+          "cost": 0,
+          "delay": 0
+        },
+        "applied": 0,
+        "skipped": 0,
+        "resolved": 0,
+        "remaining": 0,
+        "regressions": 0,
+        "broken_nets": [],
+        "improved": false,
+        "clean": true,
+        "fatal_clean": true,
+        "fully_clean": true
+      },
+      "remaining_rules": []
+    },
+    {
+      "action": "plan",
+      "elapsed_s": 0.354,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "units": 6,
+      "quantity": {
+        "requested": 30,
+        "panels": 5,
+        "delivered": 30,
+        "surplus": 0
+      },
+      "orientation": "vertical",
+      "width_mm": 90.0,
+      "height_mm": 100.0,
+      "guide": {
+        "pass": 3,
+        "fail": 0,
+        "advice": 0,
+        "review": 13,
+        "na": 2
+      }
+    },
+    {
+      "action": "plan",
+      "elapsed_s": 0.333,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "units": 6,
+      "quantity": {
+        "requested": 31,
+        "panels": 6,
+        "delivered": 36,
+        "surplus": 5
+      },
+      "orientation": "vertical",
+      "width_mm": 90.0,
+      "height_mm": 100.0,
+      "guide": {
+        "pass": 3,
+        "fail": 0,
+        "advice": 0,
+        "review": 13,
+        "na": 2
+      }
+    },
+    {
+      "action": "strict",
+      "elapsed_s": 0.631,
+      "exit": 1,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "units": 6,
+      "quantity": {
+        "requested": 31,
+        "panels": 6,
+        "delivered": 36,
+        "surplus": 5
+      },
+      "orientation": "vertical",
+      "width_mm": 90.0,
+      "height_mm": 100.0,
+      "guide": {
+        "pass": 4,
+        "fail": 2,
+        "advice": 0,
+        "review": 9,
+        "na": 3
+      },
+      "declared": {
+        "vcut_eligible": true,
+        "copper_to_cut_mm": 0.39,
+        "component_edge_mm": 5,
+        "wave_solder": true
+      },
+      "blocked": [
+        "P06",
+        "P15"
+      ],
+      "archive_written": false
+    },
+    {
+      "action": "strict",
+      "elapsed_s": 0.619,
+      "exit": 1,
+      "source_unchanged": true,
+      "case": "case1_clearance",
+      "units": 6,
+      "quantity": {
+        "requested": 31,
+        "panels": 6,
+        "delivered": 36,
+        "surplus": 5
+      },
+      "orientation": "vertical",
+      "width_mm": 90.0,
+      "height_mm": 100.0,
+      "guide": {
+        "pass": 6,
+        "fail": 0,
+        "advice": 0,
+        "review": 9,
+        "na": 3
+      },
+      "declared": {
+        "vcut_eligible": true,
+        "copper_to_cut_mm": 0.4,
+        "component_edge_mm": 5.01,
+        "wave_solder": true
+      },
+      "blocked": [],
+      "archive_written": false
+    },
+    {
+      "action": "write",
+      "elapsed_s": 3.539,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "DualLDO",
+      "units": 6,
+      "quantity": {
+        "requested": 30,
+        "panels": 5,
+        "delivered": 30,
+        "surplus": 0
+      },
+      "orientation": "vertical",
+      "width_mm": 84.168,
+      "height_mm": 95.344,
+      "guide": {
+        "pass": 4,
+        "fail": 0,
+        "advice": 0,
+        "review": 13,
+        "na": 1
+      },
+      "pcb_sha256": "5bf7ae9cb5f1343a866eaf783678824cf447ac95c65113bc4d44e42eaaed5581",
+      "archive_matches": true,
+      "change_limited_to_panelize": true,
+      "format": "校验通过，原始 1 问题 / 0 error，生成 1 问题 / 0 error，增量 +0，无新增"
+    },
+    {
+      "action": "write",
+      "elapsed_s": 3.55,
+      "exit": 0,
+      "source_unchanged": true,
+      "case": "DualLDO",
+      "units": 12,
+      "quantity": {
+        "requested": 30,
+        "panels": 3,
+        "delivered": 36,
+        "surplus": 6
+      },
+      "orientation": "horizontal",
+      "width_mm": 121.252,
+      "height_mm": 123.792,
+      "guide": {
+        "pass": 4,
+        "fail": 0,
+        "advice": 0,
+        "review": 13,
+        "na": 1
+      },
+      "pcb_sha256": "02e619c46a342b14ba5978f73c51cd72510eff77d63eeee34d00345448bc6e8d",
+      "archive_matches": true,
+      "change_limited_to_panelize": true,
+      "format": "校验通过，原始 1 问题 / 0 error，生成 1 问题 / 0 error，增量 +0，无新增"
+    }
+  ]
+}

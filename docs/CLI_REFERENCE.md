@@ -7,7 +7,7 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 **内部候选** `v0.8.0-rc.1`，包内版本 `0.8.0`，尚未发布。下方测试及实机记录属于各自标注的历史版本，候选验收待完成。
 
-[![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-977%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](../LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表)
@@ -16,7 +16,7 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **15 条嘉立创工艺预检（13 工艺几何 + 2 物理查表）& 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（927 项，运行条件见测试说明）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（977 项，运行条件见测试说明）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
 > - **工业级离线真板全展开**：离线解析内嵌封装库与 6 层铜层隔离；复杂板历史性能记录见[真板实测反馈](REAL_BOARD_FEEDBACK.md)及[基准压测](BENCHMARKS.md)。未清权素材不用于参赛演示，历史耗时及扫描结果不代表制造终审。
 
@@ -142,7 +142,7 @@ dfm-guard 做的是**生成之后、下单之前**那一段：审查、修复、
 ### 标准安装
 
 ```powershell
-git clone <你的仓库地址> jlc-dfm-agent
+git clone --branch evidence-20261226 https://github.com/mcw147w/dfm-guard.git jlc-dfm-agent
 cd jlc-dfm-agent
 
 # 建虚拟环境（推荐，非必须）
@@ -529,11 +529,17 @@ lceda-pro format validate --file out/panel/pcb/PCB1.epcb2 --lenient true
 > `lceda-pro 4.1.128` **没有任何拼板 API**——用 MCP 的 `discover` 穷举确认过：
 > 搜 `panel` / `panelize` 只命中 `format.validate` 和 `doc.api`，无设置拼板的命令；
 > `DMT_Panel` 也只有 create/delete/rename。所以**文件格式写入是唯一路径**，
-> `format validate` 是唯一的官方验收手段。渲染结果仍需在编辑器人工确认一次。
+> 以上为旧安装版本的设置接口调查。当前使用文件写入副本，并分开验证格式和渲染。已在 4.1.140 的离线会话用 `getCurrentRenderedAreaImage` 取得 [C 板画布、2D 预览与 CAM 记录](validation/render/README.md)。画面与格式均不能代替制造审查。
+
+### 双层阴阳拼
+
+- 计算板位与供料量时加 `--yin-yang --qty 30`。对称板位的 `mate` 与 `transform` 随 JSON 返回。
+- 在源工程之外生成新副本时指定 `--project <工程> --yin-yang --generate <新目录> --all-objects`。仅支持符合条件的双层单 PCB 规则阵列，翻面方向须为偶数。请勿将机械规划包直接用作完整制造文件。
+- [C 板六拼、十二拼的完整命令与核对结果](validation/render/README.md)。
 
 ### 官方约束校验
 
-`panelize` 会按嘉立创官网原文校验规格，不合规直接提示：
+`panelize` 在 JSON 的 `dfm_check.guide` 和 HTML 中逐项列出 18 条工艺复核结果。`--panel-facts <文件>` 补充实测条件，`--strict-panel` 在存在冲突、建议或待核时于导出前返回 1。[全部编号、输入字段与边界](PANEL-GUIDE.md)。以下为部分规则。
 
 - 工艺边 ≥ 3 mm（SMT 需 5 mm）
 - 邮票孔间距 ≥ 1.6 mm
@@ -649,7 +655,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | CI #49（R1，三系统 9/9） | **927 collected**（#47 历史收集数；#49 各 pytest 明细以同提交日志为准） | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | 独立分支 Windows | **977 collected**，详见测试说明 | `python -m pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表） | `dfm-guard rules` |
 | 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -667,7 +673,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 | 拼板 / 安全修复写回 `.epcb2` | copy-first + 官方校验零增量 | **通过**（原始 20 问题 / 生成 20 问题，增量 **+0**，无 CRLF） | `pytest tests/test_official_validation.py tests/test_project_writer.py -v` |
 | 零依赖 stdio MCP Server | 标准 JSON-RPC 2.0 | **通过**（暴露 14 个确定性工具，兼容 NDJSON / Content-Length） | `pytest tests/test_mcp_server.py -v` |
 | 嘉立创多工艺预设 (`--profile`) | 4 套官方档案硬校验 | **通过**（`jlc_default` / `jlc_4layer` / `jlc_black_mask` / `jlc_2oz`） | `pytest tests/test_profiles.py -v` |
-| 多厂商模型兼容性 | 同一作品 + 同一组案例横跑多家，只计实测通过的 | **已实测 1 家（Gemini 4 / Antigravity）**，其余待补充 | `docs/SUBMIT.md` §3 |
+| 多厂商模型兼容性 | 历史开发三例，按协议分开计分 | 严格 stdio 组三家三题全对，另有 TRAE 终端核对 | [原始判定汇总](MODEL-TRIALS.md) |
 
 **实测环境：** Windows · PowerShell 7 · Python 3.12.10 · pytest 9.2.0。
 
@@ -682,17 +688,9 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 接近线性增长。5000 焊盘 0.39 秒，远低于「单板 ≤30 s」的验收线。候选对剪枝（网格哈希 + AABB 膨胀）在起作用。
 
-### 多厂商模型兼容性验证表（实测记录）
+### 多厂商模型兼容性验证表
 
-同一份 dfm-guard、同一组 3 个案例，横跑多家模型宿主，只记录**真实通过**的组合。
-
-| # | 模型 / 宿主 | 版本或型号 | case1 | case2 | case3 | 通过 | 备注 |
-|---|---|---|---|---|---|---|---|
-| 1 | Google / Antigravity | Gemini 4（2026-12-12 实测） | 3 条 / 致命 3 | 3 条 / 致命 1 | 0 条 | ✅ 通过 | `doctor` 报 `connected: false` 后按 `SKILL.md` 走离线快照与拼板链路 |
-| 2 | DeepSeek / DSH | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 3 | OpenAI / Codex | 待统一同题盲测 | 待填 | 待填 | 待填 | 待填 | 不把宿主工具链实测等同于模型盲测 |
-
-评判口径：Agent 调用 `dfm-guard run <case>` 后，输出必须与本文档「三个可运行的测试案例」一节的预期数字**完全一致**（case1 = 3 条 / 致命 3，case2 = 3 条 / 致命 1，case3 = 0 条）。数字对不上不算通过，不接受「大致正确」。
+[四家历史模型、TRAE 终端与早期 Gemini 记录](MODEL-TRIALS.md)按来源分列。三道公开题的严格 stdio 结果分别为 Qwen 3/3、Granite 3/3、Ministral 3/3、Gemma 2/3。TRAE 属于终端转录，原生宿主能力和独立新板成绩另计。
 
 ---
 
@@ -923,7 +921,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 927 项 pytest
+├── tests/                             # 977 项 pytest
 │   ├── test_geometry.py               # 22 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：15 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1194,7 +1192,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 927 项 |
+| 1 | 全量单测 | 977 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1210,7 +1208,7 @@ $env:PYTHONPATH = "$PWD\src"
 python -m pytest tests/ -q
 ```
 
-CI #47（ac090de）中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；另有 2 个 macOS 任务取消，文档审计失败。6 项跳过原因未逐项记录，不视为新的允许上限。具备相应条件时也应运行这些测试。每次须核实本次全量运行的实际结果与跳过原因。
+**977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。 历史 CI #47 中的七项测试作业各通过 921 项、跳过 6 项，后续文档审计失败，另有两项 macOS 任务取消。
 
 2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 
@@ -1251,7 +1249,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：927 项测试的框架。
+- **pytest**（MIT）：977 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

@@ -1,21 +1,20 @@
 """阴阳拼（Yin-Yang Panelization）双面 SMT 省钢网求解与工程图渲染。
 
-## 工业原理（双面贴片降本核心）
-双面贴片 PCBA 若采用常规同面顺拼，需要开 **2 张钢网**（Top + Bottom）并经历 **2 次 SMT 换线开机**；
-采用 **阴阳拼（同一拼板内 TOP 与 BOTTOM 严格 1:1 镜像成对排布）** 后：
-  - 仅需开 **1 张合拼钢网**（直接省 1 张钢网费，嘉立创公开档位约 ¥120/张）；
-  - 仅需 **1 次 SMT 贴片程序换线**（省 1 次工程开机/换线成本，保守估算 ¥80/次，换线工时减半）；
-  - 必须配 **≥5mm 工艺边 + 不对称 L 形 Mark 点** 防止贴片机翻转识别出错。
+方案只描述板位、正反面与坐标映射。共用钢网取决于器件和工艺兼容性。
+外框、钻孔和机械层文件不含完整铜层、阻焊、装配或生产审签。
 """
 
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
 from .multi_panel import thickness_max_panel_mm
-from .panelize import JLC_SPECIAL_MAX_MM, PanelSpec, solve_grid
+from .panel_guide import render_guide
+from .panelize import (CutType, JLC_SPECIAL_MAX_MM, PackingResult, PanelSpec, PanelDfmCheck,
+                       _make_uniform_packing, _row_capacity, check_panel_dfm)
 
 
 @dataclass
@@ -31,6 +30,9 @@ class YinYangSlot:
     h: float
     rotated: bool
     side: str          # "TOP" | "BOTTOM"
+    mate: int = 0
+    # x' = a*x + b*y + tx, y' = c*x + d*y + ty. Source and panel in mm, Y up.
+    transform: tuple[float, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +45,8 @@ class YinYangSlot:
             "h": round(self.h, 3),
             "rotated": self.rotated,
             "side": self.side,
+            "mate": self.mate,
+            "transform": [round(t, 9) for t in self.transform],
         }
 
 
@@ -67,6 +71,29 @@ class YinYangResult:
     smt_savings: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     reason: str = ""
+    dfm_check: PanelDfmCheck | None = None
+    quantity: dict[str, int] = field(default_factory=dict)
+
+    def native_grid(self, spec: PanelSpec) -> PackingResult:
+        """只允许能由原生 PANELIZE 偶行或偶列翻面精确表达的阵列。"""
+        if not self.ok or not self.slots or self.symmetry_axis not in ("vertical", "horizontal"):
+            raise ValueError(self.reason or "没有可写回的阴阳拼阵列")
+        rows = max(s.row for s in self.slots) + 1
+        cols = max(s.col for s in self.slots) + 1
+        vertical = self.symmetry_axis == "vertical"
+        if ((cols if vertical else rows) % 2 or rows * cols != len(self.slots)
+                or self.total_units != len(self.slots)):
+            raise ValueError("翻面方向必须完整成对")
+        for i, s in enumerate(self.slots):
+            r, c = divmod(i, cols)
+            top = (c if vertical else r) % 2 == 0
+            if (s.rotated or (s.row, s.col) != (r, c)
+                    or s.side != ("TOP" if top else "BOTTOM")):
+                raise ValueError("只支持与原板同向、逐行或逐列交替翻面的阵列")
+        pack = _make_uniform_packing(self.board_w, self.board_h, rows, cols, False, spec)
+        if (pack.panel_w, pack.panel_h) != (self.panel_w, self.panel_h):
+            raise ValueError("阴阳拼规格与原生阵列尺寸不一致")
+        return pack
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -87,6 +114,8 @@ class YinYangResult:
             "smt_savings": dict(self.smt_savings),
             "warnings": list(self.warnings),
             "slots": [s.to_dict() for s in self.slots],
+            "dfm_check": self.dfm_check.to_dict() if self.dfm_check else None,
+            "quantity": self.quantity,
         }
 
 
@@ -98,82 +127,83 @@ def solve_yin_yang(
     stencil_cost_cny: float = 120.0,
     smt_setup_cny: float = 80.0,
     cfg: dict[str, Any] | None = None,
+    *,
+    geo: Any | None = None,
+    panel_facts: dict[str, Any] | None = None,
+    qty: int = 0,
 ) -> YinYangResult:
     """求解双面 SMT 阴阳拼排布（严格 1:1 TOP/BOTTOM 镜像成对）。"""
-    pack = solve_grid(board_w, board_h, spec)
-    if not pack.ok or pack.total < 2:
-        return YinYangResult(
-            ok=False,
-            board_w=board_w,
-            board_h=board_h,
-            reason="可用区不足以容纳至少 1 对（2 片）阴阳拼子板",
-        )
+    def reject(reason):
+        return YinYangResult(ok=False, board_w=board_w, board_h=board_h, reason=reason)
 
-    # 展开网格坐标，强制保持偶数片（严格 TOP/BOTTOM 1:1 配对）
-    raw_slots: list[tuple[int, int, float, float, float, float, bool]] = []
-    y_cursor = spec.rail
-    for r_idx, row in enumerate(pack.rows):
-        x_cursor = spec.rail
-        for c_idx in range(row.count):
-            raw_slots.append((
-                r_idx, c_idx,
-                x_cursor, y_cursor,
-                row.board_w, row.board_h,
-                row.rotated,
-            ))
-            x_cursor += row.board_w + spec.spacing
-        y_cursor += row.board_h + spec.spacing
-
-    # 保证严格 180° 旋转/镜像钢网对称：若多列且列数为奇数，裁剪最后一列以保持偶数列镜像对称
-    max_cols_init = max((s[1] for s in raw_slots), default=0) + 1
-    if max_cols_init >= 3 and max_cols_init % 2 == 1:
-        even_cols = max_cols_init - 1
-        raw_slots = [s for s in raw_slots if s[1] < even_cols]
-
-    # 若总片数仍为奇数（例如单列奇数行），裁掉最后 1 片保证 1:1 严格成对
-    if len(raw_slots) % 2 == 1:
-        raw_slots = raw_slots[:-1]
-
-    max_cols = max((s[1] for s in raw_slots), default=0) + 1
-    sym_axis = "vertical" if max_cols >= 2 else "horizontal"
-
-    # 优先按列/行镜像，若奇数列导致配对不均则使用棋盘交替或顺序配对，严格保证 TOP == BOTTOM
-    sides = [
-        ("TOP" if (c_idx % 2 == 0) else "BOTTOM")
-        if sym_axis == "vertical"
-        else ("TOP" if (r_idx % 2 == 0) else "BOTTOM")
-        for r_idx, c_idx, *_ in raw_slots
-    ]
-    if sides.count("TOP") != sides.count("BOTTOM"):
-        sides = ["TOP" if ((r_idx + c_idx) % 2 == 0) else "BOTTOM" for r_idx, c_idx, *_ in raw_slots]
-    if sides.count("TOP") != sides.count("BOTTOM"):
-        sides = ["TOP" if (i % 2 == 0) else "BOTTOM" for i in range(len(raw_slots))]
-
+    sizes = (board_w, board_h, spec.max_w, spec.max_h, thickness_mm)
+    nonneg = (spec.rail, spec.spacing, stencil_cost_cny, smt_setup_cny)
+    if any(not math.isfinite(x) or x <= 0 for x in sizes) or any(
+        not math.isfinite(x) or x < 0 for x in nonneg
+    ) or type(qty) is not int or qty < 0:
+        return reject("尺寸或板厚须为正数，间距、工艺边、估算费用与需求数量不能为负")
+    # A common lattice avoids through-cuts crossing an adjacent rotated board.
+    # On each axis the largest even extent is optimal for that orientation.
+    candidates = []
+    for rotated in ([False, True] if spec.allow_rotate and board_w != board_h else [False]):
+        uw, uh = (board_h, board_w) if rotated else (board_w, board_h)
+        cols = _row_capacity(spec.max_w - 2 * spec.rail, uw, spec.spacing)
+        rows = _row_capacity(spec.max_h - 2 * spec.rail, uh, spec.spacing)
+        for axis, nx, ny in (("vertical", cols - cols % 2, rows),
+                             ("horizontal", cols, rows - rows % 2)):
+            if not nx or not ny:
+                continue
+            pw = 2 * spec.rail + nx * uw + (nx - 1) * spec.spacing
+            ph = 2 * spec.rail + ny * uh + (ny - 1) * spec.spacing
+            size_ok = (spec.cut != CutType.VCUT or
+                       spec.vcut_min_panel <= min(pw, ph) <= max(pw, ph) <= spec.vcut_max_panel)
+            score = (size_ok, nx * ny, -round(pw * ph, 6), not rotated, axis == "vertical")
+            candidates.append((score, nx, ny, rotated, axis))
+    if not candidates:
+        return reject("可用区不足以容纳至少 1 对（2 片）阴阳拼子板")
+    _, nx, ny, rotated, sym_axis = max(candidates)
+    if nx * ny > 100_000:
+        return reject("阴阳拼板位超过 100000，请核实尺寸单位")
+    pack = _make_uniform_packing(board_w, board_h, ny, nx, rotated, spec)
+    pw, ph = pack.panel_w, pack.panel_h
+    uw, uh = pack.rows[0].board_w, pack.rows[0].board_h
     slots: list[YinYangSlot] = []
-    for idx, ((r_idx, c_idx, x, y, uw, uh, rot), side) in enumerate(zip(raw_slots, sides)):
-        slots.append(YinYangSlot(
-            index=idx + 1,
-            row=r_idx,
-            col=c_idx,
-            x=round(x, 3),
-            y=round(y, 3),
-            w=round(uw, 3),
-            h=round(uh, 3),
-            rotated=rot,
-            side=side,
-        ))
+    for r in range(ny):
+        for c in range(nx):
+            x = spec.rail + c * (uw + spec.spacing)
+            y = spec.rail + r * (uh + spec.spacing)
+            mr, mc = (r, nx - 1 - c) if sym_axis == "vertical" else (ny - 1 - r, c)
+            idx = r * nx + c + 1
+            mate = mr * nx + mc + 1
+            # 原生 PANELIZE 翻转偶数列或行。偶数跨度上，镜面对位必定异侧。
+            top = (c if sym_axis == "vertical" else r) % 2 == 0
+            a, b, tx, d, e, ty = (0, -1, uw, 1, 0, 0) if rotated else (1, 0, 0, 0, 1, 0)
+            if not top:
+                if sym_axis == "vertical":
+                    a, b, tx = -a, -b, uw - tx
+                else:
+                    d, e, ty = -d, -e, uh - ty
+            slots.append(YinYangSlot(
+                index=idx, row=r, col=c, x=round(x, 9), y=round(y, 9), w=uw, h=uh,
+                rotated=rotated, side="TOP" if top else "BOTTOM", mate=mate,
+                transform=(a, b, x + tx, d, e, y + ty),
+            ))
 
-    # 重新统计实际包络尺寸
-    inner_w = max(s.x + s.w for s in slots) - spec.rail
-    inner_h = max(s.y + s.h for s in slots) - spec.rail
-    pw = round(inner_w + 2 * spec.rail, 3)
-    ph = round(inner_h + 2 * spec.rail, 3)
-    board_area = sum(s.w * s.h for s in slots)
-    panel_area = pw * ph
-    util = round(board_area / panel_area, 4) if panel_area > 0 else 0.0
+    check = check_panel_dfm(
+        board_w, board_h, spec, result=pack, geo=geo, cfg=cfg, thickness_mm=thickness_mm,
+        vcut_clearance=float((cfg or {}).get("vcut_clearance_mm", 0.4)),
+        route_clearance=float((cfg or {}).get("min_board_edge_margin_mm", 0.2)),
+        panel_facts=panel_facts, mirrored=True,
+    )
+    panels = (qty + pack.total - 1) // pack.total
+    quantity = (dict(requested=qty, panels=panels, delivered=panels * pack.total,
+                     surplus=panels * pack.total - qty) if qty else {})
+    util = pack.utilization
     within_100 = (pw <= JLC_SPECIAL_MAX_MM + 1e-6 and ph <= JLC_SPECIAL_MAX_MM + 1e-6)
 
     warnings = spec.validate(cfg=cfg, for_smt=True)
+    if spec.cut == CutType.VCUT and thickness_mm <= 0.8:
+        warnings.append(f"板厚 {thickness_mm:g}mm，核对 V-CUT 连接边有效宽度是否至少 5mm")
     if spec.cut.value == "vcut" and thickness_mm < 0.6 - 1e-6:
         warnings.append(
             f"板厚 {thickness_mm}mm < 0.6mm，嘉立创工艺不支持 V-CUT（易割断/变形），需改用邮票孔（STAMP）分板"
@@ -204,6 +234,8 @@ def solve_yin_yang(
         utilization=util,
         within_100x100=within_100,
         slots=slots,
+        dfm_check=check,
+        quantity=quantity,
         smt_savings={
             "normal_stencils": 2,
             "yinyang_stencils": 1,
@@ -214,7 +246,8 @@ def solve_yin_yang(
             "yinyang_tooling_cny": yy_cost,
             "saving_cny": saving,
             "changeover_reduction_pct": 50.0,
-            "note": "按单张钢网 ¥120 + 单次换线开机 ¥80 保守估算；仅适用于正反面器件高度与回流温度兼容的双面板",
+            "note": (f"假定每张钢网 ¥{stencil_cost_cny:g}、每次换线 ¥{smt_setup_cny:g}。"
+                     "只有正反面器件、定位和回流工艺都兼容且能共用钢网时才可能节省，实际差额待报价。"),
         },
         warnings=warnings,
     )
@@ -245,29 +278,16 @@ def render_yin_yang_svg(res: YinYangResult, max_px: int = 560) -> str:
         f'rx="3" fill="#e6eee8" stroke="#4b6b53" stroke-width="1.6"/>',
     ]
 
-    # 工艺边 4 定位孔 + 3 L 形防反 Mark 点
-    if res.rail >= 3.0:
-        c_off = res.rail * scale * 0.5
-        hole_r = max(2.2, 1.0 * scale)
-        mark_r = max(1.6, 0.5 * scale)
-        for cx, cy in [
-            (ox + c_off, oy + c_off),
-            (ox + draw_w - c_off, oy + c_off),
-            (ox + c_off, oy + draw_h - c_off),
-            (ox + draw_w - c_off, oy + draw_h - c_off),
-        ]:
+    # Use exactly the coordinates of the mechanical plan (mm, Y up).
+    from .cad_export import _tooling_and_fiducials
+    holes, fids = _tooling_and_fiducials(pw, ph, res.rail)
+    for coords, radius, fill, stroke in (
+        (holes, 1.0, "#f6f8fa", "#8d6e63"), (fids, 0.5, "#d4a017", "#795548")
+    ):
+        for x, y in coords:
             parts.append(
-                f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{hole_r:.2f}" '
-                f'fill="#f6f8fa" stroke="#8d6e63" stroke-width="1.2"/>'
-            )
-        for mx, my in [
-            (ox + c_off * 2.4, oy + c_off),
-            (ox + c_off * 2.4, oy + draw_h - c_off),
-            (ox + draw_w - c_off * 2.4, oy + draw_h - c_off),
-        ]:
-            parts.append(
-                f'<circle cx="{mx:.2f}" cy="{my:.2f}" r="{mark_r:.2f}" '
-                f'fill="#d4a017" stroke="#795548" stroke-width="0.6"/>'
+                f'<circle cx="{ox+x*scale:.2f}" cy="{oy+draw_h-y*scale:.2f}" r="{radius*scale:.2f}" '
+                f'fill="{fill}" stroke="{stroke}" stroke-width="0.6"/>'
             )
 
     # TOP (绿) / BOTTOM (蓝镜像) 子板
@@ -278,12 +298,19 @@ def render_yin_yang_svg(res: YinYangResult, max_px: int = 560) -> str:
         if s.side == "TOP":
             fill, stroke, tag = "#cfead4", "#1b5e20", f"#{s.index} TOP"
         else:
-            fill, stroke, tag = "#cde7f5", "#0277bd", f"#{s.index} BOT ⇄"
+            fill, stroke, tag = "#cde7f5", "#0277bd", f"#{s.index} BOT"
         parts.append(
             f'<rect x="{bx:.2f}" y="{by:.2f}" width="{bw_px:.2f}" height="{bh_px:.2f}" '
             f'fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>'
         )
-        if bw_px >= 28 and bh_px >= 18:
+        if bw_px >= 58 and bh_px >= 32:
+            # The same asymmetric local fiducial must reflect across the displayed axis.
+            a, b, tx, c, d, ty = s.transform or (1, 0, s.x, 0, 1, s.y)
+            px, py = res.board_w * 0.13, res.board_h * 0.16
+            mx = ox + (a * px + b * py + tx) * scale
+            my = oy + draw_h - (c * px + d * py + ty) * scale
+            parts.append(f'<circle cx="{mx:.2f}" cy="{my:.2f}" r="2.6" fill="{stroke}"/>')
+        if bw_px >= 58 and bh_px >= 18:
             parts.append(
                 f'<text x="{bx + bw_px / 2:.2f}" y="{by + bh_px / 2 + 4:.2f}" '
                 f'text-anchor="middle" fill="{stroke}" font-size="10.5" font-weight="700">'
@@ -313,7 +340,7 @@ def render_yin_yang_svg(res: YinYangResult, max_px: int = 560) -> str:
     leg_y = oy + draw_h + 24.0
     parts.append(
         f'<text x="{ox + draw_w / 2:.2f}" y="{leg_y:.2f}" text-anchor="middle" '
-        f'fill="#57606a" font-size="10.5">绿: TOP 正面 · 蓝: BOTTOM 镜像反面 · 紫虚线: 180° 翻转对称轴 · 金点: L形防反 Mark 点</text>'
+        f'fill="#57606a" font-size="10.5">绿: TOP 正面 · 蓝: BOTTOM 镜像反面 · 紫虚线: 翻面轴 · 金点: 定位示意</text>'
     )
     parts.append("</svg>")
     return "".join(parts)
@@ -321,11 +348,15 @@ def render_yin_yang_svg(res: YinYangResult, max_px: int = 560) -> str:
 
 def render_yin_yang_html(res: YinYangResult, title: str = "dfm-guard · 双面 SMT 阴阳拼工程报告") -> str:
     """生成零依赖单文件阴阳拼 HTML 工程报告。"""
-    svg = render_yin_yang_svg(res)
+    svg = render_yin_yang_svg(res, max_px=650)
     sv = res.smt_savings or {}
-    warn_li = "".join(f"<li>{html.escape(w)}</li>" for w in res.warnings) or "<li>已满足双面 SMT 阴阳拼工艺边与对称翻转规范</li>"
+    warn_li = "".join(f"<li>{html.escape(w)}</li>" for w in res.warnings)
+    checks = render_guide(res.dfm_check.guide) if res.dfm_check else ""
+    qty = res.quantity
+    order = (f"需求 {qty['requested']} 片，需 {qty['panels']} 张整拼，合计 {qty['delivered']} 片，"
+             f"余 {qty['surplus']} 片。" if qty else "")
     rows = "".join(
-        f"<tr><td>#{s.index}</td><td><strong>{s.side}</strong></td>"
+        f"<tr><td>#{s.index}</td><td>#{s.mate}</td><td><strong>{s.side}</strong></td>"
         f"<td>({s.x:.1f}, {s.y:.1f})</td><td>{s.w:.1f} × {s.h:.1f} mm</td>"
         f"<td>{'↻90°' if s.rotated else '0°'}</td></tr>"
         for s in res.slots
@@ -356,19 +387,21 @@ def render_yin_yang_html(res: YinYangResult, title: str = "dfm-guard · 双面 S
   <div class="cards">
     <div class="card"><div class="cv">{res.panel_w:.1f}×{res.panel_h:.1f}</div><div class="cl">阴阳拼外框 (mm)</div></div>
     <div class="card"><div class="cv" style="color:#2e7d32">{res.pairs} 对 ({res.total_units} 片)</div><div class="cl">TOP/BOTTOM 1:1 成对</div></div>
-    <div class="card"><div class="cv" style="color:#1565c0">省 ¥{sv.get('saving_cny', 0):.0f}</div><div class="cl">省 1 张钢网 + 1 次换线</div></div>
+    <div class="card"><div class="cv" style="color:#1565c0">¥{sv.get('saving_cny', 0):.0f}</div><div class="cl">共用钢网的假设差额，非报价</div></div>
     <div class="card"><div class="cv">{res.utilization*100:.1f}%</div><div class="cl">整板材料利用率</div></div>
   </div>
   <section>
     <h2>阴阳拼工程图（TOP / BOTTOM 镜像配对）</h2>
+    <p>{order}仅供板位规划。投产前须核查铜层翻面、内层叠构、定位与器件干涉。</p>
     {svg}
   </section>
   <section>
     <h2>工艺校核与 SMT 钢网成本对比</h2>
     <ul>{warn_li}</ul>
     <p style="font-size:12.5px;color:#57606a">{html.escape(sv.get('note', ''))}</p>
-    <table><tr><th>编号</th><th>贴片面</th><th>坐标 (mm)</th><th>占宽 × 占高</th><th>旋转</th></tr>{rows}</table>
+    <table><tr><th>编号</th><th>配对</th><th>贴片面</th><th>坐标 (mm)</th><th>占宽 × 占高</th><th>旋转</th></tr>{rows}</table>
   </section>
+  {checks}
   <div class="foot">dfm-guard · 双面 SMT 阴阳拼求解器 · #嘉立创EDA AI生态热身赛</div>
 </div>
 </body>
