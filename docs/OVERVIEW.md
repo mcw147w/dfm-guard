@@ -199,3 +199,5 @@ version    版本
 ---
 
 *整理依据：`docs/SUBMIT.md`（官方条款核验 2026-12-11）、`README.md`、`docs/DIFFERENTIATION.md`、`docs/PLAN.md`、git 实测。*
+
+> **本会话做了什么**（按时间顺序的完整记录）→ [`docs/SESSION-CONTENT.md`](SESSION-CONTENT.md)
