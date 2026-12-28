@@ -184,11 +184,16 @@ class Violation:
     severity: Severity
     message: str
     objects: list[str]                    # 涉事对象 ID
-    location: Point | None = None         # 热点坐标（做热区图用）
+    location: Point | None = None         # 既有对象锚点，供历史基线和旧插件使用
     measured: float | None = None         # 实测值
     limit: float | None = None            # 工艺限值
     basis: str = ""                       # 工艺依据（可追溯，写进报告）
     fix_hint: str = ""                    # 人可读修复方向
+    focus_location: Point | None = None   # 可选的局部观察点，单位 mm
+
+    @property
+    def focus(self) -> Point | None:
+        return self.focus_location or self.location
 
     @property
     def vid(self) -> str:
@@ -211,6 +216,9 @@ class Violation:
             "objects": list(self.objects),
             "location": {"x": round(self.location.x, 3), "y": round(self.location.y, 3)}
             if self.location else None,
+            **({"focus_location": {"x": round(self.focus_location.x, 3),
+                                   "y": round(self.focus_location.y, 3)}}
+               if self.focus_location is not None else {}),
             "measured": round(self.measured, 4) if self.measured is not None else None,
             "limit": round(self.limit, 4) if self.limit is not None else None,
             "basis": self.basis,

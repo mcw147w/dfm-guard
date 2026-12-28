@@ -129,13 +129,13 @@ def _attach_raw_location_mil(out: dict[str, Any], origin_mil: tuple[float, float
         for v in violations:
             if not isinstance(v, dict):
                 continue
-            loc = v.get("location")
-            if (
-                isinstance(loc, dict)
-                and isinstance(loc.get("x"), (int, float))
-                and isinstance(loc.get("y"), (int, float))
-            ):
-                v["raw_location_mil"] = [
+            for key, raw_key in (("location", "raw_location_mil"), ("focus_location", "raw_focus_mil")):
+                loc = v.get(key)
+                if not isinstance(loc, dict) or not all(
+                    type(loc.get(axis)) in (int, float) for axis in ("x", "y")
+                ):
+                    continue
+                v[raw_key] = [
                     round(float(loc["x"]) / MM_PER_MIL + ox, 2),
                     round(float(loc["y"]) / MM_PER_MIL + oy, 2),
                 ]

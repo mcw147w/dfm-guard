@@ -106,7 +106,7 @@ def _v_rows(violations, fix_map=None) -> str:
     for v in violations:
         color = SEV_COLOR[v.severity]
         label = SEV_LABEL[v.severity]
-        loc = v.location
+        loc = v.focus
         loc_txt = f"{loc.x:.2f}, {loc.y:.2f}" if loc else "—"
         fix_txt = "—"
         if fix_map and v.vid in fix_map:
@@ -275,7 +275,7 @@ def render_html(result: ScanResult, title: str = "DFM 预检报告") -> str:
                 fix_txt = (f'<code>{html.escape(fix["action"])}</code> '
                            f'{html.escape(fix["target"])} '
                            f'<small>{html.escape(params)}</small>')
-        loc = v["location"]
+        loc = v.get("focus_location") or v["location"]
         loc_txt = f'{loc["x"]:.2f}, {loc["y"]:.2f}' if loc else "—"
         v_rows += (
             f'<tr>'

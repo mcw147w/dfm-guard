@@ -424,7 +424,7 @@ function esc(s) {
 }
 
 function violationXY(v) {
-  const loc = v?.location;
+  const loc = v?.focus_location ?? v?.location;
   const xy = Array.isArray(loc) ? [loc[0], loc[1]] : [loc?.x, loc?.y];
   return xy.every(Number.isFinite) ? xy : [NaN, NaN];
 }
@@ -433,7 +433,8 @@ function focusViolationByIndex(idx) {
   const v = lastViolations[idx];
   if (!v) return;
   const xy = violationXY(v);
-  const rawMil = Array.isArray(v.raw_location_mil) ? v.raw_location_mil : null;
+  const raw = v.focus_location ? v.raw_focus_mil : v.raw_location_mil;
+  const rawMil = Array.isArray(raw) && raw.length === 2 && raw.every(Number.isFinite) ? raw : null;
   return focusOnCanvas(xy[0], xy[1], Array.isArray(v.objects) ? v.objects : [], rawMil);
 }
 

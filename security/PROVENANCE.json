@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 86,
-  "root_sha256": "b88184be5bae02a76791947213d5d86594c9f5c9d1c5183ff959e025eabc47f5",
+  "root_sha256": "8ed416756db205b35a5fde51c4abd2b4c62c6ef97e4eb631becad8e1417aef43",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -79,8 +79,8 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/iframe/panel.html",
-      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
-      "bytes_lf": 39627
+      "sha256": "048572bb02147f0805986e087fd1d4e30d2a9dc9978762aadc764e6d74fa1b89",
+      "bytes_lf": 39739
     },
     {
       "path": "extensions/lceda-dfm-guard/package.json",
@@ -199,8 +199,8 @@
     },
     {
       "path": "src/dfm_agent/_bundled/panel.html",
-      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
-      "bytes_lf": 39627
+      "sha256": "048572bb02147f0805986e087fd1d4e30d2a9dc9978762aadc764e6d74fa1b89",
+      "bytes_lf": 39739
     },
     {
       "path": "src/dfm_agent/anthropic_guard.py",
@@ -264,8 +264,8 @@
     },
     {
       "path": "src/dfm_agent/fix_report.py",
-      "sha256": "a2b66fd1410f64480605a3fd7a729bfedc53c3635b989d84c716aad54e418b29",
-      "bytes_lf": 12623
+      "sha256": "7e3b4b5ea15293b73b43b9f066818e5cd0346e438d643c0aab3b6bc960343047",
+      "bytes_lf": 12611
     },
     {
       "path": "src/dfm_agent/fixer.py",
@@ -289,8 +289,8 @@
     },
     {
       "path": "src/dfm_agent/local_context.py",
-      "sha256": "633843d9b62fa97e0300832d60887a55a5ededb0484d590e5c1a2e630a5a9424",
-      "bytes_lf": 9967
+      "sha256": "15be04cebcf23dbfdc3bfcad000f3f256480b3ede93934f1cdc69100243f2cee",
+      "bytes_lf": 9961
     },
     {
       "path": "src/dfm_agent/mcp_server.py",
@@ -299,8 +299,8 @@
     },
     {
       "path": "src/dfm_agent/models.py",
-      "sha256": "58a0a6ccd3dd944b7334f9fa87f69eff5588799cad19cc2598b570c92881ea01",
-      "bytes_lf": 19776
+      "sha256": "a116e7621e1f133e5949f6daeb710b610869e633594042e0c361721415edc627",
+      "bytes_lf": 20189
     },
     {
       "path": "src/dfm_agent/multi_panel.py",
@@ -349,8 +349,8 @@
     },
     {
       "path": "src/dfm_agent/reporter.py",
-      "sha256": "3b7c9f3d92e170ed03fdb8d1dfaf1d8146fabd73abf5a7725d35201b51298173",
-      "bytes_lf": 43891
+      "sha256": "99aed6e2a2792fd42a9ac9e3d1b52b44b2e1bfca88390c8224f1ff845a647b95",
+      "bytes_lf": 43915
     },
     {
       "path": "src/dfm_agent/rules/__init__.py",
@@ -394,8 +394,8 @@
     },
     {
       "path": "src/dfm_agent/rules/track_clearance.py",
-      "sha256": "307221dee28b756affae080b2670b5f511258e6c9d26926569b0e4b10deca307",
-      "bytes_lf": 15775
+      "sha256": "271d1fee6913d3894e3e51aae178bb2bbe4fc83275eb55eb45dd938118dea3df",
+      "bytes_lf": 15929
     },
     {
       "path": "src/dfm_agent/sarif.py",
@@ -409,8 +409,8 @@
     },
     {
       "path": "src/dfm_agent/server.py",
-      "sha256": "b997aa203ff5164e91484108ff8e533e6a4644a0cd00bce30424f5248a58e5c7",
-      "bytes_lf": 33242
+      "sha256": "40319e0ed45dbf4a11442b103f16b3f87dbf2052749aab5dbd0d1fd336a5096f",
+      "bytes_lf": 33329
     },
     {
       "path": "src/dfm_agent/smt_audit.py",
@@ -429,8 +429,8 @@
     },
     {
       "path": "src/dfm_agent/workbench.py",
-      "sha256": "c855657975e7e38f6eddfb0c51a1527d6e917d1f4021a3eb50b5209425d9e7ba",
-      "bytes_lf": 27200
+      "sha256": "33143c0e05c8de42477a84b42d86ee0e67f33fe6216fefde816b1b1d721c894d",
+      "bytes_lf": 27194
     },
     {
       "path": "src/dfm_agent/yinyang.py",

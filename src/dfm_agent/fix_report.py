@@ -97,8 +97,8 @@ def render_fix_report_html(
             status_label = "转人工复核"
             action_str = (sf.expect if sf else "需人工确认")
 
-        lx = round(v.location.x, 3) if v.location else round(bw / 2.0, 3)
-        ly = round(v.location.y, 3) if v.location else round(bh / 2.0, 3)
+        lx = round(v.focus.x, 3) if v.focus else round(bw / 2.0, 3)
+        ly = round(v.focus.y, 3) if v.focus else round(bh / 2.0, 3)
         after_meas = "已消除" if av is None else (f"{av.measured:.3f}" if av.measured is not None else "-")
         before_meas = f"{v.measured:.3f}" if v.measured is not None else "-"
         lim_str = f"{v.limit:.3f}" if v.limit is not None else "-"

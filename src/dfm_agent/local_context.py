@@ -122,8 +122,8 @@ def extract_violation_context(
     prim_idx = _index_primitives(geo)
     involved_objs = [prim_idx[oid] for oid in violation.objects if oid in prim_idx]
 
-    if violation.location is not None:
-        cx, cy = _pt_xy(violation.location)
+    if violation.focus is not None:
+        cx, cy = _pt_xy(violation.focus)
     elif involved_objs:
         cx = sum(o["x"] for o in involved_objs) / len(involved_objs)
         cy = sum(o["y"] for o in involved_objs) / len(involved_objs)

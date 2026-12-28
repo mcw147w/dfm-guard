@@ -128,8 +128,8 @@ def _serialize_state(geo: Geometry, scan_res: ScanResult, fix_map: dict[str, str
     violations = []
     ctx_budget = 30
     for idx, v in enumerate(scan_res.violations):
-        if v.location is not None:
-            cx, cy = _pt_xy(v.location)
+        if v.focus is not None:
+            cx, cy = _pt_xy(v.focus)
         else:
             pts = [centers[oid] for oid in v.objects if oid in centers]
             if pts:

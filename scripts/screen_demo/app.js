@@ -93,7 +93,8 @@ function drawing(){
  if(points.length){
   const pos={clearance_pad_pad:[65,304],via_annular_ring:[92,140],trace_width:[331,147]};
   points.forEach((v,i)=>{
-    const xx=X(v.location.x),yy=Y(v.location.y),[u,z]=pos[v.rule],active=focus===i;
+    const pt=v.focus_location??v.location;
+    const xx=X(pt.x),yy=Y(pt.y),[u,z]=pos[v.rule],active=focus===i;
     const col=active?'#ffbe72':'#ff8f75';
     p+='<circle cx="'+xx+'" cy="'+yy+'" r="18" fill="none" stroke="'+col+'" stroke-width="3"/>'+ln(xx,yy-18,u+70,z+9,col,1.8);
     p+=rect(u,z-26,151,40,active?'#864222':'#702e27',col,8)+text(u+75,z+2,(i+1)+'  '+titles[v.rule],'#fff5dc',21,'middle',600);
@@ -318,7 +319,8 @@ function action(id){
  if(id==='connect')return run('connect',{},'python -m dfm_agent mcp　·　initialize → tools/list',a=>{state.tools=a.data;state.scan=null;state.pick=-1;state.fix[0]=null});
  if(id==='scan0')return run('scan',{i:0},'MCP  tools/call　·　dfm_scan　·　case1_clearance　·　apply_fixes=false',a=>{state.scan=a.data;state.pick=0;state.fix[0]=null});
  if(id.startsWith('issue')){
-  state.pick=Number(id.slice(-1));const v=state.scan.issues[state.pick];paint();return log(v.rule+'　·　'+v.objects.join(' / ')+'　·　X '+v.location.x+' mm　Y '+v.location.y+' mm');
+  state.pick=Number(id.slice(-1));const v=state.scan.issues[state.pick],pt=v.focus_location??v.location;
+  paint();return log(v.rule+'　·　'+v.objects.join(' / ')+'　·　X '+pt.x+' mm　Y '+pt.y+' mm');
  }
  if(/^fix\d$/.test(id)){
   const i=Number(id.slice(-1));
