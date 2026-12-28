@@ -5,10 +5,12 @@
 
 ## 一、录制前 30 秒环境检查
 
+历史分支 `e7ab54b` 的 Windows 常规环境记录为 **977 collected**，其中 **975 passed, 2 skipped**。当前版本以录制时的实际输出为准，不沿用历史通过数。
+
 ```bash
 dfm-guard version                                # 预期 dfm-guard 0.8.0
 dfm-guard rules                                  # 15 条已注册内置规则（13 条工艺几何 + 2 条物理查表）
-pytest tests/ -q                                 # 历史证据分支 977 collected，展示时以实际运行结果为准
+pytest tests/ -q                                 # 展示时以实际运行结果为准
 node extensions/lceda-dfm-guard/scripts/build_eext.mjs   # 生成 dist/lceda-dfm-guard-0.8.0.eext
 dfm-guard serve                                  # 本地轻桥 127.0.0.1:18765（配合嘉立创 EDA 侧边栏）
 ```
