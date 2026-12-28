@@ -18,6 +18,8 @@ SCENARIOS = ((40, 30, 2, 60, (3, 2), (4, 3)),
              (50, 40, 2, 100, (2, 2), (5, 4)))
 FEES = ("fabrication_fen", "shipping_fen", "tax_fen", "other_fen", "stencil_fen")
 TEXT = ("board_revision", "supplier", "process", "delivery", "tax_basis")
+UNKNOWN = {"", "-", "—", "?", "n/a", "na", "none", "null", "unknown", "pending",
+           "unconfirmed", "tbd", "未知", "待定", "待核", "待确认", "未确认", "未提供", "不详"}
 
 
 def _positive(n):
@@ -60,7 +62,12 @@ def prepare(out):
     data = {"kind": "area_estimates_only", "limits": COST_DISCLAIMER,
             "assumptions": "零间距 V-CUT，四边各 5 mm，仅检查外形与板厚，未检查铜距。",
             "groups": estimates}
-    for name, obj in [("estimates", data), ("quotes.template", {"pairs": templates})]:
+    landed = [[dict(q, cut="vcut", rail_mm=5, spacing_mm=0, test_mode=None,
+                    delivered_qty=q["rows"] * q["columns"] * q["panels"],
+                    stencil_fen=None, surcharges_verified=False)
+               for q in pair] for pair in templates]
+    for name, obj in [("estimates", data), ("quotes.template", {"pairs": templates}),
+                      ("quotes.landed.template", {"pairs": landed})]:
         (out / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n",
                                          encoding="utf-8")
     return data
@@ -113,7 +120,8 @@ def _order(path, q, seen, *, bundle=None):
     gap, rail = q.get("spacing_mm", 0), q.get("rail_mm", 0 if cut == "single" else 5)
     require(cut in ("single", "vcut", "stamp") and type(gap) in (int, float)
             and (0 < gap < 475 if cut == "stamp" else gap == 0)
-            and rail == (0 if cut == "single" else 5), "分板方式、间距或工艺边无效")
+            and type(rail) in (int, float) and rail == (0 if cut == "single" else 5),
+            "分板方式、间距或工艺边无效")
     rows, cols = q.get("rows", 1), q.get("columns", 1)
     require(_positive(rows) and _positive(cols), "阵列无效")
     if bundle:
@@ -141,12 +149,14 @@ def _order(path, q, seen, *, bundle=None):
     require(type(q.get("surcharges_verified", False)) is bool, "附加费确认字段无效")
     sha, original = _receipt(path, q, seen)
     require(not legacy or sha, "旧模板需要报价凭据")
+    unknown_terms = [k for k in TEXT if q[k].strip().casefold() in UNKNOWN]
     amount = _amount(sum(q[k] for k in FEES if q.get(k) is not None), qty, delivered,
                      [k for k in FEES if q.get(k) is None],
-                     original and q.get("surcharges_verified") and test is not None)
+                     original and q.get("surcharges_verified") and test is not None and not unknown_terms)
     return dict(**amount, board_revision=q["board_revision"], test_mode=test, cut=cut,
                 panel_mm=panel, spacing_mm=gap, rail_mm=rail, rows=rows, columns=cols,
-                panels=n, evidence_sha256=sha)
+                panels=n, evidence_sha256=sha, unknown_terms=unknown_terms,
+                receipt_recognized=original, surcharges_verified=q.get("surcharges_verified", False))
 
 
 def _group(path, pair, seen):
@@ -182,22 +192,31 @@ def _group(path, pair, seen):
     require(a["requested_qty"] == b["requested_qty"], "需求片数不一致")
     require(multi or any(a[k] != b[k] for k in ("rows", "columns", "cut", "spacing_mm")), "阵列相同")
     totals = [p["known_subtotal_fen"] for p in (a, b)]
-    tier = VERIFIED if a["claim_tier"] == b["claim_tier"] == VERIFIED else PREQUOTE
+    same_qty = a["delivered_qty"] == b["delivered_qty"]
+    orders = parts + [b]
+    missing_terms = sorted({k for p in orders for k in p["unknown_terms"]})
+    tier = VERIFIED if same_qty and a["claim_tier"] == b["claim_tier"] == VERIFIED else PREQUOTE
     result = dict(mode="multi_bundle" if multi else "pair", board_revision=b["board_revision"],
                   date=first["date"], qty=a["requested_qty"], test_mode=b["test_mode"],
-                  same_delivery_qty=a["delivered_qty"] == b["delivered_qty"],
+                  same_delivery_qty=same_qty,
                   alternatives=[a, b], known_delta_fen=totals[0] - totals[1], claim_tier=tier,
-                  evidence_sha256=[p["evidence_sha256"] for p in parts + [b]], limits=[])
+                  evidence_sha256=[p["evidence_sha256"] for p in orders], limits=[])
     if multi:
         result.update(members=sorted(bundle), requested_sets=next(iter(bundle.values())),
                       delivered_sets=b["panels"])
-    if tier == PREQUOTE:
-        result["limits"].append("仅比较已知小计，未知费用未计入。缺少完整费用、独立凭据或工艺附加费确认。")
-    if not result["same_delivery_qty"]:
-        result["limits"].append("交付量不同，单价分别按需求和交付片数折算。")
+    if any(p["unknown_fees"] for p in orders):
+        result["limits"].append("仅比较已知小计，未知费用未计入。")
+    if missing_terms:
+        result["limits"].append("以下报价条件未确认，不能认定同条件到手价：" + "、".join(missing_terms))
+    if not all(p["receipt_recognized"] for p in orders):
+        result["limits"].append("缺少独立的 PDF、PNG 或 JPEG 原始凭据。")
+    if not all(p["surcharges_verified"] for p in orders):
+        result["limits"].append("未全部确认工艺附加费。")
+    if not same_qty:
+        result["limits"].append("交付量不同，已知小计之差不能当作等量节省，单价按需求和实际交付分别折算。")
     if b["test_mode"] is None:
         result["limits"].append("旧模板未声明测试口径，仅保留历史小计。")
-    if tier == VERIFIED or (set(first) == set(second) == LEGACY
+    if tier == VERIFIED or (same_qty and not missing_terms and set(first) == set(second) == LEGACY
                             and all(p["unknown_fees"] == ["stencil_fen"] for p in (a, b))):
         result.update(totals_fen=totals, delta_fen=totals[0] - totals[1],
                       delta_pct=round(100 * (totals[0] - totals[1]) / totals[0], 2))
@@ -210,6 +229,7 @@ def compare(path):
     require(isinstance(data["pairs"], list) and data["pairs"], "缺少报价组")
     seen = set()
     return {"kind": "submitted_quotes_pending_review",
+            "review": "程序只核对字段、文件头和摘要。凭据的金额、订单条件与真实性仍需人工核对。",
             "groups": [_group(path, pair, seen) for pair in data["pairs"]]}
 
 

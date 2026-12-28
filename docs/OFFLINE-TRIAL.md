@@ -39,13 +39,17 @@ python -B scripts/offline_demo.py --out out/try-01
 
 pricing/estimates.json 只估算板材费用。单价来自仓库内置参数。板厚假设 1.6 mm，零间距 V-CUT，四边各 5 mm。每种方案按面积先算总价，再四舍五入到分。暂不含工程费、税费、物流、实际阶梯价和特价框折扣，也未代替铜距检查。
 
-有授权的真实报价后，将 pricing/quotes.template.json 另存为 quotes.json。每组填两张独立凭据。两边应有相同板版次、报价方、日期、尺寸、片数、层数、板厚、工艺、配送和计税口径。日期用 YYYY-MM-DD。工艺写明材料、铜厚、表面处理、阻焊及分板方式。金额均为人民币整数分，制作费、运费、税额、其他费用相加。含税价中已计入的税不要重复添加。evidence 填与 quotes.json 同目录下的相对路径 path 和原始字节 sha256。
+有授权的真实报价后，将 `pricing/quotes.landed.template.json` 另存为 `quotes.json`。也可用 `python -B scripts/compare_quotes.py --prepare out/pricing` 在新目录生成模板。每组填两张独立凭据。两边应有相同板版次、报价方、日期、尺寸、片数、层数、板厚、加工工艺、配送和计税口径。日期用 YYYY-MM-DD。工艺写明材料、铜厚、表面处理和阻焊。分板方式单独填 `cut`。金额均为人民币整数分，合计制作费、运费、税额、其他费用和钢网费。含税价中已计入的税不要重复添加。evidence 填相对路径 path 和原始字节 sha256，凭据留在本机。
 
 ```sh
 python -B scripts/compare_quotes.py --quotes out/try-01/pricing/quotes.json
 ```
 
-旧模板仍可用于历史小计。新记录在每笔订单增加 `test_mode`（full 或 sampling）、`stencil_fen`、`surcharges_verified` 和 `cut`。单板 single 为 1×1、无边，张数等于需求。vcut 零间距，stamp 另填正数 `spacing_mm`，两种拼板四边各 5 mm。保留 `qty` 或使用 `requested_qty`，实际交付按张数和拼数验证。单价按需求和交付分别四舍五入到分。不同测试方式拒比。除制作费外的未知费用逐项填 null。仅全部已知、工艺附加费已确认且有独立带摘要的 PDF、PNG 或 JPEG 凭据才标为 verified_landed_quote。工具只核对文件头与哈希，仍需人工审核报价内容。其余只比较已知小计，不代表成交价。
+旧模板 `quotes.template.json` 仍可用于历史小计。新模板需填写 `test_mode`（full 或 sampling），两笔测试方式不同会拒绝比较。单板 single 为 1×1、无边，张数等于需求。vcut 零间距，stamp 另填正数 `spacing_mm`，两种拼板四边各 5 mm。保留 `qty` 或使用 `requested_qty`，交付数量 `delivered_qty` 须与张数乘拼数一致。
+
+除制作费外的未知费用逐项填 `null`，确认为零才填 0。只有同量交付、报价条件明确、费用齐全、工艺附加费已确认（`surcharges_verified`）且每笔都有独立带摘要的 PDF、PNG 或 JPEG 凭据，整组才标为 `verified_landed_quote`。工具只检查字段、文件头与哈希，凭据内容仍须人工审核。
+
+例如需求 100 片，单板交 100 片，六拼交 20 张即 120 片。此时 `same_delivery_qty` 为 false，`known_delta_fen` 只记录两笔小计的差，整组不输出等量价差 `delta_fen` 或节省比例 `delta_pct`。可分别查看按需求和实际交付折算的单价。
 
 三板混拼在 pairs 中放入对象，设 `mode=multi_bundle`，`singles` 为独立单板订单数组，`members` 为每套各一片的版次名称数组，`merged` 为整拼订单。每种单板需求均为套数，整拼需求为套数乘版次数，张数为交付套数，宽高填含边外形，行列均为 1。应填写实际报价工艺，分板建议不能替代工艺确认。案例 C 参数抄录可用 `python scripts/compare_quotes.py --observations quote-observations.json` 只读核算。
 
