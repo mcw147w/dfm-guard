@@ -20,7 +20,7 @@
 
 ### 在本机打开工作台
 
-**Windows 快捷入口**　完整解压后，双击根目录的 `Start-DFM-Guard.cmd`。源码版需要 Python 3.10+ 和 PyYAML 6+。启动器优先使用项目的 `.venv`，不会替你安装依赖。
+**Windows 快捷入口**　完整解压后，双击根目录的 `Start-DFM-Guard.cmd`。源码版需要 Python 3.10+ 和 PyYAML 6+，优先使用已有的 `.venv`。[Windows x64 便携包](docs/WORKBENCH-WINDOWS.md)可从指定提交制作，内含隔离的 Python 运行时。两种入口都不会替你安装软件。
 
 第一次安装源码时，在终端执行以下命令。浏览器将打开本地页面。三组公开样例随仓库提供，无需上传自己的工程。要写回 C 板还需指定样板和官方 CLI。
 

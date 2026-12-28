@@ -2,6 +2,11 @@
 setlocal
 pushd "%~dp0" || exit /b 1
 if not exist "scripts\screen_demo\client.py" goto incomplete
+if exist "runtime\python.exe" (
+    "runtime\python.exe" -B -X utf8 scripts\screen_demo\client.py
+    goto done
+)
+if exist "WORKBENCH.json" goto incomplete
 if exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\python.exe" -B -X utf8 scripts\screen_demo\client.py
     goto done

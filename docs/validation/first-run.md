@@ -4,6 +4,7 @@
 
 ## 选择一个入口
 
+- **Windows 便携工作台**　拿到带 `WORKBENCH.json` 的便携包后，完整解压，双击 `Start-DFM-Guard.cmd`。无需安装 Python。按[便携版说明](../WORKBENCH-WINDOWS.md)试用，记录保存结果里的 `source_commit`。
 - **本地工作台**　按[首页](../../README.md)安装源码并运行 `python scripts/screen_demo/client.py`。浏览器访问本机随机端口。在「投板预检」连接 MCP，扫描样板 01，点一条提示查看位置，再做内存修复并复扫。进入「三例对照」，对 02 和 03 分别复扫。切到「阴阳拼板」，把需求从 30 改为 31，观察余量。用完在终端按 Ctrl+C 退出。
 - **Windows 离线命令行**　按[离线试用说明](../OFFLINE-TRIAL.md)使用指定版本。不要混装两个版本。按包内任务单生成报告，旧版 rev2 无需执行主分支的阴阳拼加测。
 

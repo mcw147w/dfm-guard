@@ -22,7 +22,7 @@ function saveResults(){
  }).filter(Boolean);
  const g=state.plan?.data,r=state.review;
  const result={
-  kind:'dfm-guard-public-workbench',engine:data.engine,exported_at:new Date().toISOString(),
+  kind:'dfm-guard-public-workbench',engine:data.engine,source_commit:data.revision||null,exported_at:new Date().toISOString(),
   scope:'公开样例本次运行结果，不含历史模型、价格记录或制造终审。null 表示尚未执行或已失效。',
   input_sha256:data.hashes,scan_01:state.scan,fixes,
   plan:g?{quantity:g.quantity,width_mm:g.panel_w,height_mm:g.panel_h,axis:g.symmetry_axis}:null,
@@ -57,7 +57,7 @@ function log(text,color='ok',duration=''){
 }
 function paint(){
  $('nav').innerHTML=names.map((t,i)=>b('nav'+i,'<b>0'+(i+1)+'</b>'+t,'navbutton '+(state.stage===i?'active':''))).join('');
- $('dot').className=state.tools.length?'on':'';$('hosttext').textContent=state.tools.length?'MCP 已列出 '+state.tools.length+' 个工具':'本机离线 · '+data.engine;
+ $('dot').className=state.tools.length?'on':'';$('hosttext').textContent=state.tools.length?'MCP 已列出 '+state.tools.length+' 个工具':'本机离线 · '+(data.revision?.slice(0,7)||data.engine);
  $('nav'+state.stage).setAttribute('aria-current','page');
  [scanner,compare,plan,review,render,scores,prices][state.stage]();
  syncSave();

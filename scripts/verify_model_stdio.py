@@ -6,21 +6,19 @@ Never dispatch a model-selected path or a write operation. Replay is offline.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import json
-import os
+import math
 from pathlib import Path
-import subprocess
-import sys
 import time
 
 from dfm_evidence import ROOT, digest, fingerprint, read_json, require, token, unique
-from model_trial import CASES, response_choice
+from local_stdio import CASES, FIELDS, PUBLIC, arguments, rpc
+from model_trial import response_choice
 from run_model_trial import _post, guard
 
-FIELDS = ("total", "fatal", "cost", "delay")
 DETAILS = ("rule", "severity", "measured", "limit", "fix_hint")
-PUBLIC = {case: f"cases/{case}/extracted.json" for case in CASES}
 
 
 def obj(props):
@@ -31,35 +29,6 @@ ROW = obj({k: {"type": ["number", "null"] if k in ("measured", "limit") else "st
            for k in DETAILS})
 ANSWER = obj({**{k: {"type": "integer", "minimum": 0} for k in FIELDS},
               "issues": {"type": "array", "items": ROW}})
-
-
-def rpc(tool=None, arguments=None):
-    """Fresh stdio connection with initialization and tool discovery, never a network MCP server."""
-    requests = [
-        dict(id=1, method="initialize", params={"protocolVersion": "2024-11-05", "capabilities": {},
-             "clientInfo": {"name": "dfm-guard-local-trial", "version": "1"}}),
-        dict(method="notifications/initialized", params={}),
-        dict(id=2, method="tools/list", params={}),
-    ]
-    if tool:
-        requests.append(dict(id=3, method="tools/call", params={"name": tool, "arguments": arguments}))
-    wire = "".join(json.dumps({"jsonrpc": "2.0", **r}, ensure_ascii=False) + "\n" for r in requests)
-    p = subprocess.run([sys.executable, "-B", "-m", "dfm_agent", "mcp"], cwd=ROOT,
-                       env={**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"},
-                       input=wire.encode(), capture_output=True, timeout=30, check=True)
-    replies = [json.loads(x, object_pairs_hook=unique) for x in p.stdout.splitlines() if x]
-    require([r["id"] for r in replies] == ([1, 2, 3] if tool else [1, 2]), "invalid MCP sequence")
-    tools = {t["name"]: t for t in replies[1]["result"]["tools"]}
-    if not tool:
-        return tools
-    result = replies[2]["result"]
-    if result.get("isError"):
-        raise ValueError(result["content"][0]["text"])
-    return json.loads(result["content"][0]["text"], object_pairs_hook=unique)
-
-
-def arguments(case):
-    return dict(geometry_path=PUBLIC[case], profile="jlc_default", apply_fixes=True)
 
 
 def prompt(model, case, spec):
@@ -114,13 +83,16 @@ def verdict(answer, ref):
     if not exact:
         return "counts"
     rows = answer["issues"]
+    def valid_number(n):
+        return n is None or type(n) is int or (type(n) is float and math.isfinite(n))
     if not isinstance(rows, list) or any(not isinstance(r, dict) or set(r) != set(DETAILS)
-                                         or any(isinstance(r[k], bool) for k in ("measured", "limit"))
-                                         or not isinstance(r["rule"], str) for r in rows):
+                                         or any(not valid_number(r[k]) for k in ("measured", "limit"))
+                                         or any(not isinstance(r[k], str) for k in ("rule", "severity", "fix_hint"))
+                                         for r in rows):
         return "details"
-    def ordered(x):
-        return sorted(x, key=lambda r: r["rule"])
-    return "pass" if ordered(rows) == ordered(ref["issues"]) else "details"
+    def issues(items):
+        return Counter(tuple(r[k] for k in DETAILS) for r in items)
+    return "pass" if issues(rows) == issues(ref["issues"]) else "details"
 
 
 def evaluate(case, model, spec, exchanges, send=None):

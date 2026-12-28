@@ -9,8 +9,8 @@ from dfm_evidence import (ROOT, RULES, checked, digest, fingerprint, keys, proof
                           require, timestamp, token)
 from dfm_agent import __version__, load_config
 from dfm_agent.mcp_server import handle_request
+from local_stdio import CASES
 
-CASES = ("case1_clearance", "case2_mask", "case3_baseline")
 MODES = ("without_tool", "with_tool")
 COUNTS = ("fatal", "applied", "after_fatal", "after_total")
 ANSWER_FAILURES = ("truncated", "empty_answer", "incomplete_answer", "invalid_answer")

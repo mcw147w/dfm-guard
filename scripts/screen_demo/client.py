@@ -15,7 +15,7 @@ try:
 except ImportError as exc:
     raise SystemExit("缺少 PyYAML。请完整解压离线工作台，或在源码目录用当前 Python 执行 "
                      "python -m pip install -e .") from exc
-import verify_model_stdio as v
+import local_stdio as v
 from dfm_agent import __version__
 from dfm_agent.scanner import available_rules
 from dfm_agent.config import load_config
@@ -33,6 +33,14 @@ class Demo:
         self.cases=list(v.CASES)
         self.snapshots={c:ROOT/v.PUBLIC[c] for c in self.cases}
         self.hashes={c:sha(p) for c,p in self.snapshots.items()}
+        manifest=ROOT/'WORKBENCH.json'
+        revision=None
+        if manifest.is_file():
+            bundle=load(manifest)
+            revision=bundle['commit']
+            for c,p in self.snapshots.items():
+                if self.hashes[c]!=bundle['sha256'][v.PUBLIC[c]]:
+                    raise ValueError('公开样例与便携包清单不一致，请重新完整解压。')
         self.cam=load(RENDER/'cam-evidence.json')
         self.source=self.cam['c100']['input_sha256']
         self.cboard=self.cpcb=None
@@ -47,14 +55,14 @@ class Demo:
             for image in ['canvas','preview']:
                 if sha(RENDER/(prefix+image+'.png'))!=record[image+'_sha256']:
                     raise ValueError('原图与 CAM 摘要不一致')
-        self.versions=dict(engine=__version__,rules=len(available_rules(load_config(profile='jlc_default'))),
+        self.versions=dict(engine=__version__,revision=revision,rules=len(available_rules(load_config(profile='jlc_default'))),
                            hashes=self.hashes,source=self.source,can_write=self.cboard is not None)
     def settings(self):
         return dict(self.versions,cases=self.cases,geometry=[load(p) for p in self.snapshots.values()],
                     scores=load(RENDER.parent/'model-results.json'),cam=self.cam,
                     prices=load(RENDER.parent/'prequotes-20261224.json'))
     def cli(self,folder,*args):
-        cmd=[sys.executable,'-B','-m','dfm_agent',*args]
+        cmd=[sys.executable,'-B','-X','utf8','-m','dfm_agent',*args]
         r=subprocess.run(cmd,cwd=folder,env={**os.environ,'PYTHONUTF8':'1','PYTHONPATH':str(ROOT/'src')},
                          capture_output=True,timeout=135)
         (folder/'stdout.txt').write_bytes(r.stdout)
