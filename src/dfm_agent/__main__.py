@@ -1517,6 +1517,10 @@ def cmd_panelize(args: argparse.Namespace) -> int:
 
     if getattr(args, "auto_safe", False) and top_plans:
         top1 = top_plans[0]
+        if not top1.dfm_safe and any(getattr(args, key, None)
+                                     for key in ("dxf", "gerber", "drill", "pack_zip", "generate")):
+            print("未找到通过拼板安全检查的候选，已停止导出。请先查看预览和工艺风险。", file=sys.stderr)
+            return 1
         if top1.packing is not None and top1.spec is not None:
             spec = top1.spec
             result = top1.packing

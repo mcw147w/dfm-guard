@@ -604,6 +604,8 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     result, dfm_chk = _checked_grid(bw, bh, spec, geo, cfg, args)
     top_plans = recommend_panel_plans(
         bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
+        vcut_clearance=float(cfg.get("vcut_clearance_mm", 0.4)),
+        route_clearance=float(cfg.get("min_board_edge_margin_mm", 0.2)),
         layers=layers, thickness_mm=thickness_mm, cfg=cfg,
     )
     cost = panel_cost(result, bw, bh, max(1, qty), spec, price) if result.ok else None

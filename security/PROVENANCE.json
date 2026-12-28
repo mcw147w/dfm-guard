@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 86,
-  "root_sha256": "f81d87d01fec76441b1c43c9b24b330dba572787d90141f6b126c28000c3e73c",
+  "root_sha256": "b88184be5bae02a76791947213d5d86594c9f5c9d1c5183ff959e025eabc47f5",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -139,8 +139,8 @@
     },
     {
       "path": "src/dfm_agent/__main__.py",
-      "sha256": "045e0bdd3ac56a9d615a00b6d5e4352261cb390f952a830eb00e0347eb64bdaf",
-      "bytes_lf": 97434
+      "sha256": "9c98aa098c260af24da62b91cf10f96ce05e0f773d7b6bb69a79453daca185a2",
+      "bytes_lf": 97756
     },
     {
       "path": "src/dfm_agent/_bundled/cases/case1_clearance/extracted.json",
@@ -219,8 +219,8 @@
     },
     {
       "path": "src/dfm_agent/cad_export.py",
-      "sha256": "8b4ecc285ec9a7590cf47205073f435c6527b964e0025ee9d5143d6abdbfa9cb",
-      "bytes_lf": 32816
+      "sha256": "ec2d162768236bfa41292f9f3085e3ea49afb2ccbe87dc31753951ad18676168",
+      "bytes_lf": 32511
     },
     {
       "path": "src/dfm_agent/clustering.py",
@@ -294,8 +294,8 @@
     },
     {
       "path": "src/dfm_agent/mcp_server.py",
-      "sha256": "95ddedebc56a41082c92070c314e1fc659cbc699dd9451b8aa3e016311fc0c57",
-      "bytes_lf": 56784
+      "sha256": "98998da265ee107d8757a18d7233204fe873ec7e90e03a42332dae865bba1246",
+      "bytes_lf": 56922
     },
     {
       "path": "src/dfm_agent/models.py",
@@ -319,8 +319,8 @@
     },
     {
       "path": "src/dfm_agent/panel_guide.py",
-      "sha256": "dfd935a5fc933465c125f2543246c457a4762b94cd6563f474992f95902396f6",
-      "bytes_lf": 10743
+      "sha256": "aff6503d2eac7094bae20489a23d26aaf905008949947abedcf1627941b408d0",
+      "bytes_lf": 10712
     },
     {
       "path": "src/dfm_agent/panel_project.py",
@@ -329,8 +329,8 @@
     },
     {
       "path": "src/dfm_agent/panelize.py",
-      "sha256": "e9e589f555502dfa78a63ce2e5c3b4e3ad15d6d852e0453e4490e22f07be8c9a",
-      "bytes_lf": 61563
+      "sha256": "f411599c7e763f1081201f5e0e77d21a5107bcc3f0fb8a6fe0d0801396dc9265",
+      "bytes_lf": 64376
     },
     {
       "path": "src/dfm_agent/pipeline.py",
@@ -349,8 +349,8 @@
     },
     {
       "path": "src/dfm_agent/reporter.py",
-      "sha256": "274265c16ed318f3537d0fc5307dc40ede3861fe795a744512e2106d9706fe8c",
-      "bytes_lf": 43728
+      "sha256": "3b7c9f3d92e170ed03fdb8d1dfaf1d8146fabd73abf5a7725d35201b51298173",
+      "bytes_lf": 43891
     },
     {
       "path": "src/dfm_agent/rules/__init__.py",

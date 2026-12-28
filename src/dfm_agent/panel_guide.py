@@ -85,7 +85,7 @@ def audit_panel(w, h, spec, pack, dfm, facts=None, *, mirrored=False):
     short, long = sorted((pack.panel_w, pack.panel_h))
     rail = spec.rail
     rotations = {r.rotated for r in pack.rows}
-    grid = len({(r.count, r.board_w) for r in pack.rows}) == 1
+    grid = pack.aligned_columns
     add("小板拼版", verdict(pack.total > 1, "advice") if min(w, h) < 30 else "na",
         f"单板短边 {min(w,h):g} mm，整拼 {pack.total} 片。短边不足 30 mm 时建议拼板。")
     eligible = f.get("vcut_eligible")

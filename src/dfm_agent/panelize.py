@@ -97,8 +97,10 @@ class PanelSpec:
         """检查规格自身是否合法，返回问题列表（支持通过 cfg 读取工艺边与间距阈值）。"""
         min_spacing = float(cfg.get("min_panel_spacing_mm", 1.6)) if cfg else 1.6
         problems = []
-        if self.max_w <= 0 or self.max_h <= 0:
-            problems.append("拼板最大尺寸必须为正")
+        if any(not math.isfinite(x) or x <= 0 for x in (self.max_w, self.max_h)):
+            problems.append("拼板最大尺寸必须为正有限数值")
+        if not math.isfinite(self.spacing) or self.spacing < 0:
+            problems.append("单板间距必须为非负有限数值")
         try:
             require_panel_rail(self.rail, cfg, for_smt=for_smt)
         except ValueError as exc:
@@ -145,28 +147,44 @@ class PackingResult:
     def max_cols(self) -> int:
         return max((r.count for r in self.rows), default=0)
 
+    @property
+    def aligned_columns(self) -> bool:
+        """统一列距和列数才允许把纵向 V 割线贯穿整拼。"""
+        return len({(r.count, r.board_w) for r in self.rows}) <= 1
+
+
+_MAX_SLOTS = 100_000
+
+
+def _valid_grid(board_w: float, board_h: float, spec: PanelSpec) -> bool:
+    sizes = (board_w, board_h, spec.max_w, spec.max_h)
+    return (all(math.isfinite(x) and x > 0 for x in sizes)
+            and all(math.isfinite(x) and x >= 0 for x in (spec.rail, spec.spacing)))
+
 
 def _row_capacity(usable_w: float, board_w: float, spacing: float) -> int:
     """一行能放几块（给定单块宽度）。"""
     if board_w <= 0:
         return 0
     # 仅相邻板之间需要间距。容纳毫米换算和边界相减产生的浮点舍入误差。
-    n = math.floor((usable_w + spacing + 1e-9) / (board_w + spacing))
+    ratio = (usable_w + spacing + 1e-9) / (board_w + spacing)
+    if not math.isfinite(ratio):
+        return _MAX_SLOTS + 1 if ratio > 0 else 0
+    n = math.floor(ratio)
     return max(0, n)
 
 
 def solve_grid(board_w: float, board_h: float, spec: PanelSpec) -> PackingResult:
     """求最优行式网格排布。
 
-    思路：枚举「旋转行数 a」与「未旋转行数 b」的所有组合，
-    对每种组合算能放多少行、每行几块，取总数最大者。
-    因为行式布局的搜索空间是二维整数，枚举是**精确最优**。
+    枚举未旋转行数 a，剩余空间填入最多的旋转行 b。
+    仅为最终方案创建行对象，片数相同时保留最先找到的方案。
 
     行高约束：
       a * board_h + b * board_w + (a+b-1) * spacing <= usable_h
     """
-    if board_w <= 0 or board_h <= 0:
-        return PackingResult(ok=False, reason="单板尺寸非法")
+    if not _valid_grid(board_w, board_h, spec):
+        return PackingResult(ok=False, reason="单板与拼板尺寸须为正数，间距与工艺边须为非负有限数值")
 
     # 可用区（扣掉两侧工艺边）
     usable_w = spec.max_w - 2 * spec.rail
@@ -190,10 +208,13 @@ def solve_grid(board_w: float, board_h: float, spec: PanelSpec) -> PackingResult
                    f"{board_w:.1f}×{board_h:.1f}mm",
         )
 
-    best = None  # (total, rows)
+    best = None  # (total, unrotated_rows, rotated_rows)
     max_a = _row_capacity(usable_h, board_h, spec.spacing) if cols_n else 0
+    max_b = _row_capacity(usable_h, board_w, spec.spacing) if cols_r else 0
+    if max(max_a * cols_n, max_b * cols_r) > _MAX_SLOTS:
+        return PackingResult(ok=False, reason="拼板板位超过 100000，请核实尺寸单位")
 
-    for a in range(0, max_a + 1):
+    for a in (range(max_a + 1) if max_b else (max_a,)):
         # 只在追加旋转行时才需要分隔间距，最后一行贴边仍是有效排布。
         remain = usable_h - a * (board_h + spec.spacing)
         b = _row_capacity(remain, board_w, spec.spacing) if cols_r else 0
@@ -202,14 +223,7 @@ def solve_grid(board_w: float, board_h: float, spec: PanelSpec) -> PackingResult
         if total <= 0:
             continue
         if best is None or total > best[0]:
-            rows = []
-            for _ in range(a):
-                rows.append(Row(rotated=False, count=cols_n,
-                                board_w=board_w, board_h=board_h))
-            for _ in range(b):
-                rows.append(Row(rotated=True, count=cols_r,
-                                board_w=board_h, board_h=board_w))
-            best = (total, rows)
+            best = (total, a, b)
 
     if best is None:
         # 给出更具体的失败原因
@@ -224,7 +238,11 @@ def solve_grid(board_w: float, board_h: float, spec: PanelSpec) -> PackingResult
             )
         return PackingResult(ok=False, reason="未找到可行排布")
 
-    total, rows = best
+    total, a, b = best
+    if total > _MAX_SLOTS:
+        return PackingResult(ok=False, reason="拼板板位超过 100000，请核实尺寸单位")
+    rows = [Row(rotated=False, count=cols_n, board_w=board_w, board_h=board_h) for _ in range(a)]
+    rows.extend(Row(rotated=True, count=cols_r, board_w=board_h, board_h=board_w) for _ in range(b))
     # 计算实际拼板尺寸
     inner_w = max(
         (r.count * r.board_w + max(0, r.count - 1) * spec.spacing)
@@ -300,7 +318,8 @@ def solve_for_qty(board_w: float, board_h: float, need_qty: int,
     """
     if price_per_m2 is None:
         price_per_m2 = default_price_per_m2(layers)
-    if board_w <= 0 or board_h <= 0 or need_qty <= 0:
+    if (not _valid_grid(board_w, board_h, spec) or type(need_qty) is not int or need_qty <= 0
+            or not math.isfinite(price_per_m2) or price_per_m2 < 0):
         return None
 
     usable_w = spec.max_w - 2 * spec.rail
@@ -317,12 +336,12 @@ def solve_for_qty(board_w: float, board_h: float, need_qty: int,
         max_r = _row_capacity(usable_h, bh, spec.spacing)
         if max_c <= 0 or max_r <= 0:
             continue
-        for r in range(1, max_r + 1):
-            for c in range(1, max_c + 1):
+        # 固定行数后，第一张已能交足的阵列再加列，只会增加面积和余量。
+        for r in range(1, min(max_r, need_qty, _MAX_SLOTS) + 1):
+            last_col = min(max_c, (need_qty + r - 1) // r, _MAX_SLOTS // r)
+            for c in range(1, last_col + 1):
                 per = r * c
-                if per <= 0:
-                    continue
-                panels = math.ceil(need_qty / per)
+                panels = (need_qty + per - 1) // per
                 produced = panels * per
                 surplus = produced - need_qty
                 # 余量太多的方案不要（除非没有别的选择）
@@ -410,8 +429,8 @@ def vcut_plan(result: PackingResult, board_w: float, board_h: float,
     """
     if not result.ok or result.total <= 1:
         return []
-    if spec.cut != CutType.VCUT:
-        return []   # 邮票孔模式不产生 V-CUT
+    if spec.cut != CutType.VCUT or spec.spacing != 0 or not result.aligned_columns:
+        return []
 
     lines: list[VcutLine] = []
     # 从工艺边之后开始
@@ -447,11 +466,11 @@ def panel_cost(result: PackingResult, board_w: float, board_h: float,
         price_per_m2 = default_price_per_m2(layers)
     if not result.ok or result.total <= 0:
         return {"ok": False, "reason": result.reason}
-    if need_qty <= 0:
+    if type(need_qty) is not int or need_qty <= 0:
         return {"ok": False, "reason": f"需求片数 need_qty 必须 >= 1（收到 {need_qty}）"}
 
     per_panel = result.total
-    panels_needed = math.ceil(need_qty / per_panel)
+    panels_needed = (need_qty + per_panel - 1) // per_panel
     total_board_area = need_qty * board_w * board_h / 1e6      # m²
     total_panel_area = panels_needed * result.panel_w * result.panel_h / 1e6
 
@@ -764,6 +783,7 @@ def check_panel_dfm(
 
     size_issues: list[str] = []
     vcut_size_ok = True
+    vcut_lines_ok = True
     rail_limit = min_rail_mm(cfg)
     if 0 < float(spec.rail) < rail_limit - 1e-9:
         vcut_size_ok = False
@@ -772,6 +792,9 @@ def check_panel_dfm(
             f"（建议 ≥ {min_rail_mm(cfg, for_smt=True)}mm 兼顾 SMT 导轨夹持）"
         )
     if result is not None and result.ok and result.total > 1:
+        if spec.cut == CutType.VCUT and (not result.aligned_columns or spec.spacing != 0):
+            vcut_lines_ok = False
+            size_issues.append("V-CUT 要求各行列线对齐且间距为零，请改为统一阵列或邮票孔")
         if (result.panel_w < spec.vcut_min_panel - 1e-9
                 or result.panel_h < spec.vcut_min_panel - 1e-9):
             vcut_size_ok = False
@@ -834,6 +857,7 @@ def check_panel_dfm(
         and (len(vcut_hits) == 0)
         and (len(cast_vcut_hits) == 0)
         and vcut_size_ok
+        and vcut_lines_ok
         and not thin_vcut
     )
 
@@ -847,6 +871,8 @@ def check_panel_dfm(
         )
     elif not vcut_safe:
         recommended_cut = "stamp"
+        if not vcut_lines_ok:
+            notes.append("当前排布没有连续贯穿的零间距 V-CUT 刀路，请按同向阵列重新排布或改用邮票孔。")
         if thin_vcut:
             notes.append(
                 f"板厚 {float(thickness_mm):.2f}mm < 嘉立创 V-CUT 最小板厚 0.60mm，"
@@ -975,13 +1001,15 @@ def _make_uniform_packing(
     cols_n: int,
     rotated: bool,
     spec: PanelSpec,
+    *,
+    include_rows: bool = True,
 ) -> PackingResult:
     bw = board_h if rotated else board_w
     bh = board_w if rotated else board_h
     rows = [
         Row(rotated=rotated, count=cols_n, board_w=bw, board_h=bh)
         for _ in range(rows_n)
-    ]
+    ] if include_rows else []
     total = rows_n * cols_n
     inner_w = cols_n * bw + max(0, cols_n - 1) * spec.spacing
     inner_h = rows_n * bh + max(0, rows_n - 1) * spec.spacing
@@ -1014,6 +1042,8 @@ def _eval_plan_safety(
         if has_vcut_edge_conflict:
             issues.append("单板边缘 <0.40mm 铜皮/焊盘或板厚 <0.60mm，V-CUT 风险高")
         if packing.total > 1:
+            if not packing.aligned_columns or plan_spec.spacing != 0:
+                issues.append("V-CUT 要求各行列线对齐且间距为零")
             if (packing.panel_w < plan_spec.vcut_min_panel - 1e-9
                     or packing.panel_h < plan_spec.vcut_min_panel - 1e-9):
                 issues.append(
@@ -1047,7 +1077,7 @@ def _pack_to_option(
     if not packing.ok or packing.total <= 0:
         return None
     per = packing.total
-    panels = math.ceil(eval_qty / per)
+    panels = (eval_qty + per - 1) // per
     produced = panels * per
     surplus = produced - eval_qty
     area_m2 = panels * packing.panel_w * packing.panel_h / 1e6
@@ -1111,8 +1141,8 @@ def _solve_qty_safe(
     if usable_w <= 0 or usable_h <= 0 or need_qty <= 0:
         return None
 
-    best_safe: tuple[tuple[float, int, float], PackingResult] | None = None
-    best_any: tuple[tuple[float, int, float], PackingResult] | None = None
+    best_safe: tuple[tuple[float, int, float], int, int, bool] | None = None
+    best_any: tuple[tuple[float, int, float], int, int, bool] | None = None
 
     for rotated in ((False, True) if plan_spec.allow_rotate else (False,)):
         bw = board_h if rotated else board_w
@@ -1121,30 +1151,32 @@ def _solve_qty_safe(
         max_r = _row_capacity(usable_h, bh, plan_spec.spacing)
         if max_c <= 0 or max_r <= 0:
             continue
-        for r in range(1, max_r + 1):
-            for c in range(1, max_c + 1):
+        for r in range(1, min(max_r, _MAX_SLOTS) + 1):
+            for c in range(1, min(max_c, _MAX_SLOTS // r) + 1):
                 per = r * c
-                panels = math.ceil(need_qty / per)
+                panels = (need_qty + per - 1) // per
                 produced = panels * per
                 surplus = produced - need_qty
                 if surplus > need_qty * max_surplus_ratio and need_qty >= per:
                     continue
-                pk = _make_uniform_packing(board_w, board_h, r, c, rotated, plan_spec)
+                pk = _make_uniform_packing(board_w, board_h, r, c, rotated, plan_spec, include_rows=False)
                 cost = round((panels * pk.panel_w * pk.panel_h / 1e6) * price_per_m2, 2)
                 key = (cost, surplus, -pk.utilization)
+                if best_safe is not None and key >= best_safe[0]:
+                    continue
                 safe, _ = _eval_plan_safety(
                     pk, plan_spec, has_route_conflict, has_vcut_edge_conflict,
                 )
                 if best_any is None or key < best_any[0]:
-                    best_any = (key, pk)
+                    best_any = (key, r, c, rotated)
                 if safe and (best_safe is None or key < best_safe[0]):
-                    best_safe = (key, pk)
+                    best_safe = (key, r, c, rotated)
 
-    if best_safe is not None:
-        return best_safe[1]
-    if best_any is not None:
-        return best_any[1]
-    return None
+    winner = best_safe or best_any
+    if winner is None:
+        return None
+    _, r, c, rotated = winner
+    return _make_uniform_packing(board_w, board_h, r, c, rotated, plan_spec)
 
 
 def recommend_panel_plans(
@@ -1175,7 +1207,8 @@ def recommend_panel_plans(
     """
     if price_per_m2 is None:
         price_per_m2 = default_price_per_m2(layers)
-    if board_w <= 0 or board_h <= 0 or top_k <= 0:
+    if (not _valid_grid(board_w, board_h, spec) or top_k <= 0 or type(need_qty) is not int
+            or need_qty < 0 or not math.isfinite(price_per_m2) or price_per_m2 < 0):
         return []
 
     require_panel_rail(spec.rail, cfg, preview=True)
@@ -1333,6 +1366,15 @@ def recommend_panel_plans(
             if opt_uni is not None:
                 raw_options.append(opt_uni)
 
+    # 超过板厚对应的设备上限时，即使面积报价更低，也不能列为安全候选。
+    if thickness_mm is not None and thickness_mm > 0:
+        from .multi_panel import thickness_max_panel_mm
+        size_limit = thickness_max_panel_mm(thickness_mm)
+        for opt in raw_options:
+            if opt.per_panel > 1 and max(opt.panel_w, opt.panel_h) > size_limit + 1e-9:
+                opt.dfm_safe = False
+                opt.dfm_issues.append(f"板厚 {thickness_mm:g}mm 的拼板最大边长为 {size_limit:g}mm，当前外形超限")
+
     # ---- 去重并合并标签 ----
     dedup: dict[tuple, PanelPlanOption] = {}
     for opt in raw_options:
@@ -1382,7 +1424,7 @@ def recommend_panel_plans(
     min_total_cost = min(o.total_cost_cny for o in selected) if selected else 0.0
     for idx, opt in enumerate(selected):
         reasons: list[str] = []
-        if idx == 0:
+        if idx == 0 and opt.dfm_safe:
             opt.recommended = True
             if opt.dfm_safe and has_vcut_edge_conflict and opt.cut == "stamp":
                 reasons.append("自动切换邮票孔规避板边 <0.40mm 切伤风险")
@@ -1395,17 +1437,15 @@ def recommend_panel_plans(
                     )
                 else:
                     reasons.append(
-                        f"满足 {need_qty} 片需求（面积料费估算 ¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片；实际可享 100×100 特价档，注意多子板拼板费规则）"
+                        f"满足 {need_qty} 片需求（面积料费估算 ¥{opt.total_cost_cny:.2f}，余 {opt.surplus} 片），实际价格与拼板费需另核"
                     )
             else:
                 reasons.append(f"材料利用率 {opt.utilization * 100:.1f}%")
-            if not opt.dfm_safe and opt.dfm_issues:
-                reasons.append(f"注意：{opt.dfm_issues[0]}")
         else:
             if opt.within_100x100:
                 reasons.append("满足 <=100×100mm 打样尺寸上限")
             if opt.cut == "stamp" and spec.cut == CutType.VCUT:
-                reasons.append("邮票孔 1.6mm 间距，适合板边有悬挑接口或敏感铜皮")
+                reasons.append(f"邮票孔间距 {opt.spacing_mm:g}mm，需核对悬挑接口与敏感铜皮")
             if "高利用率" in opt.tags:
                 reasons.append(f"单板装载 {opt.per_panel} 片/板（利用率 {opt.utilization * 100:.1f}%）")
             if "统一0°极性" in opt.tags and not opt.rotated and not opt.mixed_rotation:

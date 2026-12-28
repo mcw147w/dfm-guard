@@ -420,21 +420,19 @@ def export_panel_dxf(res: PackingResult, spec: PanelSpec) -> str:
     lines = _dxf_header_and_layers(layers_spec)
     lines.extend(_dxf_rect("OUTLINE", 0.0, 0.0, pw, ph))
 
-    for idx, x, y, w, h, rot in _expand_single_slots(res, spec):
+    slots = _expand_single_slots(res, spec)
+    for idx, x, y, w, h, rot in slots:
         lines.extend(_dxf_rect("SUB_BOARDS", x, y, w, h))
         rot_s = " R90" if rot else ""
         th = max(1.2, min(2.5, min(w, h) * 0.14))
         lines.extend(_dxf_text("LABELS", x + 1.5, y + h * 0.5, th, f"U{idx}{rot_s} {w:.0f}x{h:.0f}"))
 
-    slots = _expand_single_slots(res, spec)
-    if spec.cut.value.lower() == "vcut":
+    if spec.cut.value.lower() == "vcut" and spec.spacing == 0 and res.aligned_columns:
         vx, hy = _single_cut_lines(slots, pw, ph)
         for x in vx:
-            if not any(sx + 0.05 < x < sx + sw - 0.05 for _, sx, _, sw, _, _ in slots):
-                lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
+            lines.extend(_dxf_line("VCUT_LINES", x, 0.0, x, ph))
         for y in hy:
-            if not any(sy + 0.05 < y < sy + sh - 0.05 for _, _, sy, _, sh, _ in slots):
-                lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
+            lines.extend(_dxf_line("VCUT_LINES", 0.0, y, pw, y))
 
     holes, fids = _tooling_and_fiducials(pw, ph, spec.rail)
     for hx, hy in holes:
@@ -463,14 +461,12 @@ def export_panel_gerber_gko(res: PackingResult, spec: PanelSpec) -> str:
     lines.extend(_g_rect(0.0, 0.0, pw, ph))
 
     lines.append("G04 Unit Board Outlines*")
-    for _, x, y, w, h, _ in _expand_single_slots(res, spec):
+    slots = _expand_single_slots(res, spec)
+    for _, x, y, w, h, _ in slots:
         lines.extend(_g_rect(x, y, w, h))
 
-    slots = _expand_single_slots(res, spec)
-    if spec.cut.value.lower() == "vcut":
+    if spec.cut.value.lower() == "vcut" and spec.spacing == 0 and res.aligned_columns:
         vx, hy = _single_cut_lines(slots, pw, ph)
-        vx = [x for x in vx if not any(sx + 0.05 < x < sx + sw - 0.05 for _, sx, _, sw, _, _ in slots)]
-        hy = [y for y in hy if not any(sy + 0.05 < y < sy + sh - 0.05 for _, _, sy, _, sh, _ in slots)]
         if vx or hy:
             lines.append("D11*")
             lines.append("G04 V-CUT Reference Lines*")
@@ -496,6 +492,8 @@ def write_panel_gerber_gko(res: PackingResult, spec: PanelSpec, path: str | Path
 # ---------------------------------------------------------------------------
 
 def _yinyang_cut_lines(res: YinYangResult) -> tuple[list[float], list[float]]:
+    if res.spacing != 0:
+        return [], []
     xs = sorted({round(s.x, 3) for s in res.slots} | {round(s.x + s.w, 3) for s in res.slots})
     ys = sorted({round(s.y, 3) for s in res.slots} | {round(s.y + s.h, 3) for s in res.slots})
     vx = [x for x in xs if 0.05 < x < res.panel_w - 0.05]

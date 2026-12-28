@@ -616,7 +616,8 @@ def render_panel_svg(
         y_mm += bh_mm + spec.spacing
 
     # 3. 分板切割特征：V-CUT 走刀虚线 vs 邮票孔组
-    if spec.cut == CutType.VCUT and result.total > 1:
+    vcut_aligned = result.aligned_columns and spec.spacing == 0
+    if spec.cut == CutType.VCUT and result.total > 1 and vcut_aligned:
         vlines = vcut_plan(result, board_w, board_h, spec)
         # 去重贯穿整板工艺边的水平/垂直走刀线，符合 V-CUT 直线贯通切割特性
         v_xs = sorted({round(l.position, 3) for l in vlines if l.orientation == "v"})
@@ -685,7 +686,7 @@ def render_panel_svg(
         # 底部图例说明
         leg_y = oy + draw_h + 24.0
         cut_desc = (
-            "红色虚线: V-CUT 贯通走刀线"
+            ("红色虚线为 V-CUT 贯通走刀线" if vcut_aligned else "列线或间距不符合 V 割要求，未绘制刀路")
             if spec.cut == CutType.VCUT
             else (f"白色排孔: 邮票孔桥接 (间距 {spec.spacing:.1f}mm)" if spec.cut == CutType.STAMP else "铣槽分板")
         )
