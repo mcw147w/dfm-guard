@@ -33,7 +33,7 @@ from .models import (
 
 
 from .net_classify import PROTECTED_NET_TOKENS as _PROTECTED_NET_TOKENS
-from .net_classify import is_protected_trace as _is_protected_trace
+from .net_classify import is_protected_trace as _is_protected_trace, width_change_problem
 
 
 class _FixerSpatialIndex:
@@ -235,7 +235,9 @@ def _fix_one(
             if both_tracks
             else cfg.get("min_track_to_pad_mm", 0.10)
         )
-        need = max(0.0, limit - (v.measured or 0.0)) + 0.01
+        if v.measured is None or not math.isfinite(v.measured):
+            return _manual(v, "缺少有效的铜间距测量值，请先复核几何")
+        need = max(0.0, limit - v.measured) + 0.01
         cand_tracks = [tracks[oid] for oid in v.objects if oid in tracks]
         # 选择线宽大于工艺下限且非电源/阻抗/差分线的最宽走线进行收窄
         cand_tracks = [t for t in cand_tracks if t.width > min_w + 1e-4]
@@ -248,6 +250,13 @@ def _fix_one(
             )
         if safe_tracks:
             tr = max(safe_tracks, key=lambda t: t.width)
+            # 中心线不动时，单侧间隙最多增加可收窄线宽的一半。
+            best_gap = v.measured + (tr.width - min_w) / 2.0
+            if best_gap < limit - 1e-9:
+                return _manual(
+                    v, f"走线 {tr.id} 即使收窄至 {min_w:.4f} mm，间距最多 {best_gap:.4f} mm，"
+                    f"仍低于 {limit:.4f} mm。请人工改线并复查连通性",
+                )
             new_w = max(min_w, round(tr.width - 2.0 * need, 4))
             if new_w < tr.width - 1e-4:
                 return Fix(
@@ -525,6 +534,9 @@ def apply_fixes(
             if obj is None:
                 skipped.append(f)
                 continue
+            if width_change_problem(obj, f.params, narrowing=f.action == FixAction.NARROW_TRACE):
+                skipped.append(f)
+                continue
             obj.width = float(f.params["new_width"])
             applied.append(f)
             continue
@@ -569,7 +581,7 @@ def apply_fixes(
             applied.append(f)
             continue
 
-        # ADJUST_PASTE / NARROW_TRACE 等暂未实现 -> 跳过，交给人工
+        # 未实现的动作交给人工。
         skipped.append(f)
 
     return new, applied, skipped

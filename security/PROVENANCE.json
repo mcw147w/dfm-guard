@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 86,
-  "root_sha256": "9df0945bc780a0183085515b43967a2e915bf75dc1ac29e10dc7ad382ecf653a",
+  "root_sha256": "f81d87d01fec76441b1c43c9b24b330dba572787d90141f6b126c28000c3e73c",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -249,8 +249,8 @@
     },
     {
       "path": "src/dfm_agent/epcb2.py",
-      "sha256": "eb4c3f9ae30015ec46ab6af918225d96ec504696974556ad462840ecf04828a4",
-      "bytes_lf": 45350
+      "sha256": "9b092a07ba5aa372a618ac8777a5c3781989f8d08d124a38f5e181b31d1ce480",
+      "bytes_lf": 45413
     },
     {
       "path": "src/dfm_agent/extractor.py",
@@ -269,8 +269,8 @@
     },
     {
       "path": "src/dfm_agent/fixer.py",
-      "sha256": "1545251d81810396ec52be44bf469504cf7cc62ba74fd101eec33163ecd3aee2",
-      "bytes_lf": 29958
+      "sha256": "2bb69e2944ac6807a73f2e2e2e1b3a350e456295869e176e99733600a9bd09ab",
+      "bytes_lf": 30676
     },
     {
       "path": "src/dfm_agent/geometry_engine.py",
@@ -314,8 +314,8 @@
     },
     {
       "path": "src/dfm_agent/net_classify.py",
-      "sha256": "f9eb46565f0c527206c91a9e237caffaf18a302ae12df0d2199815a719f936be",
-      "bytes_lf": 1730
+      "sha256": "1977ce0100b5ee6ebdf503f2b6839938514f52d167aabb7ef16fb2ea2ab4f6ec",
+      "bytes_lf": 2619
     },
     {
       "path": "src/dfm_agent/panel_guide.py",
@@ -344,8 +344,8 @@
     },
     {
       "path": "src/dfm_agent/project_writer.py",
-      "sha256": "38595ab8f6c47afdc956ca7f452475a2eaa6b112d9cad4b78eddea1342b7f243",
-      "bytes_lf": 12260
+      "sha256": "50dacad8a1403dec6746e5d1dd5ceeb871ba11338637bff79f6e75e7ab398f4f",
+      "bytes_lf": 13367
     },
     {
       "path": "src/dfm_agent/reporter.py",
@@ -394,8 +394,8 @@
     },
     {
       "path": "src/dfm_agent/rules/track_clearance.py",
-      "sha256": "bf24af76dc2c9dd5df459d40f3b4df1a89d2dbfc6af0af1490fd66f5d3d3d418",
-      "bytes_lf": 14651
+      "sha256": "307221dee28b756affae080b2670b5f511258e6c9d26926569b0e4b10deca307",
+      "bytes_lf": 15775
     },
     {
       "path": "src/dfm_agent/sarif.py",

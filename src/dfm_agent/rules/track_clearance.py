@@ -27,15 +27,11 @@ from ..models import (
     segment_to_aabb,
 )
 from .base import Rule, register
+from ..net_classify import is_protected_trace
 
 
-def _seg_seg_distance(p1: Point, p2: Point, p3: Point, p4: Point) -> float:
-    """两条线段的最近距离；相交返回 0。
-
-    用采样近似（每段 24 点），够稳且可预测。
-    对布线检查而言，1/24 段长的误差远小于工艺公差，可以接受。
-    """
-    # 快速判交：用参数化求解，比采样准
+def _segment_gap(p1: Point, p2: Point, p3: Point, p4: Point) -> tuple[float, float, float]:
+    """返回中心线段距离及最近点对的中点坐标，交叉时直接标出交点。"""
     d1x, d1y = p2.x - p1.x, p2.y - p1.y
     d2x, d2y = p4.x - p3.x, p4.y - p3.y
     denom = d1x * d2y - d1y * d2x
@@ -43,17 +39,15 @@ def _seg_seg_distance(p1: Point, p2: Point, p3: Point, p4: Point) -> float:
         t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / denom
         u = ((p3.x - p1.x) * d1y - (p3.y - p1.y) * d1x) / denom
         if 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0:
-            return 0.0
+            return 0.0, p1.x + t * d1x, p1.y + t * d1y
 
-    def pt_seg(px: float, py: float, a: Point, b: Point) -> float:
+    def pt_seg(px: float, py: float, a: Point, b: Point) -> tuple[float, float, float]:
         vx, vy = b.x - a.x, b.y - a.y
         wx, wy = px - a.x, py - a.y
         L2 = vx * vx + vy * vy
-        if L2 < 1e-12:
-            return ((px - a.x) ** 2 + (py - a.y) ** 2) ** 0.5
-        t = max(0.0, min(1.0, (wx * vx + wy * vy) / L2))
+        t = 0.0 if L2 < 1e-18 else max(0.0, min(1.0, (wx * vx + wy * vy) / L2))
         cx, cy = a.x + t * vx, a.y + t * vy
-        return ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+        return math.hypot(px - cx, py - cy), (px + cx) * 0.5, (py + cy) * 0.5
 
     return min(
         pt_seg(p1.x, p1.y, p3, p4),
@@ -63,20 +57,21 @@ def _seg_seg_distance(p1: Point, p2: Point, p3: Point, p4: Point) -> float:
     )
 
 
-def _track_centerline_distance(a, b) -> float:
-    """两条折线（中心线）的最小距离。"""
-    best = float("inf")
+def _track_gap(a, b) -> tuple[float, float, float]:
+    """保留最危险的线段对，避免多段折线一律标到走线起点。"""
+    best = (float("inf"), 0.0, 0.0)
     # 用相邻段覆盖整条折线；单点折线退化成点
     def segs(t):
         if len(t.pts) == 1:
             return [(t.pts[0], t.pts[0])]
         return [(t.pts[i], t.pts[i + 1]) for i in range(len(t.pts) - 1)]
 
+    other = segs(b)
     for p1, p2 in segs(a):
-        for p3, p4 in segs(b):
-            best = min(best, _seg_seg_distance(p1, p2, p3, p4))
-            if best == 0.0:
-                return 0.0
+        for p3, p4 in other:
+            best = min(best, _segment_gap(p1, p2, p3, p4))
+            if best[0] == 0.0:
+                return best
     return best
 
 
@@ -120,7 +115,11 @@ class ClearanceTrack(Rule):
         if not geo.tracks:
             return out
 
-        import math
+        min_width = float(cfg.get("min_trace_width_mm", 0.10))
+
+        def can_narrow(track, gap, limit):
+            return (not is_protected_trace(track) and track.width > min_width + _CLEARANCE_EPS
+                    and gap + (track.width - min_width) / 2 >= limit - 1e-9)
 
         def _track_aabb(t) -> tuple[float, float, float, float] | None:
             if not t.pts:
@@ -173,23 +172,26 @@ class ClearanceTrack(Rule):
                     or bb[3] + pad_margin < ba[1]
                 ):
                     continue
-                center = _track_centerline_distance(a, b)
+                center, x, y = _track_gap(a, b)
                 gap = center - (a.width + b.width) / 2.0
                 if gap >= limit_t2t - _CLEARANCE_EPS:
                     continue
+                if center <= 1e-9:
+                    hint = "异网走线中心线相交或重合，收窄无法消除短路，请人工改线后复查连通性"
+                else:
+                    candidates = [tr for tr in (a, b) if can_narrow(tr, gap, limit_t2t)]
+                    hint = (f"调整走线路径，或在确认载流与阻抗后收窄 {max(candidates, key=lambda t: t.width).id}"
+                            if candidates else "请人工调整走线路径，复查间距、载流与阻抗")
                 out.append(
                     self.violate(
                         f"走线 {a.id} 与 {b.id} 铜间距 {gap:.3f} mm < 下限 {limit_t2t:.3f} mm"
                         f"（网络 {a.net}/{b.net}，层 {layer}）",
                         [a.id, b.id],
                         cfg,
-                        location=a.pts[0] if a.pts else Point(0, 0),
+                        location=Point(x, y),
                         measured=gap,
                         limit=limit_t2t,
-                        fix_hint=(
-                            f"挪开 {b.id} 或收窄其中之一；"
-                            f"若是加宽导致，应回退该加宽"
-                        ),
+                        fix_hint=hint,
                     )
                 )
 
@@ -259,16 +261,22 @@ class ClearanceTrack(Rule):
                     gap = best - hw
                     if gap >= limit_t2p - _CLEARANCE_EPS:
                         continue
+                    if best <= 1e-9:
+                        hint = f"走线 {t.id} 中心线触及异网焊盘 {pad.id}，收窄无法消除短路，请绕开焊盘并复查连通性"
+                    elif can_narrow(t, gap, limit_t2p):
+                        hint = f"移开走线 {t.id}，或在确认载流与阻抗后减小线宽"
+                    else:
+                        hint = f"请人工调整走线 {t.id}，绕开异网焊盘 {pad.id}"
                     out.append(
                         self.violate(
                             f"走线 {t.id} 到焊盘 {pad.id} 铜间距 {gap:.3f} mm "
                             f"< 下限 {limit_t2p:.3f} mm（网络 {t.net}/{pad.net}）",
                             [t.id, pad.id],
                             cfg,
-                            location=t.pts[0] if t.pts else Point(0, 0),
+                            location=Point(pad.x, pad.y),
                             measured=gap,
                             limit=limit_t2p,
-                            fix_hint=f"移开走线 {t.id} 或减小线宽",
+                            fix_hint=hint,
                         )
                     )
 
@@ -324,7 +332,8 @@ class ClearanceTrack(Rule):
                             location=Point(via.x, via.y),
                             measured=gap,
                             limit=limit_t2p,
-                            fix_hint=f"移开走线 {t.id} 或调整过孔 {via.id} 焊盘外径",
+                            fix_hint=(f"走线 {t.id} 中心线触及异网过孔 {via.id} 外焊环范围，请人工绕线并复查连通性"
+                                      if best <= 1e-9 else f"调整走线 {t.id}，保留过孔 {via.id} 所需环宽"),
                         )
                     )
         return out

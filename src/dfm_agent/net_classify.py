@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 POWER_NET_TOKENS: tuple[str, ...] = (
@@ -85,3 +86,17 @@ def is_protected_trace(tr: Any) -> bool:
     if float(getattr(tr, "width", 0.0)) >= 0.50:
         return True
     return is_protected_net_name(getattr(tr, "net", ""))
+
+
+def width_change_problem(tr: Any, params: dict[str, Any], *, narrowing: bool, tolerance: float = 1e-9) -> str:
+    """修复预览和工程落盘都须核对当前宽度、方向和受保护网络。"""
+    current, old, new = tr.width, params.get("old_width", tr.width), params.get("new_width")
+    if any(type(x) not in (int, float) or not math.isfinite(x) or x <= 0 for x in (current, old, new)):
+        return "线宽缺失或不是有效正数"
+    if not math.isclose(old, current, rel_tol=0, abs_tol=tolerance):
+        return "当前线宽与修复前记录不一致，请重新扫描目标板"
+    if (narrowing and new >= current) or (not narrowing and new <= current):
+        return "目标线宽与修复方向不符"
+    if narrowing and is_protected_trace(tr):
+        return "受保护走线禁止自动收窄，请人工复核载流与阻抗"
+    return ""

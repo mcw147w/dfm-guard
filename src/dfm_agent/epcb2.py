@@ -618,7 +618,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
         pad_layer = "through" if is_tht else ("top" if lid == top_id else "bottom")
         pad_rec = {
             "id": str(h.get("id")),
-            "net": b.get("netName") or "",
+            "net": str(b.get("netName") or b.get("net") or ""),
             "x": round(mil(cx) - res.x0_mm, 4),
             "y": round(mil(cy) - res.y0_mm, 4),
             "w": w_mm,
@@ -652,7 +652,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         res.vias.append({
             "id": str(h.get("id")),
-            "net": b.get("netName") or "",
+            "net": str(b.get("netName") or b.get("net") or ""),
             "x": round(mil(cx) - res.x0_mm, 4),
             "y": round(mil(cy) - res.y0_mm, 4),
             "drill": round(mil(drill), 4),
@@ -675,7 +675,7 @@ def parse_epcb2(path: str | Path) -> StaticResult:
             continue
         res.tracks.append({
             "id": str(h.get("id")),
-            "net": b.get("netName") or "",
+            "net": str(b.get("netName") or b.get("net") or ""),
             "width": round(mil(w), 4),
             "pts": [[round(mil(x1) - res.x0_mm, 4), round(mil(y1) - res.y0_mm, 4)],
                     [round(mil(x2) - res.x0_mm, 4), round(mil(y2) - res.y0_mm, 4)]],

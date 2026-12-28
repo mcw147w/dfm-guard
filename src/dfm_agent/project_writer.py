@@ -31,7 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from .extractor import _epcb2_candidates
-from .models import Fix, FixAction
+from .models import Fix, FixAction, Track
+from .net_classify import width_change_problem
 from .panel_project import _split_record
 
 MIL_PER_MM = 1.0 / 0.0254
@@ -117,6 +118,7 @@ def patch_epcb2_fixes(
     lines = text.split("\n")
     out_lines: list[str] = []
     applied_ids: set[int] = set()
+    blocked: dict[int, str] = {}
     in_pcb_section = True
 
     for ln in lines:
@@ -161,12 +163,26 @@ def patch_epcb2_fixes(
                 if rtype == "LINE" and tf.action in (
                     FixAction.WIDEN_TRACE, FixAction.NARROW_TRACE
                 ):
-                    if "width" in new_body and "new_width" in tf.params:
-                        new_body["width"] = round(
-                            float(tf.params["new_width"]) * MIL_PER_MM, 4
-                        )
-                        applied_ids.add(id(tf))
-                        changed = True
+                    value = new_body.get("width")
+                    if type(value) not in (float, int):
+                        blocked[id(tf)] = "工程记录缺少数值线宽"
+                        continue
+                    current = Track(id=rid, net=str(new_body.get("netName") or new_body.get("net") or ""),
+                                    width=value / MIL_PER_MM, pts=[])
+                    # 静态提取保留 4 位小数（mm），允许半个末位单位的换算误差。
+                    reason = width_change_problem(current, tf.params,
+                                                  narrowing=tf.action == FixAction.NARROW_TRACE,
+                                                  tolerance=0.000050001)
+                    if reason:
+                        blocked[id(tf)] = reason
+                        continue
+                    updated = round(float(tf.params["new_width"]) * MIL_PER_MM, 4)
+                    if updated <= 0 or updated == value:
+                        blocked[id(tf)] = "目标线宽在工程精度下无有效变化"
+                        continue
+                    new_body["width"] = updated
+                    applied_ids.add(id(tf))
+                    changed = True
 
                 elif rtype == "VIA" and tf.action == FixAction.RESIZE_VIA:
                     if "new_pad" in tf.params:
@@ -225,6 +241,8 @@ def patch_epcb2_fixes(
     for f in actionable:
         if id(f) in applied_ids:
             written.append(f)
+        elif id(f) in blocked:
+            deferred.append(DeferredFix(f, blocked[id(f)]))
         else:
             reason = (
                 "目标属于器件封装内部焊盘（定义在 LIB_Footprint 中），"
