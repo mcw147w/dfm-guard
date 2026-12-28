@@ -1,12 +1,46 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const names=['投板预检','三例对照','阴阳拼板','工艺复核','工程副本','验证记录'];
+const names=['投板预检','三例对照','阴阳拼板','工艺复核','工程副本','验证记录','报价对照'];
 const cases=['间距与环宽','钢网与丝印','基线对照'];
 const titles={clearance_pad_pad:'焊盘间距',via_annular_ring:'过孔环宽',trace_width:'线宽',silk_on_pad:'丝印压焊盘',paste_aperture:'钢网开窗比'};
 const state={stage:0,tools:[],scan:null,pick:-1,fix:[],plan:null,review:null,qty:30,copper:.39,edge:5,limit:100,writes:{},photo:'canvas',final:false,busy:false};
 let data;
+const inputValue=n=>Number.isFinite(n)?String(n):'';
+const validQuantity=()=>Number.isInteger(state.qty)&&state.qty>=1&&state.qty<=99999;
+const validMargins=()=>[state.copper,state.edge].every(n=>Number.isFinite(n)&&n>=0&&n<=100);
+const actualResults=()=>!!(state.scan||state.fix.some(Boolean)||state.plan||state.review||Object.keys(state.writes).length);
+function syncSave(){ $('save').disabled=state.busy||!actualResults() }
+function saveResults(){
+ if(!actualResults()||state.busy)return;
+ // Only allow public per-case figures. Never copy CLI paths, stderr, environment or archived scores.
+ const fixes=data.cases.map((name,i)=>{
+  const run=state.fix[i]?.data;
+  if(!run)return null;
+  return {name,before:run.summary.before,after:run.summary.after,applied:run.summary.applied,
+          regressions:run.summary.regressions,remaining:run.summary.remaining};
+ }).filter(Boolean);
+ const g=state.plan?.data,r=state.review;
+ const result={
+  kind:'dfm-guard-public-workbench',engine:data.engine,exported_at:new Date().toISOString(),
+  scope:'公开样例本次运行结果，不含历史模型、价格记录或制造终审。null 表示尚未执行或已失效。',
+  input_sha256:data.hashes,scan_01:state.scan,fixes,
+  plan:g?{quantity:g.quantity,width_mm:g.panel_w,height_mm:g.panel_h,axis:g.symmetry_axis}:null,
+  strict:r?{quantity:r.data.quantity,guide:r.data.dfm_check.guide,blocked:r.blocked,zip_written:r.zip}:null,
+  generated:Object.values(state.writes).map(v=>({name:v.name,pcb_sha256:v.output,
+   matched:v.matched,only_panelize:v.safe,format_ok:v.data.generated_validation.ok}))
+ };
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+ a.download='DFM-Guard-'+result.exported_at.replace(/[:.]/g,'-')+'.json';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ log('已请求保存本次结果，请查看浏览器下载列表。');
+}
 function scale(){
+ if(matchMedia('(max-width: 1399px), (max-height: 720px)').matches){
+  $('screen').removeAttribute('style');return;
+ }
  const k=Math.min(innerWidth/1920,innerHeight/1080);
  Object.assign($('screen').style,{transform:'scale('+k+')',top:(innerHeight-1080*k)/2+'px',left:(innerWidth-1920*k)/2+'px'});
 }
@@ -19,12 +53,14 @@ function head(label,title,buttons,kind=''){
  $('view').className=kind;$('kicker').textContent=label;$('title').textContent=title;$('actions').innerHTML=buttons;
 }
 function log(text,color='ok',duration=''){
- $('trace').textContent=text;$('time').textContent=duration;$('indicator').className=color;
+ $('trace').textContent=text;$('trace').title=text;$('time').textContent=duration;$('indicator').className=color;
 }
 function paint(){
  $('nav').innerHTML=names.map((t,i)=>b('nav'+i,'<b>0'+(i+1)+'</b>'+t,'navbutton '+(state.stage===i?'active':''))).join('');
  $('dot').className=state.tools.length?'on':'';$('hosttext').textContent=state.tools.length?'MCP 已列出 '+state.tools.length+' 个工具':'本机离线 · '+data.engine;
- [scanner,compare,plan,review,render,scores][state.stage]();
+ $('nav'+state.stage).setAttribute('aria-current','page');
+ [scanner,compare,plan,review,render,scores,prices][state.stage]();
+ syncSave();
 }
 const text=(x,y,t,fill='#b6ddd6',size=22,anchor='start',weight=500)=>'<text x="'+x+'" y="'+y+'" fill="'+fill+'" font-size="'+size+'" font-family="Microsoft YaHei, sans-serif" text-anchor="'+anchor+'" font-weight="'+weight+'">'+esc(t)+'</text>';
 const ln=(x1,y1,x2,y2,c,w=2,dash='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>';
@@ -122,7 +158,7 @@ function grid(g){
 }
 function plan(){
  const g=state.plan?.data;
- head('03   /   Panelize   ·   100 × 100 mm','正反面如何成对排布？','<div class="inputs"><label for="qty">需求片数　</label><input type="number" id="qty" min="1" max="99999" value="'+state.qty+'">'+b('solve','求解阴阳拼  →')+'</div>');
+ head('03   /   Panelize   ·   100 × 100 mm','正反面如何成对排布？','<div class="inputs"><label for="qty">需求片数　</label><input type="number" required id="qty" min="1" max="99999" value="'+inputValue(state.qty)+'">'+b('solve','求解阴阳拼  →')+'</div>');
  const left='<div class="panel dark col tight"><div class="between"><h2>'+(g?'阴阳拼 · '+g.pairs+' 对':'01　使用原板尺寸')+'</h2>'+pill(g?(g.symmetry_axis==='vertical'?'沿竖轴翻面':'沿横轴翻面'):'矩形双层板')+'</div>'+(g?grid(g):drawing())+'<div class="boardnote between"><span>'+(g?'绿色 TOP　蓝色 BOTTOM　圆点示朝向':'只使用第一块板的外形做排布演示')+'</span><span class="mono">'+(g?g.panel_w+' × '+g.panel_h:'40 × 30')+' mm</span></div></div>';
  let right='';
  if(!g){
@@ -134,19 +170,34 @@ function plan(){
   '<div class="callout">按整张向上取整。'+q.panels+' 张 × '+g.total_units+' 片 = '+q.delivered+' 片。<br>未计损耗、起订量和价格档。</div>'+b('goto3','查看 18 项工艺复核  →')
  }
  $('view').innerHTML=left+'<div class="panel col">'+right+'</div>';
- $('qty').addEventListener('input',e=>{const n=e.target.valueAsNumber;state.qty=n;if(g&&g.quantity.requested!==n){$('view').innerHTML='<div class="panel dark col"><h2>需求已改变</h2><div class="giant">旧排布已失效<br>请重新求解</div><p class="hint small">新结果生成前不会沿用旧数量。</p></div><div class="panel col"><h2>重新求解后更新</h2><div>'+line('整拼张数','—')+line('整拼总片数','—')+line('多出片数','—')+'</div><div class="callout">单板尺寸和工艺条件保持不变。</div></div>';state.plan=null;state.review=null;}});
+ $('qty').addEventListener('input',e=>{const n=e.target.valueAsNumber;
+  if(Object.is(state.qty,n))return;
+  state.qty=n;state.plan=null;state.review=null;syncSave();
+  log(validQuantity()?'片数已改变，请重新求解。':'请输入 1 至 99999 的整数。','work');
+  if(g){$('view').innerHTML='<div class="panel dark col"><h2>需求已改变</h2><div class="giant">旧排布已失效<br>请重新求解</div><p class="hint small">新结果生成前不会沿用旧数量。</p></div><div class="panel col"><h2>重新求解后更新</h2><div>'+line('整拼张数','—')+line('整拼总片数','—')+line('多出片数','—')+'</div><div class="callout">单板尺寸和工艺条件保持不变。</div></div>';}});
 }
 function review(){
  const r=state.review,g=r?.data||state.plan?.data,a=g?.dfm_check?.guide;
  const labels={pass:'符合',review:'待核',na:'不适用',advice:'建议',fail:'冲突'};
  head('04   /   Panel guide   ·   18 checks','资料不足时，能拦住导出吗？',b('precheck','读取原始方案','secondary')+b('strict','执行严格检查  →'),'checks');
- const rows=a?a.items.map(i=>'<div class="check '+i.status+'"><b>'+i.id+'</b>'+esc(i.title)+'<em>'+labels[i.status]+'</em></div>').join(''):'';
+ const rows=a?a.items.map(i=>'<button type="button" class="check '+i.status+'" id="detail-'+i.id+'" aria-haspopup="dialog"><b>'+i.id+'</b>'+esc(i.title)+'<em>'+labels[i.status]+'</em></button>').join(''):'';
  const counts=a?a.counts:{};
- const left='<div class="panel col tight"><div class="between"><h2>拼板工艺复核</h2>'+(a?pill('符合 '+counts.pass+'　待核 '+counts.review+'　冲突 '+counts.fail+'　不适用 '+counts.na,counts.fail?'negative':'neutral'):'')+'</div>'+(a?'<div class="guide">'+rows+'</div>':'<div class="callout">点击「读取原始方案」加载 18 项。</div>')+'<p class="small">参考嘉立创拼板指南 · 未提供的条件保留为待核。</p></div>';
- const fields='<div class="between"><h2>边界测试</h2>'+pill('模拟输入 · 波峰焊','cost')+'</div><div><label class="summary-line">P06　V 割中心线至铜 <span><input id="copper" type="number" min="0" max="100" step="0.01" value="'+state.copper+'"> mm</span></label><label class="summary-line">P15　元件至板边 <span><input id="edge" type="number" min="0" max="100" step="0.01" value="'+state.edge+'"> mm</span></label></div>';
+ const left='<div class="panel col tight"><div class="between"><h2>'+(r?'严格复核':'原始方案')+'</h2>'+(a?pill('符合 '+counts.pass+'　待核 '+counts.review+'　冲突 '+counts.fail+'　建议 '+counts.advice+'　不适用 '+counts.na,counts.fail?'negative':'neutral'):'')+'</div>'+(a?'<div class="guide">'+rows+'</div>':'<div class="callout">点击「读取原始方案」加载 18 项。填入模拟测量值后，请执行严格检查。</div>')+'<p class="small">点选条目查看依据。未提供的条件保留为待核。</p></div>';
+ const fields='<div class="between"><h2>边界测试</h2>'+pill('模拟输入 · 波峰焊','cost')+'</div><div><label class="summary-line">P06　V 割中心线至铜 <span><input id="copper" type="number" min="0" max="100" step="0.01" value="'+inputValue(state.copper)+'"> mm</span></label><label class="summary-line">P15　元件至板边 <span><input id="edge" type="number" min="0" max="100" step="0.01" value="'+inputValue(state.edge)+'"> mm</span></label></div>';
  const out=r?'<div class="callout '+(r.exit===1?'fail':'')+'"><b>'+(r.exit===1?'阻止导出':'检查完成')+'</b>　退出码 '+r.exit+'<br>'+(r.zip?'已写出 strict.zip':'未写出 strict.zip')+'</div>':'<div class="callout">严格模式下，存在冲突、待核或建议时，工具会在导出前停止。</div>';
  $('view').innerHTML=left+'<div class="panel col">'+fields+'<div class="hint">P06　铜距应 ≥ 0.40 mm。<br>P15　波峰焊要求元件距板边 &gt; 5.00 mm，恰好等于 5 仍不满足。</div><div id="check-result">'+out+'</div><p class="small">这些条件只用于验证边界，未作为真板实测值。</p></div>';
- for(const key of ['copper','edge'])$(key).oninput=e=>{state[key]=e.target.valueAsNumber;state.review=null;$('check-result').innerHTML='<div class="callout warn">输入已变化，请重新检查。</div>';document.querySelector('#view>.panel').style.opacity='.4'}
+ for(const key of ['copper','edge']){
+  $(key).required=true;
+  $(key).step='any';
+  $(key).oninput=e=>{
+   state[key]=e.target.valueAsNumber;
+   state.review=null;syncSave();
+   const ok=validMargins();
+   $('check-result').innerHTML='<div class="callout warn">'+(ok?'参数已变化，请重新执行严格检查。':'两个距离都需要填写，范围 0–100 mm。')+'</div>';
+   document.querySelector('#view>.panel').innerHTML='<h2>拼板工艺复核</h2><div class="callout warn">旧判定已清除，请按新条件复核。</div>';
+   log(ok?'参数已变化，请重新检查。':'请填写 0–100 mm 的有效距离。','work');
+  };
+ }
 }
 function render(){
  const x=state.limit,key=x===100?'c100':'c130',rec=data.cam[key],v=state.writes[x],a=v?.data;
@@ -159,8 +210,8 @@ function render(){
  let middle='';
  if(!v)middle='<div>'+line('原板','37.084 × 28.448 mm')+line('整拼上限',x+' × '+x+' mm')+line('目标',rec.axis==='vertical'?'左右翻面':'上下翻面')+'</div><div class="callout">'+(data.can_write?'点击生成按钮，在新目录写入工程副本，再由官方 CLI 复核文件格式。':'当前仅查看存档。指定公开 C 板工程后可生成新副本。')+'</div><div class="small">已存档 PCB 摘要　<span class="mono">'+rec.pcb_sha256.slice(0,20)+'</span></div>';
  else {
-  const f=a.generated_validation,verified=v.matched&&v.safe&&f.clean&&f.passed!==false;
-  middle='<div>'+line('本次生成',a.panel_w+' × '+a.panel_h+' mm　'+a.total_units+' 片')+line('翻面方式',a.symmetry_axis==='vertical'?'偶数列翻面 · 竖轴':'偶数行翻面 · 横轴')+line('格式校验',f.after.errors+' 错误　'+f.after.warnings+' 警告　'+f.after.info+' 信息')+line('工艺复核',a.dfm_check.guide.counts.pass+' 符合　'+a.dfm_check.guide.counts.review+' 待核　'+a.dfm_check.guide.counts.na+' 不适用')+'</div>'+
+  const f=a.generated_validation,verified=v.matched&&v.safe&&f.clean&&f.ok===true;
+  middle='<div>'+line('本次生成',a.panel_w+' × '+a.panel_h+' mm　'+a.total_units+' 片')+line('翻面方式',a.symmetry_axis==='vertical'?'偶数列翻面 · 竖轴':'偶数行翻面 · 横轴')+line('格式校验',f.after.errors+' 错误　'+f.after.warnings+' 警告　'+f.after.info+' 信息')+line('工艺复核',a.dfm_check.guide.counts.pass+' 符合　'+a.dfm_check.guide.counts.review+' 待核　'+a.dfm_check.guide.counts.fail+' 冲突　'+a.dfm_check.guide.counts.advice+' 建议')+'</div>'+
   '<div class="callout '+(verified?'':'warn')+'"><b>'+(verified?'PCB 摘要与存档一致':'证据需复核')+'</b>　<span class="mono">'+v.output.slice(0,14)+'</span><br>'+(v.safe?'原板未改，仅更改副本的 PANELIZE 记录。':'请检查工程差异。')+'</div>'
  }
  $('view').innerHTML=left+'<div class="panel col">'+info+middle+'<div class="hint">格式与翻面已有证据。钢网光点、贴装干涉和实际报价仍需厂商复核。</div></div>';
@@ -174,12 +225,61 @@ function scores(){
    rows.map(o=>'<tr class="modelrow"><td><strong>'+esc(o.vendor)+'</strong>　<small class="mono">'+esc(o.model)+'</small></td><td>'+scored(o.without_tool)+'</td><td>'+scored(o.with_tool)+'</td><td>'+scored(o.stdio)+'</td></tr>').join('')+
    '</tbody></table><div class="callout"><b>TRAE CN 终端转录</b>　3 个案例，'+d.trae_terminal.reduce((s,r)=>s+r.fields,0)+' 个字段逐项吻合。单独列示，不计作原生 MCP。</div><p class="hint">每列依次为 Q1、Q2、Q3。配对组考核规则和复扫数字，stdio 组另核分级、实测值与建议。均为公开开发样例。</p></div>'
  }else{
-  $('view').innerHTML='<div class="panel dark col"><div class="between"><h2>DFM Guard</h2>'+pill('源码分支 · '+data.engine)+'</div><div class="audience">克隆仓库后，在源码根目录执行以下命令。写回另需 C 板样例和官方校验器。</div><div class="darkcode">git switch evidence-20261226\npython -m pip install -e .\npython scripts/screen_demo/client.py</div><div class="mono" style="font-size:30px">github.com/mcw147w/dfm-guard</div><div class="topic">#嘉立创EDA AI生态热身赛</div></div><div class="panel col"><h2>这次验证了什么</h2><div>'+line('预检与复扫','三例 · 原板保留')+line('阴阳拼与条件变化','整拼数量 · 严格拦截')+line('公开 C 板','六拼与十二拼 · 编辑器原图')+'</div><div class="callout warn">制造前还需厂商 DFM、钢网和装配复核。<br>当前没有六拼正式报价或独立盲测成绩。</div><p class="hint">复现说明见 docs/PANEL-GUIDE.md<br>完整测试口径见 docs/MODEL-TRIALS.md</p></div>';
+  $('view').innerHTML='<div class="panel dark col"><div class="between"><h2>DFM Guard</h2>'+pill('源码分支 · '+data.engine)+'</div><div class="audience">克隆仓库后，在源码根目录执行以下命令。写回另需 C 板样例和官方校验器。</div><div class="darkcode">python -m pip install -e .\npython scripts/screen_demo/client.py</div><div class="mono" style="font-size:30px">github.com/mcw147w/dfm-guard</div><div class="topic">#嘉立创EDA AI生态热身赛</div></div><div class="panel col"><h2>这次验证了什么</h2><div>'+line('预检与复扫','三例 · 原板保留')+line('阴阳拼与条件变化','整拼数量 · 严格拦截')+line('公开 C 板','六拼与十二拼 · 编辑器原图')+'</div><div class="callout warn">制造前还需厂商 DFM、钢网和装配复核。<br>当前没有六拼正式报价或独立盲测成绩。</div><p class="hint">复现说明见 docs/PANEL-GUIDE.md<br>完整测试口径见 docs/MODEL-TRIALS.md</p></div>';
  }
+}
+function prices(){
+ const p=data.prices;
+ if(!p||p.tier!=='parameter_prequote_only'||p.currency!=='CNY'||p.test_mode!=='full')
+  throw Error('当前没有可展示的全测参数预估');
+ const money=n=>'¥'+(n/100).toFixed(2);
+ const rows=[...p.C,...p.D];
+ const active=state.priceIndex??(rows.length-1);
+ const entry=rows[active], [a,d]=entry.alternatives;
+ const label=r=>r.sets?'D · '+r.sets+' 套':'C · '+r.alternatives[0].requested_qty+' 片 · '+(r.comparison==='stamp'?'邮票孔':'V 割');
+ const delta=a.known_subtotal_fen-d.known_subtotal_fen;
+ const equal=entry.same_delivery_qty&&a.delivered_qty===d.delivered_qty;
+ const judgement=!equal?'交付片数不同，不能直接比较':delta===0?'两种方案小计相同':
+  '拼板小计'+(delta<0?'高 ':'低 ')+money(Math.abs(delta));
+ head('07   /   2026-12-24   ·   历史参数预估','拼板一定更便宜吗？',
+  '<label for="priceCase">选择场景</label><select id="priceCase">'+rows.map((r,i)=>
+    '<option value="'+i+'" '+(active===i?'selected':'')+'>'+esc(label(r))+'</option>').join('')+'</select>','pricing');
+ const bar=(name,o,color)=>{
+  const w=100*o.known_subtotal_fen/Math.max(a.known_subtotal_fen,d.known_subtotal_fen);
+  return '<div class="quote-bar"><div class="between"><span>'+name+'</span><strong>'+money(o.known_subtotal_fen)+'</strong></div><div class="rail"><div style="width:'+w+'%;background:'+color+'"></div></div><div class="small">交付 '+o.delivered_qty+' 片 · 每片约 '+money(o.per_delivered_piece_fen)+'</div></div>';
+ };
+ const explanation=entry.sets?'每套三款板，各一片。混拼小计含 40 元款数费。前两款板尺寸相同，分开报价时仍按两笔计算。':
+  '每张六拼，按整张计。请注意起订档和多交数量，实际工艺及附加费仍需审单。';
+ $('view').innerHTML='<div class="panel dark col"><div class="between"><h2>'+esc(label(entry))+'</h2>'+pill('同为全测')+'</div>'+
+   bar(entry.sets?'分开下单合计':'单板小计',a,'#7de7c5')+bar(entry.sets?'三款混拼':'六拼小计',d,'#ffca7a')+
+   '<div class="small">历史录入的小计 · 人民币 · 不含未知费用</div></div>'+
+   '<div class="panel col"><div class="between"><h2>计价条件</h2>'+pill('非正式报价','cost')+'</div>'+
+   '<div>'+line('需求',a.requested_qty+' 片')+line('拼板多交',d.surplus_pieces+' 片')+
+   line('未知费用','税、运费、钢网及其他')+'</div>'+
+   '<div class="callout '+(!equal||delta<0?'warn':'')+'"><b>'+judgement+'</b><br>'+explanation+'</div>'+
+   '<p class="hint">切换场景对照订单档位。未请求厂商、上传工程或下单。该页历史金额不会写入本次运行结果。</p></div>';
+ $('priceCase').onchange=e=>{state.priceIndex=Number(e.target.value);prices();$('priceCase').focus()};
+}
+function showDetail(id){
+ const item=(state.review||state.plan)?.data?.dfm_check?.guide?.items.find(v=>v.id===id);
+ if(!item)return;
+ $('detailTitle').textContent=item.id+'　'+item.title;
+ $('detailText').textContent=item.detail;
+ $('info').showModal();
+}
+function setWorking(busy){
+ state.busy=busy;document.body.dataset.busy=String(busy);
+ $('stage').setAttribute('aria-busy',String(busy));
+ // Lock input as well as navigation until the result is bound to the visible parameters.
+ for(const node of document.querySelectorAll('button,input,select')){
+  if(busy&&!node.disabled){node.dataset.locked='1';node.disabled=true}
+  else if(!busy&&node.dataset.locked){delete node.dataset.locked;node.disabled=false}
+ }
+ syncSave();
 }
 async function run(op,args,command,save){
  if(state.busy)return;
- state.busy=true;document.body.dataset.busy='true';document.body.dataset.error='';
+ setWorking(true);document.body.dataset.error='';
  const t=performance.now();
  const tick=setInterval(()=>{$('time').textContent='执行中　'+((performance.now()-t)/1000).toFixed(1)+' s'},130);
  log(command,'work');
@@ -187,22 +287,35 @@ async function run(op,args,command,save){
   const r=await fetch('run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...args})});
   const a=await r.json();
   if(!r.ok||a.error)throw Error(a.error||'无法读取结果');
-  if((op!=='strict'&&a.exit!==0)||(op==='strict'&&![0,1].includes(a.exit))||!a.source_ok)throw Error(a.stderr||'请检查输入');
+  if(a.op!==op||!a.source_ok||(a.exit!==0&&!(op==='strict'&&a.exit===1&&a.blocked===true&&a.zip===false)))throw Error(a.stderr||'无法确认本次操作结果');
+  if((op==='plan'||op==='strict')&&a.data?.quantity?.requested!==args.qty)throw Error('计算结果数量与本次需求不符');
   save(a);paint();
   log(command+'　·　'+(op==='strict'&&a.exit===1?'已拦截':'完成')+'　·　输入未变',a.exit?'block':'ok',a.elapsed.toFixed(3)+' s');
- }catch(e){document.body.dataset.error='true';log('执行失败　'+e.message,'block')}
- finally{clearInterval(tick);document.body.dataset.busy='false';state.busy=false;}
+ }catch(e){
+  // Never leave a previous success in place after a failed rerun.
+  if(op==='plan'){state.plan=null;state.review=null}
+  if(op==='strict')state.review=null;
+  if(op==='connect')state.tools=[];
+  if(op==='scan'||op==='connect'){state.scan=null;state.pick=-1;state.fix[0]=null}
+  if(op==='fix')state.fix[args.i]=null;
+  if(op==='write')delete state.writes[args.limit];
+  document.body.dataset.error='true';paint();
+  log('未完成　'+(e instanceof TypeError?'本地服务或结果数据异常。请检查终端提示并重新连接。':e.message),'block');
+ }
+ finally{clearInterval(tick);setWorking(false)}
 }
 function planCall(then){
  return run('plan',{qty:state.qty},'dfm-guard panelize --yin-yang --qty '+state.qty+' --panel-w 100 --panel-h 100 --json',a=>{state.plan=a;state.review=null;if(then)then()})
 }
 function action(id){
  if(state.busy)return;
+ if(id==='save')return saveResults();
+ if(id.startsWith('detail-'))return showDetail(id.slice(7));
  if(/^(nav|goto)\d$/.test(id)){
   state.stage=Number(id.slice(-1));paint();
-  return log(['公开样例 01  ·  本机离线','需逐例执行　·　未运行数据留空','按需求片数计算整拼供料','P01 – P18　·　缺失条件不算通过','已载入原图存档　·　生成时核对新 PCB 摘要','历史评测回执　·　未发起模型请求'][state.stage]);
+  return log(['公开样例 01  ·  本机离线','需逐例执行　·　未运行数据留空','按需求片数计算整拼供料','点选复核项查看判定依据。未提供的条件不算通过。','已载入原图存档　·　生成时核对新 PCB 摘要','历史评测回执　·　未发起模型请求','历史计价参数 · 无需联网 · 无下单操作'][state.stage]);
  }
- if(id==='connect')return run('connect',{},'python -m dfm_agent mcp　·　initialize → tools/list',a=>{state.tools=a.data});
+ if(id==='connect')return run('connect',{},'python -m dfm_agent mcp　·　initialize → tools/list',a=>{state.tools=a.data;state.scan=null;state.pick=-1;state.fix[0]=null});
  if(id==='scan0')return run('scan',{i:0},'MCP  tools/call　·　dfm_scan　·　case1_clearance　·　apply_fixes=false',a=>{state.scan=a.data;state.pick=0;state.fix[0]=null});
  if(id.startsWith('issue')){
   state.pick=Number(id.slice(-1));const v=state.scan.issues[state.pick];paint();return log(v.rule+'　·　'+v.objects.join(' / ')+'　·　X '+v.location.x+' mm　Y '+v.location.y+' mm');
@@ -211,19 +324,32 @@ function action(id){
   const i=Number(id.slice(-1));
   return run('fix',{i},'dfm-guard scan --geometry cases/'+data.cases[i]+'/extracted.json --apply --deterministic --json',a=>{state.fix[i]=a});
  }
- if(id==='solve'||id==='precheck'){
-  if(!Number.isInteger(state.qty)||state.qty<1||state.qty>99999)return log('请输入 1 至 99999 的整数','block');
-  return planCall();
+ if(['solve','precheck','strict'].includes(id)&&!validQuantity()){
+  log('请在「阴阳拼板」填写 1 至 99999 的整数片数。','block');
+  $('qty')?.focus();return;
+ }
+ if(id==='solve'||id==='precheck')return planCall();
+ if(id==='strict'&&!validMargins()){
+  log('请填写 0–100 mm 的有效距离。','block');
+  document.querySelector('input:invalid')?.focus();return;
  }
  if(id==='strict')return run('strict',{qty:state.qty,copper:state.copper,edge:state.edge},'dfm-guard panelize --yin-yang --panel-facts facts.json --strict-panel --pack-zip strict.zip',a=>{state.review=a});
  if(id==='write')return run('write',{limit:state.limit},'dfm-guard panelize --project DualLDO --yin-yang --all-objects --generate panel　·　format validate',a=>{state.writes[state.limit]=a});
  if(id==='limit100'||id==='limit130'){state.limit=Number(id.slice(-3));state.photo='canvas';paint();return log('整拼上限 '+state.limit+' × '+state.limit+' mm　·　已切换到对应画布存档')}
  if(id==='canvas'||id==='preview'){state.photo=id;paint();return log('嘉立创 EDA 专业版　·　已存档 PNG 原图　·　与 CAM 清单 SHA-256 一致')}
- if(id==='scores'||id==='final'){state.final=id==='final';paint();return log(state.final?'mcw147w/dfm-guard　·　工具生态赛道　·　evidence-20261226':'历史评测记录　·　公开开发集')}
+ if(id==='scores'||id==='final'){state.final=id==='final';paint();return log(state.final?'mcw147w/dfm-guard　·　工具生态赛道　·　main':'历史评测记录　·　公开开发集')}
 }
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing||state.busy)return;
+ if(['qty','copper','edge'].includes(e.target.id)){
+  e.preventDefault();action(e.target.id==='qty'?'solve':'strict');
+ }
+});
 document.addEventListener('click',e=>{const el=e.target.closest('button');if(el&&!el.disabled)action(el.id)});
 async function main(){
- data=await (await fetch('settings')).json();paint();
+ const response=await fetch('settings');
+ if(!response.ok)throw Error('本地会话已失效，请重新启动并打开新地址。');
+ data=await response.json();paint();
  log('cases/case1_clearance/extracted.json　·　jlc_default　·　几何快照只读');
  document.body.dataset.ready='true';document.body.dataset.busy='false';
 }

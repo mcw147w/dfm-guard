@@ -1,12 +1,20 @@
 """DFM Guard local demonstration client. No writable paths or commands come from HTTP."""
 from __future__ import annotations
 import argparse, hashlib, json, os, secrets, subprocess, sys, tempfile, time, webbrowser
+from threading import Lock
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT/'scripts'),str(ROOT/'src')]
+if sys.version_info < (3,10):
+    raise SystemExit("请使用 Python 3.10 或更新版本。")
+try:
+    import yaml
+except ImportError as exc:
+    raise SystemExit("缺少 PyYAML。请完整解压离线工作台，或在源码目录用当前 Python 执行 "
+                     "python -m pip install -e .") from exc
 import verify_model_stdio as v
 from dfm_agent import __version__
 from dfm_agent.scanner import available_rules
@@ -43,7 +51,8 @@ class Demo:
                            hashes=self.hashes,source=self.source,can_write=self.cboard is not None)
     def settings(self):
         return dict(self.versions,cases=self.cases,geometry=[load(p) for p in self.snapshots.values()],
-                    scores=load(RENDER.parent/'model-results.json'),cam=self.cam)
+                    scores=load(RENDER.parent/'model-results.json'),cam=self.cam,
+                    prices=load(RENDER.parent/'prequotes-20261224.json'))
     def cli(self,folder,*args):
         cmd=[sys.executable,'-B','-m','dfm_agent',*args]
         r=subprocess.run(cmd,cwd=folder,env={**os.environ,'PYTHONUTF8':'1','PYTHONPATH':str(ROOT/'src')},
@@ -86,7 +95,13 @@ class Demo:
                 if preview['exit']:raise ValueError(preview['stderr'][:220])
                 dump(d/'preview.json',preview['data'])
                 result=self.cli(d,*base,'--strict-panel','--pack-zip','strict.zip')
-                result.update(data=preview['data'],zip=(d/'strict.zip').exists())
+                exported=(d/'strict.zip').is_file()
+                blocked=(result['exit']==1 and '严格拼板复核未通过' in result['stderr'])
+                if (blocked and exported) or (result['exit']==0 and not exported):
+                    raise ValueError('导出文件与检查状态不一致，请停止使用此方案')
+                if not blocked and result['exit']!=0:
+                    raise ValueError(result['stderr'][:220] or '检查未完成，无法判断是否允许导出')
+                result.update(data=preview['data'],zip=exported,blocked=blocked)
         else:
             if not self.cboard:raise ValueError('本次未指定公开 C 板样例')
             side=args['limit']
@@ -101,11 +116,14 @@ class Demo:
                 raise ValueError(result['data'].get('generated_validation',{}).get('summary') or result['stderr'][:240] or '无法生成副本')
             new=d/'panel/pcb/PCB1.epcb2'
             orig,newlines=[q.read_text(encoding='utf8').splitlines() for q in (self.cpcb,new)]
-            changed=[a for a,b in zip(orig,newlines) if a!=b]
+            changed=[(a,b) for a,b in zip(orig,newlines) if a!=b]
             result.update(output=sha(new),name=name,
                           matched=sha(new)==expected,records=len(changed),
                           safe=sha(self.cpcb)==self.source and len(orig)==len(newlines)
-                          and len(changed)==1 and '"PANELIZE"' in changed[0])
+                          and len(changed)==1 and all('"PANELIZE"' in s for s in changed[0]))
+            validation=result['data'].get('generated_validation') or {}
+            if not result['safe'] or validation.get('ok') is not True or not validation.get('clean'):
+                raise ValueError('副本差异或官方格式校验未通过，不能确认写回结果')
         result.update(case='DualLDO' if op=='write' else case,source_ok=sha(self.cpcb)==self.source if op=='write' else sha(p)==self.hashes[case],op=op,
                       elapsed=round(time.perf_counter()-t,3))
         if not result['source_ok']:raise ValueError('原始输入发生变化')
@@ -114,9 +132,13 @@ class Demo:
 
 def start(client):
     route='/'+secrets.token_urlsafe(18)+'/'
+    operation=Lock()
     assets={'':'index.html','app.js':'app.js','style.css':'style.css'}
     images={f.name:f for f in RENDER.glob('*.png')}
     class App(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
         def log_message(self,*args):pass
         def reply(self,ct,data,status=200):
             self.send_response(status)
@@ -145,9 +167,21 @@ def start(client):
             try:
                 n=int(self.headers.get('Content-Length','0'))
                 if not 1<=n<=512:raise ValueError('输入长度错误')
-                self.send_obj(client.act(json.loads(self.rfile.read(n))))
+                args=json.loads(self.rfile.read(n))
+                if not operation.acquire(blocking=False):
+                    return self.send_obj(dict(error='另一个窗口正在计算，请稍后再试'),409)
+                try:
+                    result=client.act(args)
+                finally:
+                    operation.release()
+                self.send_obj(result)
+            except subprocess.TimeoutExpired:
+                self.send_obj(dict(error='本机任务超时，未确认结果。请检查本地工具状态后重试。'),504)
             except Exception as exc:self.send_obj(dict(error=str(exc)[:230]),400)
-    http=ThreadingHTTPServer(('127.0.0.1',0),App)
+    class LocalServer(ThreadingHTTPServer):
+        # Finish current work before removing its temporary directory.
+        daemon_threads=False
+    http=LocalServer(('127.0.0.1',0),App)
     address='127.0.0.1:'+str(http.server_port)
     return http,'http://'+address+route
 
@@ -156,10 +190,19 @@ if __name__=='__main__':
     ap.add_argument('--c-project',type=Path,help='可选，固定版本的公开 DualLDO 样例目录')
     ap.add_argument('--no-browser',action='store_true')
     args=ap.parse_args()
-    with tempfile.TemporaryDirectory(prefix='dfm-public-demo-') as dest:
-        http,url=start(Demo(dest,args.c_project))
-        print('本地演示',url,flush=True)
-        if not args.no_browser:webbrowser.open(url)
-        try:http.serve_forever()
-        except KeyboardInterrupt:pass
-        finally:http.server_close()
+    try:
+        with tempfile.TemporaryDirectory(prefix='dfm-public-demo-') as dest:
+            http,url=start(Demo(dest,args.c_project))
+            with http:
+                print('DFM Guard · 本地工作台\n如果浏览器未打开，请在本机访问',url,
+                      '\n保留当前窗口。按 Ctrl+C 关闭服务并清理临时副本。',flush=True)
+                if not args.no_browser:
+                    try:webbrowser.open(url)
+                    except (OSError,webbrowser.Error):pass
+                http.serve_forever()
+    except KeyboardInterrupt:
+        print('已关闭本地工作台。')
+    except FileNotFoundError as exc:
+        raise SystemExit(f'缺少文件 {exc.filename}，请将整个压缩包解压到新目录。')
+    except (ValueError,OSError) as exc:
+        raise SystemExit(f'工作台无法启动：{exc}')
