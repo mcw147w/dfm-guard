@@ -3,6 +3,8 @@
 > 验收日期：2026-12-24（UTC+8）｜工具版本：`dfm_agent v0.7.3`｜官方 CLI：`JLCEDA Pro 4.1.128.eafc08c8`（`OFFLINE` 模式）
 > 本文仅收录固定 Git Commit、具备明确 `MIT` 开源许可的公开真实板脱敏实证；**不包含** `RA6E2`、`breath555`、`Prompt Badge`、`Doctor` 旧夹具等暂缓清权样本，也不包含本机绝对路径。
 
+> **后续资料**　[局部几何与参数预估](validation/field-notes.md) · [原生阴阳拼编辑器和 CAM 记录](validation/render/README.md)。本页末尾为早期询价方案。正式对照改为同量 30 片和 150 片，详见[四笔询价表](validation/README.md)。
+
 ## 1. 选定真板与权利链
 
 全部 4 组实验均在隔离副本上运行；3 个源板家族共 15 个工程文件与 2 份上游 `MIT LICENSE` 前后 SHA-256 100% 一致，未修改原件。

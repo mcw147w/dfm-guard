@@ -1,0 +1,358 @@
+{
+  "tier": "parameter_prequote_only",
+  "currency": "CNY",
+  "test_mode": "full",
+  "C": [
+    {
+      "sets": null,
+      "comparison": "vcut",
+      "known_delta_fen": 1709,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 3709,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 124,
+          "per_delivered_piece_fen": 124
+        },
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 2000,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 67,
+          "per_delivered_piece_fen": 67
+        }
+      ]
+    },
+    {
+      "sets": null,
+      "comparison": "stamp",
+      "known_delta_fen": 1709,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 3709,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 124,
+          "per_delivered_piece_fen": 124
+        },
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 2000,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 67,
+          "per_delivered_piece_fen": 67
+        }
+      ]
+    },
+    {
+      "sets": null,
+      "comparison": "vcut",
+      "known_delta_fen": 9375,
+      "same_delivery_qty": false,
+      "alternatives": [
+        {
+          "requested_qty": 100,
+          "delivered_qty": 100,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 20042,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 200,
+          "per_delivered_piece_fen": 200
+        },
+        {
+          "requested_qty": 100,
+          "delivered_qty": 120,
+          "surplus_pieces": 20,
+          "known_subtotal_fen": 10667,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 107,
+          "per_delivered_piece_fen": 89
+        }
+      ]
+    },
+    {
+      "sets": null,
+      "comparison": "stamp",
+      "known_delta_fen": 8797,
+      "same_delivery_qty": false,
+      "alternatives": [
+        {
+          "requested_qty": 100,
+          "delivered_qty": 100,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 20042,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 200,
+          "per_delivered_piece_fen": 200
+        },
+        {
+          "requested_qty": 100,
+          "delivered_qty": 120,
+          "surplus_pieces": 20,
+          "known_subtotal_fen": 11245,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 112,
+          "per_delivered_piece_fen": 94
+        }
+      ]
+    },
+    {
+      "sets": null,
+      "comparison": "vcut",
+      "known_delta_fen": 9636,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 150,
+          "delivered_qty": 150,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 22469,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 150,
+          "per_delivered_piece_fen": 150
+        },
+        {
+          "requested_qty": 150,
+          "delivered_qty": 150,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 12833,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 86,
+          "per_delivered_piece_fen": 86
+        }
+      ]
+    },
+    {
+      "sets": null,
+      "comparison": "stamp",
+      "known_delta_fen": 8913,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 150,
+          "delivered_qty": 150,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 22469,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 150,
+          "per_delivered_piece_fen": 150
+        },
+        {
+          "requested_qty": 150,
+          "delivered_qty": 150,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 13556,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 90,
+          "per_delivered_piece_fen": 90
+        }
+      ]
+    }
+  ],
+  "C_rejected": [
+    {
+      "qty": 100,
+      "cut": "vcut",
+      "reason": "test_mode 不同，测试口径不可比"
+    },
+    {
+      "qty": 100,
+      "cut": "stamp",
+      "reason": "test_mode 不同，测试口径不可比"
+    },
+    {
+      "qty": 150,
+      "cut": "vcut",
+      "reason": "test_mode 不同，测试口径不可比"
+    },
+    {
+      "qty": 150,
+      "cut": "stamp",
+      "reason": "test_mode 不同，测试口径不可比"
+    }
+  ],
+  "D": [
+    {
+      "sets": 5,
+      "comparison": "three_design_panel",
+      "known_delta_fen": 0,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 15,
+          "delivered_qty": 15,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 6000,
+          "unknown_fees": [
+            "other_fen",
+            "shipping_fen",
+            "stencil_fen",
+            "tax_fen"
+          ],
+          "per_requested_piece_fen": 400,
+          "per_delivered_piece_fen": 400
+        },
+        {
+          "requested_qty": 15,
+          "delivered_qty": 15,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 6000,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 400,
+          "per_delivered_piece_fen": 400
+        }
+      ]
+    },
+    {
+      "sets": 10,
+      "comparison": "three_design_panel",
+      "known_delta_fen": 0,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 6000,
+          "unknown_fees": [
+            "other_fen",
+            "shipping_fen",
+            "stencil_fen",
+            "tax_fen"
+          ],
+          "per_requested_piece_fen": 200,
+          "per_delivered_piece_fen": 200
+        },
+        {
+          "requested_qty": 30,
+          "delivered_qty": 30,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 6000,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 200,
+          "per_delivered_piece_fen": 200
+        }
+      ]
+    },
+    {
+      "sets": 30,
+      "comparison": "three_design_panel",
+      "known_delta_fen": -1952,
+      "same_delivery_qty": true,
+      "alternatives": [
+        {
+          "requested_qty": 90,
+          "delivered_qty": 90,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 10410,
+          "unknown_fees": [
+            "other_fen",
+            "shipping_fen",
+            "stencil_fen",
+            "tax_fen"
+          ],
+          "per_requested_piece_fen": 116,
+          "per_delivered_piece_fen": 116
+        },
+        {
+          "requested_qty": 90,
+          "delivered_qty": 90,
+          "surplus_pieces": 0,
+          "known_subtotal_fen": 12362,
+          "unknown_fees": [
+            "shipping_fen",
+            "tax_fen",
+            "other_fen",
+            "stencil_fen"
+          ],
+          "per_requested_piece_fen": 137,
+          "per_delivered_piece_fen": 137
+        }
+      ]
+    }
+  ],
+  "raw_C_sha256": "3e27146914d94eddc1a80b7b0f7c10c45560dc847cf8189585534bd5199a38e9",
+  "raw_D_sha256": "834d2cdc414ec9ba828c8a556517e845aecd01d4fd97f0ce6eb95582c9ab3852",
+  "D_scope": "9 rows. DualLDO and MOSFET reuse one parameter price twice per set count. The recorded vcut/0 layout is not an adjudicated fabrication process. Unverified fees remain null. No order, invoice or independently archived images."
+}

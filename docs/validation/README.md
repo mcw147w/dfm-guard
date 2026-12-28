@@ -1,6 +1,8 @@
 # DFM Guard 外部验证表单
 
-适用于 [v0.8.0-rc.1](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)（`2e1898e`）。下列文件均为空表。请另存到工作区外，填写后通过已授权的私密渠道交回。不要把原板、Gerber、报价原件、身份信息或逐板真值提交到公开仓库。
+[首次使用与匿名反馈](first-run.md) · [走线对照与预估价复算](field-notes.md) · [编辑器与 CAM 证据](render/README.md)
+
+下表中的三份外部核验空表适用于 [v0.8.0-rc.1](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)（`2e1898e`）。请另存到工作区外，填写后通过已授权的私密渠道交回。不要把原板、Gerber、报价原件、身份信息或逐板真值提交到公开仓库。
 
 | 工作 | 领取材料 | 回传范围 |
 |---|---|---|

@@ -1,6 +1,6 @@
 # DFM Guard · PCB 打样前检查与拼板
 
-**两根铜线都离焊盘太近，为什么一根能收窄，另一根必须改道？** 在公开 I/O 板上，DFM Guard 找出 7 处问题，只在副本上改动 1 条走线和 3 处丝印。复扫还剩 3 处，其中 1 处致命风险交给工程师处理。[查看原始记录与复现步骤](docs/P2-REAL-BOARDS-E2E.md)
+**两根铜线都离焊盘太近，为什么一根能收窄，另一根必须改道？** 在公开 I/O 板上，DFM Guard 找出 7 处问题，只在副本上改动 1 条走线和 3 处丝印。复扫还剩 3 处，其中 1 处致命风险交给工程师处理。[查看两处走线的实测间距](docs/validation/field-notes.md)
 
 面向 PCB 工程师、AI 画板助手和 CI。默认离线只读，覆盖 **15 条内置规则**，可通过 CLI、MCP 和嘉立创 EDA 扩展调用。无需模型或 API 密钥即可运行。制造终审仍需 JLCDFM 和板厂确认。
 
@@ -9,9 +9,14 @@
 | 想了解什么 | 已有结果 | 直接查看 |
 | --- | --- | --- |
 | 哪些地方不该自动改 | B 板有 6 处致命问题，全部保留人工处理，提供局部拓扑 | [公开板 A–D](docs/P2-REAL-BOARDS-E2E.md) |
+| 混拼一定更便宜吗 | 三款板各做 30 片时，混拼预估小计反而高 19.52 元。未含完整税运费 | [价格明细与复算输入](docs/validation/field-notes.md) |
 | 需求从 30 片变为 31 片 | 每张 6 片，所需整拼从 5 张增至 6 张，多出 5 片 | [阴阳拼板与 18 项复核](docs/PANEL-GUIDE.md) |
 | 导出的板是否真的翻面 | C 板竖轴六拼、横轴十二拼有编辑器原图和分层 CAM 数据 | [对照图及工艺限制](docs/validation/render/README.md) |
 | AI 能否准确复述结果 | 四家模型在公开三题上的历史严格 stdio 结果为 3/3、3/3、3/3、2/3 | [逐题结果与失败原因](docs/MODEL-TRIALS.md) |
+
+[![C 板竖轴六拼在嘉立创 EDA 中的 2D 预览](docs/validation/render/c100-preview.png)](docs/validation/render/README.md)
+
+*同一行左侧正面、右侧反面。点击查看画布原图和分层 CAM 记录。*
 
 ### 在本机打开工作台
 
@@ -23,6 +28,8 @@ cd dfm-guard
 python -m pip install -e .
 python scripts/screen_demo/client.py
 ```
+
+进入「投板预检」，依次点「连接 MCP」「扫描样板 01」「内存修复并复扫」。再切换到「三例对照」，看看为什么样板 02 仍要人工处理。[首次使用与匿名反馈](docs/validation/first-run.md)
 
 **版本区别**　主分支包含原生阴阳拼写回、18 项复核和本地工作台。下方预发布包早于这些改动，适合离线体验基础扫描。
 
@@ -42,9 +49,9 @@ python scripts/screen_demo/client.py
 ## 30 秒看懂价值
 
 - **零安装离线可视化工作台 + 本地伴侣 Web 面板**：双击打开预生成的 [`docs/demo/workbench.html`](docs/demo/workbench.html)，或运行 `dfm-guard serve` 后浏览器直开 `http://127.0.0.1:18765/panel`（自动发现真板与案例下拉切换、查看 3 mm 四向净空拓扑、单板/多板混拼与 SMT 预审）。
-- **为什么有官方免费 JLCDFM 还需要 dfm-guard（互补而非替代）**：官方 JLCDFM / 客户端擅长云端全量终审与 GUI 交互，但无法被 AI Agent 或 GitHub CI 无人离线直调；`dfm-guard` 通过 [`scripts/demo_real_board_mcp.py`](scripts/demo_real_board_mcp.py) 演示 **183 ms 离线直读真实开源 `.epcb2` 拦截 18 处 0.051 mm 致命短路 → 输出 3 mm 四向净空指引给 AI 改板 → 拼板卡进 100×100 特价框**，并支持 `dfm-guard diff-jlcdfm` 三向对账与 `--rules-dir` 自定义规则扩展（见 [`docs/DIFFERENTIATION.md`](docs/DIFFERENTIATION.md) 与 [`docs/COVERAGE_MATRIX.md`](docs/COVERAGE_MATRIX.md)）。
+- **在 CI 或 AI 工作流中检查工程**：本地规则可在提交前运行，`dfm_local_context` 给出附近器件和四向净空。`dfm-guard diff-jlcdfm` 用于与已有报告对账。见[规则覆盖范围](docs/COVERAGE_MATRIX.md)。
 - **开箱零客户端依赖**：`--project` 在无 `lceda-pro` 桌面端时**自动离线回退解析 `.epcb2`**（含内嵌封装库全展开、底层 Y 镜像旋转、6 层内电层隔离与 45° 旋转焊盘精确 OBB）；开启 GitHub Pages 即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](docs/demo/index.html)。
-- **30 秒一键体验完整闭环**（坏板扫描 → 自动修复 → 复扫归零 → 真板 MCP 闭环 → 拼板降本）：
+- **命令行演示**（样板扫描、修复预演与拼板用量估算）：
   ```bash
   pip install -e ".[dev]"
   python scripts/demo_30s.py
@@ -129,7 +136,7 @@ dfm-guard mcp
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
 | 单元 / 集成测试 | 历史开发分支 | **977 collected**，当前提交结果请查 GitHub Actions | `python -m pytest tests/ -q` |
-| 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
+| 连续开发记录 | 真实连续 Commit | [按时间查看提交记录](https://github.com/mcw147w/dfm-guard/commits/main/)（浅克隆仅含部分历史） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
 | 案例 2 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 1 / 加价 2）→ 致命 0**（2/3 自动，1 转人工，0 回归） | `dfm-guard run case2_mask --apply` |
@@ -143,9 +150,9 @@ dfm-guard mcp
 
 ---
 
-## 真实开源板避坑与拼板降本实测
+## 三个合成样例与公开板实测
 
-以下均为仓库内可直接一键复跑的真实 LCEDA 开源板（`.epcb2` 离线直读，无需桌面端；目标数量按 30 片、常规板材面积估算参考，非最终下单到手价）：
+下表为第一方合成样例的历史扩展扫描记录，显示修复前的结果。真实板和价格对照分别列在表后。
 
 | 第一方可复现案例 | 预期违例 | R1 实机扫描 |
 |---|---|---|
