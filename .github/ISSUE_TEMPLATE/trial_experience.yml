@@ -1,0 +1,53 @@
+name: "离线体验与工作台问题"
+description: "记录启动、选板、定位、错误提示和离线报告的问题。无需捐板或上传工程。"
+title: "[体验] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先用自制案例复现。请勿粘贴工程、完整日志、密钥、个人路径、客户名称或报价凭据。
+        如果涉及误报或漏报且有独立参考，请另用对应模板。
+  - type: dropdown
+    id: surface
+    attributes:
+      label: "出现问题的入口"
+      options:
+        - "首次启动或命令行"
+        - "离线 HTML"
+        - "EDA 内嵌工作台"
+        - "浏览器本机页面"
+        - "MCP 宿主"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "系统、工具版本和来源"
+      description: "写出操作系统、Python、dfm-guard 版本及提交号或包哈希。涉及宿主时补充宿主名称与版本。"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: "最短复现步骤"
+      description: "从打开入口开始，写明内置案例、工艺、数量、操作顺序和复现次数。"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "预期看到什么"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "实际看到什么"
+      description: "请提供脱敏后的提示原文、失败位置和影响。未验证的原因可以留空。"
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: "可选，首次使用耗时"
+      description: "请分开写安装和第一次得到报告的时间，注明是否已有依赖。"

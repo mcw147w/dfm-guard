@@ -313,6 +313,21 @@ class TestTopPlansRecommendation:
         assert len(payload["top_plans"]) >= 1
         assert payload["top_plans"][0]["recommended"] is True
 
+        from dfm_agent.config import load_config
+        import yaml
+
+        profile = tmp_path / "rails.yaml"
+        profile.write_text(yaml.safe_dump(dict(load_config(), min_panel_rail_mm=4)), encoding="utf-8")
+        for cmd in (["panelize", "--geometry", str(snap)], ["mix-panel", "--board", "A:40x30:2"]):
+            assert main([*cmd, "--rail", "3.5", "--profile", "jlc_default", "--json"]) == 0
+            capsys.readouterr()
+            assert main([*cmd, "--rail", "3.5", "--config", str(profile)]) == 2
+            assert "4mm" in capsys.readouterr().err
+            assert main([*cmd, "--rail", "4", "--config", str(profile), "--json"]) == 0
+            capsys.readouterr()
+            assert main([*cmd, "--profile", "missing_rails"]) == 2
+            assert "missing_rails" in capsys.readouterr().err
+
 
 class TestPanelSvgAndHtmlReport:
     """拼板内联 SVG 工程图与单文件 HTML 报告测试。"""

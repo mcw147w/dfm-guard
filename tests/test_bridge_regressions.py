@@ -67,7 +67,7 @@ def test_offline_scan_uses_selected_board_once_and_honors_explicit_file(monkeypa
     assert hit["raw_location_mil"] == [1000, -600]
 
 
-def test_panel_project_writes_requested_grid_to_new_copy_only(tmp_path):
+def test_panel_project_writes_requested_grid_to_new_copy_only(tmp_path, simulated_format_pass):
     source = BOARDS / "_fixtures/breath555-clean/breath555.eprj3"
     pcb = source.parent / "pcb/pcb1.epcb2"
     original = pcb.read_bytes()
@@ -81,7 +81,7 @@ def test_panel_project_writes_requested_grid_to_new_copy_only(tmp_path):
     exported = json.loads(raw)
     assert Path(exported["result"]) == out / source.name
     validation = exported["validation"]
-    assert exported["ok"] and (not validation["available"] or validation["clean"]), validation
+    assert exported["ok"] and validation["status"] == "passed" and validation["clean"], validation
     generated = out / "pcb/pcb1.epcb2"
     panel = epcb2.parse_epcb2(generated).panelize
     assert (panel["row"], panel["column"]) == (2, 3)

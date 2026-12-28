@@ -3,7 +3,7 @@
   "uuid": "f8427e0874b450ef9bfdd3e588d401e6",
   "displayName": "dfm-guard 嘉立创 DFM & 拼板工作台",
   "description": "嘉立创下单前避坑 + 省钱双引擎：通过本地零依赖轻桥（dfm-guard serve）在立创 EDA 专业版侧边栏内完成 15 条内置规则（13 工艺几何 + 2 物理查表）扫描、违例定位、局部拓扑改板指引与 ≤100×100mm 特价框拼板求解。",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "publisher": "mcw147w",
   "engines": {
     "eda": "^2.2.0"

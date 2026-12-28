@@ -1,0 +1,50 @@
+{
+  "schema": "dfm-review/2",
+  "id": "<board-id>",
+  "split": "blind",
+  "kind": "real",
+  "source": "independent_review",
+  "project": "<canonical-project-id>",
+  "revision": "<fixed-revision>",
+  "family": "<canonical-family-id>",
+  "input_sha256": "<input SHA-256>",
+  "permission_sha256": "<permission SHA-256>",
+  "license": "<license-or-authorization-id>",
+  "authorized": false,
+  "reviewer": "<independent-reviewer-id>",
+  "independent": false,
+  "unseen": false,
+  "reviewed_at": "<ISO-8601 UTC>",
+  "tool_version": "<method-version>",
+  "profile": "jlc_default",
+  "layers": 2,
+  "material": "FR4",
+  "thickness_mm": 1.6,
+  "electrical": {
+    "net_currents": {},
+    "net_voltages": {},
+    "current_temp_rise_c": "<positive number in C>",
+    "current_copper_oz": "<positive outer copper weight in oz>",
+    "current_inner_copper_oz": "<positive inner copper weight in oz>",
+    "voltage_clearance_standard": "<ipc2221b or user>",
+    "voltage_surface_class": "<B1, B2 or B4>",
+    "voltage_clearance_tiers": [],
+    "voltage_clearance_pairs": {}
+  },
+  "report": {
+    "path": "proof/measurement.txt",
+    "sha256": "<raw SHA-256>"
+  },
+  "gerber": null,
+  "rules": {
+    "trace_width": {
+      "state": "unknown",
+      "locator": "<measurement location, threshold and unit>"
+    },
+    "trace_current": {
+      "state": "fail",
+      "severity": "<fatal, cost or unknown>",
+      "locator": "<replace this illustrative failure with the independent finding or omit it>"
+    }
+  }
+}

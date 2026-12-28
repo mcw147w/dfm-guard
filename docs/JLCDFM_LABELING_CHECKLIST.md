@@ -1,5 +1,7 @@
 # 真实开源板官方 JLCDFM 人工复核速填表
 
+> 本表仅保留历史流程。P1 新复核请按[分层评测和三方核验](P1-BENCHMARK.md)另建冻结清单和逐项证据，勿回填旧标签或覆盖历史报告。
+
 > **2026-12 更新**：`pending_jlcdfm_label` 队列已清零——原 3 块待标注样本实为仅 `DOCHEAD+META` 的空文档（0 焊盘 / 0 走线），已移入 `data/jlcdfm_ground_truth_template.yaml` 的 `excluded_samples`；同时已在 LCEDA Pro 无头命令空间内跑完官方开源 DFM 规则扩展的 40 板实测（39 条有效真值，见 [`OFFICIAL_PARITY.md`](OFFICIAL_PARITY.md) 第五节与 [`CONFUSION_MATRIX.md`](CONFUSION_MATRIX.md)）。本表保留作为**人工复核速填表**，用于对官方开源扩展覆盖不到的 5 条规则做独立复核。
 
 > 本表仅收录 **真实嘉立创 EDA 导出工程**（`DOCHEAD` 校验 `client != "eprj3lens"`，已彻底剔除 `eprj3-lens-bench` 合成夹具）。

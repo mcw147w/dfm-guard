@@ -161,8 +161,10 @@ class TraceCurrent(Rule):
     def format_basis(self, cfg: dict[str, Any]) -> str:
         dt = _safe_positive_float(cfg.get("current_temp_rise_c", 20.0), 20.0)
         oz = _safe_positive_float(cfg.get("current_copper_oz", 1.0), 1.0)
-        inner_oz = _safe_positive_float(cfg.get("current_inner_copper_oz"), oz)
-        thickness = f"外层 {oz:g}oz、内层 {inner_oz:g}oz" if inner_oz > 0 and inner_oz != oz else f"{oz:g}oz"
+        inner_oz = _safe_positive_float(cfg.get("current_inner_copper_oz"), 0.0)
+        thickness = f"外层 {oz:g}oz"
+        if inner_oz > 0:
+            thickness += f"、内层 {inner_oz:g}oz"
         return (
             f"IPC-2221 载流经验式查表（ΔT={dt:g}℃ / {thickness}，k=0.048 外层 / 0.024 内层，"
             "双源对照见 docs/IPC2221_CROSSCHECK.md）"
@@ -175,12 +177,7 @@ class TraceCurrent(Rule):
 
         temp_rise_c = _safe_positive_float(cfg.get("current_temp_rise_c", 20.0), 0.0)
         copper_oz = _safe_positive_float(cfg.get("current_copper_oz", 1.0), 0.0)
-        inner_oz_raw = cfg.get("current_inner_copper_oz")
-        inner_copper_oz = (
-            _safe_positive_float(inner_oz_raw, copper_oz)
-            if inner_oz_raw is not None
-            else copper_oz
-        )
+        inner_copper_oz = _safe_positive_float(cfg.get("current_inner_copper_oz"), 0.0)
         if temp_rise_c <= 0 or copper_oz <= 0:
             return []
 
@@ -197,7 +194,21 @@ class TraceCurrent(Rule):
                 continue
 
             internal = is_internal_copper_layer(tr.layer)
-            eff_oz = inner_copper_oz if (internal and inner_copper_oz > 0) else copper_oz
+            if internal and inner_copper_oz <= 0:
+                out.append(Violation(
+                    rule_id=self.id,
+                    severity=Severity.DELAY,
+                    objects=[tr.id],
+                    measured=round(tr.width, 4),
+                    limit=None,
+                    message=(f"走线 {tr.id}（网络 {tr.net}，内层，{current_a:g} A）载流能力未知，"
+                             "内层铜厚未声明，未按外层铜厚估算"),
+                    basis=basis,
+                    location=_track_midpoint(tr.pts),
+                    fix_hint="请按叠层声明 current_inner_copper_oz（oz）后重新检查",
+                ))
+                continue
+            eff_oz = inner_copper_oz if internal else copper_oz
             req_mm = ipc2221_required_width_mm(
                 current_a,
                 temp_rise_c=temp_rise_c,

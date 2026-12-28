@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 import time
@@ -166,6 +167,14 @@ def from_dict(data: dict[str, Any]) -> Geometry:
     for attr in ("unit_spacing", "vcut_lines", "vcut_tab_widths"):
         if attr in b:
             setattr(board, attr, b[attr])
+    if "vcut_panel_mm" in b:
+        size = b["vcut_panel_mm"]
+        if (not isinstance(size, (list, tuple)) or len(size) != 2
+                or any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0
+                       for v in size)
+                or size[0] < board.width or size[1] < board.height):
+            raise ExtractError("vcut_panel_mm 必须为不小于单板的有效拼板宽高")
+        board.vcut_panel_mm = tuple(size)
 
     pads = [
         Pad(
@@ -835,6 +844,15 @@ def _load_geometry_offline_epcb2(project: str | Path) -> tuple[Geometry, Path] |
         if fallback_geo is None:
             fallback_geo = (geo, f)
     return fallback_geo
+
+
+def require_scan_input(geo: Geometry) -> None:
+    """拒绝将解析兜底或空快照报告为零违例，按外形求解的入口不受影响。"""
+    if not all(math.isfinite(d) and d > 0 for d in (geo.board.width, geo.board.height)):
+        raise ExtractError("无法识别有效板框，请核对工程并指定已保存的目标 .epcb2 或几何快照")
+    if not any((geo.pads, geo.vias, geo.tracks, geo.zones, geo.silks,
+                geo.board.vcut_enabled, getattr(geo.board, "unit_spacing", None) is not None)):
+        raise ExtractError("未读到可检查的图元或拼板信息，请核对所选子板及导出内容")
 
 
 def load_geometry(

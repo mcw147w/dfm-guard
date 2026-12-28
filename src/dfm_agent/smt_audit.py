@@ -24,6 +24,7 @@ from .geometry_engine import (
     via_pad_shape,
 )
 from .models import Geometry
+from .panelize import min_rail_mm
 
 _SMT_SPEC_FALLBACK = {
     "yinyang_saving_cny": 50.0,
@@ -123,6 +124,8 @@ def audit_smt_readiness(
     cfg: dict[str, Any] | None = None,
 ) -> SmtAuditResult:
     """对 Geometry 执行确定性 SMT 贴片可制造性审计。"""
+    smt_limit = min_rail_mm(cfg, for_smt=True)
+    protected = rail_mm >= smt_limit - 1e-9
     bw = float(geo.board.width)
     bh = float(geo.board.height)
     pads = list(geo.pads)
@@ -370,7 +373,7 @@ def audit_smt_readiness(
                 "required": fid_min_cnt,
                 "message": (
                     f"{side_label}仅检测到 {side_cnt} 个 Mark 点（嘉立创 SMT 规范建议单贴片面 ≥ {fid_min_cnt} 个呈 L 形不对称分布）"
-                    + ("；已配置 ≥5mm 工艺边，请确认在工艺边补齐 Mark 点" if rail_mm >= 5.0 else "")
+                    + (f"；已配置 ≥{smt_limit:g}mm 工艺边，请确认在工艺边补齐 Mark 点" if protected else "")
                 ),
             })
         elif side_cnt >= max(3, fid_min_cnt) and bw > 0 and bh > 0:
@@ -438,13 +441,13 @@ def audit_smt_readiness(
     score = 100
 
     if edge_risks:
-        if rail_mm < 5.0:
+        if not protected:
             score -= min(25, 10 + len(edge_risks))
             warnings.append(
-                f"板边 {clamp_keepout_mm:.1f}mm 夹持区内有 {len(edge_risks)} 个焊盘，且当前工艺边 {rail_mm:.1f}mm < 5.0mm，强烈建议拼板加 5mm 工艺边防止 SMT 轨道压损器件"
+                f"板边 {clamp_keepout_mm:.1f}mm 夹持区内有 {len(edge_risks)} 个焊盘，且当前工艺边 {rail_mm:.1f}mm < {smt_limit}mm，强烈建议拼板加 {smt_limit:g}mm 工艺边防止 SMT 轨道压损器件"
             )
         else:
-            # 已配置 ≥5mm 工艺边时，夹持区已有保护，仅做轻度应力提醒
+            # 工艺边达到 SMT 下限时，夹持区已有保护，仅做轻度应力提醒
             score -= min(5, 2 + len(edge_risks) // 10)
             warnings.append(
                 f"板边 {clamp_keepout_mm:.1f}mm 内有 {len(edge_risks)} 个焊盘（已配置 {rail_mm:.1f}mm 工艺边保护，若含板边连接器/按键可忽略，分板时注意 V-CUT 应力）"
@@ -498,8 +501,8 @@ def audit_smt_readiness(
             score -= 10
             warnings.append(issue["message"])
         elif kind == "insufficient_count":
-            # 单板配 >=5mm 工艺边时 Mark 点常置于工艺边，板内不足时不扣分，仅保留提示
-            if rail_mm < 5.0:
+            # 工艺边达到 SMT 下限时 Mark 点常置于工艺边，板内不足时不扣分，仅保留提示
+            if not protected:
                 score -= 8
                 warnings.append(issue["message"])
 

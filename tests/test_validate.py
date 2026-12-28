@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -17,7 +16,6 @@ import pytest
 from dfm_agent.validate import (
     CompareResult,
     ValidateResult,
-    cli_available,
     compare,
     validate_file,
 )
@@ -105,28 +103,20 @@ class TestMissingFile:
     def test_missing_file_reports_error(self, tmp_path):
         r = validate_file(tmp_path / "nope.epcb2")
         assert r.available
-        assert r.ok is False
+        assert r.ok is None
+        assert r.status == "execution_failed"
         assert "不存在" in r.reason
 
 
 class TestRealValidation:
-    def test_compare_original_with_itself_is_clean(self):
-        if not cli_available():
-            pytest.skip("lceda-pro 不可用")
+    def test_compare_original_with_itself_is_clean(self, official_cli):
         epcb = next(REFERENCE.rglob("*.epcb2"))
         c = compare(epcb, epcb)
-        if not c.available:
-            pytest.skip("校验器不可用")
+        assert c.passed, c.summary()
         assert c.delta_total == 0
-        assert c.clean
 
-    def test_original_file_validates(self):
-        if not cli_available():
-            pytest.skip("lceda-pro 不可用")
+    def test_original_file_validates(self, official_cli):
         epcb = next(REFERENCE.rglob("*.epcb2"))
         r = validate_file(epcb, lenient=True)
-        if not r.available:
-            pytest.skip("校验器不可用")
-        # lenient 下旧版编辑器文件应为 ok
-        assert r.ok is True
+        assert r.passed, r.summary()
         assert r.errors == 0

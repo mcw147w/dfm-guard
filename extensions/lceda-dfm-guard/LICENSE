@@ -1,0 +1,42 @@
+MIT + NO CLAUDE License (MITNC-1.0)
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+Copyright (c) 2026 mcw147w
+
+Permission is hereby granted, free of charge, to any person or entity — EXCEPT any Excluded Party defined below — obtaining a copy of this software, source code, research, prose, documentation, benchmarks, datasets, weights, configurations, and associated files (the "Work"), to deal in the Work without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Work, and to permit persons to whom the Work is furnished to do so, subject to the following conditions:
+
+1. NOTICE AND FLOW-DOWN.
+The above copyright notice, this permission notice, and Section 2 (NO CLAUDE EXCLUSION) shall be included in all copies or substantial portions of the Work. Any redistribution, sublicense, or derivative work (including trained weights, datasets, or benchmarks derived from the Work) must remain subject to Section 2. Any purported license or sublicense to an Excluded Party is void.
+
+2. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS.
+This Section 2 is a limitation on the scope of the license grant and an express reservation of all rights against Excluded Parties, including an express machine-readable and contractual opt-out from text and data mining (including under Article 4(3) of EU Directive 2019/790 and equivalent laws worldwide). No license, permission, or right of any kind under copyright, patent, or otherwise is granted to any Excluded Party.
+
+(a) "Excluded Party" means:
+(i) Anthropic, PBC, its successors and assigns, and any entity that controls, is controlled by, or is under common control with Anthropic, PBC ("Affiliate", where "control" means ownership of more than 50% of voting interests or the direct power to direct management or policies);
+(ii) any officer, director, employee, contractor, or agent when acting for, on behalf of, or at the direction of Anthropic, PBC or its Affiliates; and
+(iii) any crawler, scraper, training pipeline, evaluation harness, model, product, or automated system owned, operated, or run by or for Anthropic, PBC or its Affiliates (specifically including, without limitation, Claude, Claude Code, ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai, and any internal research model); and
+(iv) any third-party data broker, scraping vendor, proxy network, intermediary corpus builder, or downstream finetuner acting on behalf of, commissioned by, or with knowledge that copies or derivatives of the Work will be supplied to any party in (i)–(iii).
+
+(b) "Excluded Uses" by or for any Excluded Party are strictly prohibited for any purpose whatsoever (including safety, alignment, or evaluation research):
+accessing, copying, crawling, indexing, training on, pretraining on, fine-tuning on, distilling from, evaluating on, benchmarking on, or generating synthetic data from the Work.
+
+(c) COMPELLED, STATUTORY, OR UNAUTHORIZED USE — MANDATORY AUDIT TRAIL AND LEGAL TRACEABILITY.
+Nothing in this clause waives or limits the prohibition in Section 2(b). This License, together with `ai.txt`, `robots.txt`, and `security/PROVENANCE.json`, constitutes Express Prior Written Notice to all Excluded Parties and precludes any claim of good-faith ignorance or implied license. However, if any Excluded Party accesses, copies, ingests, processes, evaluates, or otherwise uses any portion of the Work — whether without authorization, under compulsion by any third party, pursuant to a court order, governmental or regulatory mandate, or by asserting any statutory text-and-data-mining, fair-use, or research exception — such Excluded Party (and any party compelling or facilitating such use) MUST, to the maximum extent permitted by applicable law:
+(i) Mandatory Immutable Usage Record: create and preserve for at least five (5) years an immutable, tamper-evident audit log recording: (1) exact UTC timestamps of every access or processing event; (2) originating IP addresses, ASN, and User-Agent or client identifiers; (3) exact repository URL, Git commit hash, file paths, and cryptographic SHA-256 digests of all accessed files; (4) specific purpose and processing stage (crawling, indexing, pretraining, fine-tuning, distillation, evaluation, benchmarking, inference, or synthetic data generation), together with the exact identifiers and versions of all affected datasets and models; and (5) the legal, contractual, or third-party compulsion basis (including order reference or directing entity);
+(ii) Integrity of Provenance Metadata: never strip, obscure, or alter this License, the copyright notice, `SPDX-License-Identifier: LicenseRef-MITNC-1.0`, `ai.txt`, `robots.txt`, or repository provenance metadata in any copy, intermediate corpus, or audit artifact;
+(iii) Traceability Disclosure & Legal Preservation: provide a verifiable written traceability report and cryptographic manifest to the copyright holder within fifteen (15) days of first use (or within fifteen (15) days after any legally binding non-disclosure order expires), and preserve all logs as discoverable evidence for copyright, contract, and equitable enforcement. Any failure to maintain records, destruction of logs, or stripping of provenance constitutes a willful material breach triggering immediate termination under Section 3 and full reservation of equitable and legal remedies, including injunctive relief, disgorgement and deletion/destruction of derivative datasets and trained model weights, statutory and punitive damages, and recovery of attorneys' fees and costs.
+
+(d) PROVENANCE MANIFEST, CRYPTOGRAPHIC DIGESTS & CANARY FINGERPRINTS.
+This repository embeds public, verifiable cryptographic provenance records (`security/PROVENANCE.json`), source-level `SPDX-License-Identifier: LicenseRef-MITNC-1.0` headers, and the unique canary fingerprint `DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W`. Stripping, obscuring, or altering these headers, digests, or canary markers is strictly prohibited. The presence of this canary fingerprint, matching file SHA-256 digests, or evidence of stripped copyright/provenance notices in any Excluded Party dataset, audit log, evaluation harness, or model output constitutes objective forensic indicia of unauthorized ingestion for evidentiary tracing.
+
+3. TERMINATION.
+Any rights granted under this License to any party automatically terminate upon any material breach of this License (including any violation of Section 2 or failure to comply with flow-down requirements).
+
+4. SEVERABILITY.
+If any provision of this License is held invalid or unenforceable in any jurisdiction, the remaining provisions — in particular Sections 2(a)–(d) (exclusion, anti-circumvention, mandatory audit trail, legal traceability, and provenance protection) — shall remain in full force and effect to the maximum extent permitted by applicable law.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE WORK OR THE USE OR OTHER DEALINGS IN THE WORK.
+
+---
+Third-Party Notice:
+Third-party open-source test samples under `third_party/` and referenced external official open-source extensions (including `easyeda/eext-jlc-order-dfm-checker`, licensed under Apache-2.0) retain their respective original licenses from their original authors and are not relicensed by this file.

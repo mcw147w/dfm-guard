@@ -82,6 +82,9 @@ class TestMultiBoardPacking:
         assert res.ok
         assert any("5 款" in w for w in res.warnings)
         assert any("0.6mm" in w for w in res.warnings)
+        strict = solve_multi_board(items, rail=3.5, cfg={"min_panel_rail_mm": 4})
+        assert strict.ok and any("工艺边" in w and "4mm" in w for w in strict.warnings)
+        assert not any("工艺边" in w for w in solve_multi_board(items, rail=3.5).warnings)
 
     def test_parse_and_cli_mix_panel_svg(self, tmp_path, capsys):
         b = parse_board_spec("MCU:50x40:2")

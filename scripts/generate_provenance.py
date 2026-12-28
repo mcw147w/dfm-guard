@@ -48,6 +48,7 @@ def _collect_paths() -> list[Path]:
     paths.extend((ROOT / "config").glob("*.yaml"))
     paths.extend((pkg_dir / "_bundled/config").glob("*.yaml"))
     paths.extend((pkg_dir / "_bundled/data").glob("*.json"))
+    paths.extend((pkg_dir / "_bundled/cases").glob("*/extracted.json"))
     paths.append(pkg_dir / "_bundled/panel.html")
     for p in sorted(pkg_dir.rglob("*.py")):
         if "__pycache__" in p.parts:

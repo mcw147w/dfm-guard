@@ -97,6 +97,7 @@ def solve_yin_yang(
     thickness_mm: float = 1.6,
     stencil_cost_cny: float = 120.0,
     smt_setup_cny: float = 80.0,
+    cfg: dict[str, Any] | None = None,
 ) -> YinYangResult:
     """求解双面 SMT 阴阳拼排布（严格 1:1 TOP/BOTTOM 镜像成对）。"""
     pack = solve_grid(board_w, board_h, spec)
@@ -172,11 +173,7 @@ def solve_yin_yang(
     util = round(board_area / panel_area, 4) if panel_area > 0 else 0.0
     within_100 = (pw <= JLC_SPECIAL_MAX_MM + 1e-6 and ph <= JLC_SPECIAL_MAX_MM + 1e-6)
 
-    warnings = list(spec.validate())
-    if spec.rail < 5.0 - 1e-6:
-        warnings.append(
-            f"阴阳拼用于双面 SMT 贴片，工艺边 {spec.rail}mm < 建议 5.0mm（需预留轨道与 L 形防反 Mark 点）"
-        )
+    warnings = spec.validate(cfg=cfg, for_smt=True)
     if spec.cut.value == "vcut" and thickness_mm < 0.6 - 1e-6:
         warnings.append(
             f"板厚 {thickness_mm}mm < 0.6mm，嘉立创工艺不支持 V-CUT（易割断/变形），需改用邮票孔（STAMP）分板"

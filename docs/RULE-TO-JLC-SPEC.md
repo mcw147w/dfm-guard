@@ -23,8 +23,8 @@
 | 9 | `silk_on_pad` | `cost` | `min_silk_text_height_mm: 1.00`（6L `0.86`） | 6L `0.86`（可配置） | 丝印压焊盘检查 + 字符高度良率提示（均归 `cost` 级，不误阻断 `fatal` 门禁） | [嘉立创工艺能力](https://www.jlc.com/portal/vtechnology.html)（2026-12） |
 | 10 | `trace_width` | `fatal` | `min_trace_width_mm: 0.10` | 4L/6L `0.09`；2oz `0.15` | 最小线宽下限（单双面 1oz 4mil≈0.10mm；多层 3.5mil≈0.09mm） | [嘉立创工艺能力](https://www.jlc.com/portal/vtechnology.html)（2026-12） |
 | 11 | `board_edge_margin` | `fatal` | `min_board_edge_margin_mm: 0.20`；半孔单板 `≥10×10mm` / 孔径 `≥0.50mm` / 非半孔铜距 `≥1.00mm` | 通用 | 常规 CNC 锣边铜距板边 `≥0.20mm`；已识别的半孔阵列豁免常规板边告警，改为执行半孔专项尺寸/孔径/邻铜约束 | [嘉立创工艺能力](https://www.jlc.com/portal/vtechnology.html)（2026-12） |
-| 12 | `panel_spacing` | `cost` | `min_panel_spacing_mm: 1.60`；工艺边 `≥3.00mm`（SMT `≥5.00mm`） | 通用 | 邮票孔拼板子板间距 `≥1.60mm`（标准 1.6/2.0mm）；SMT 拼板工艺边 `≥5.00mm` | [嘉立创邮票孔拼板规范](https://m.jlc.com/portal/server_guide_10181.html)（2026-12） |
-| 13 | `vcut_margin` | `cost`（硬红线升级 `fatal`） | `vcut_clearance_mm: 0.40`；`vcut_min_tab_mm: 2.00`；`vcut_min_panel_mm: 70.0` | 通用 | 铜/线距 V-CUT 中心线 `≥0.40mm`；连接筋 `≥2.00mm`；V-CUT 拼板长宽均须 `≥70×70mm`；**含半孔的边严禁 V-CUT** | [嘉立创 V 割拼板规范](https://m.jlc.com/portal/server_guide_50227.html) · [JLCPCB Panelization](https://jlcpcb.com/help/article/pcb-panelization)（2026-11） |
+| 12 | `panel_spacing` | `cost` | `min_panel_spacing_mm: 1.60` | 通用 | 邮票孔拼板子板间距 `≥1.60mm`（标准 1.6/2.0mm）。此扫描规则仅查间距。工艺边由拼板层检查，普通下限 `min_panel_rail_mm`（默认 3 mm），SMT 下限 `min_panel_rail_smt_mm`（默认 5 mm） | [嘉立创邮票孔拼板规范](https://m.jlc.com/portal/server_guide_10181.html)（2026-12） |
+| 13 | `vcut_margin` | `cost`（硬红线升级 `fatal`） | `vcut_clearance_mm: 0.40`；`vcut_min_tab_mm: 2.00`；`PanelSpec.vcut_min_panel = 70.0`（拼板规格，非 YAML 键）；上限 `PanelSpec.vcut_max_panel = 475.0` | 通用 | 铜/线距 V-CUT 中心线 `≥0.40mm`；连接筋 `≥2.00mm`；V-CUT 拼板长宽均须 `≥70×70mm`；**含半孔的边严禁 V-CUT** | [嘉立创 V 割拼板规范](https://m.jlc.com/portal/server_guide_50227.html) · [JLCPCB Panelization](https://jlcpcb.com/help/article/pcb-panelization)（2026-11） |
 
 ---
 

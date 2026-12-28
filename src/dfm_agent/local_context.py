@@ -14,6 +14,7 @@ import math
 import re
 from typing import Any
 
+from .fixer import via_clearance_guidance
 from .models import Geometry, ScanResult, Severity, Violation
 
 _DIFF_RE = re.compile(
@@ -209,6 +210,10 @@ def extract_violation_context(
     else:
         move_advice = "四周 0.30 mm 内均较拥挤，建议局部重排或微调周边器件布局"
     summary = f"{subj}触发 {violation.rule_id}；{move_advice}。{guardrails[0]}"
+    if violation.rule_id == "clearance_via_via":
+        # 四向净空未证明移动后仍能连通，面板优先显示人工复核步骤。
+        guardrails.insert(0, via_clearance_guidance(violation))
+        summary = f"{subj}。{guardrails[0]}"
 
     return {
         "rule_id": violation.rule_id,

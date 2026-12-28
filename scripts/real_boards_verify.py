@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -17,7 +16,7 @@ from dfm_agent.epcb2 import parse_epcb2
 from dfm_agent.multi_panel_project import generate_multi_panel_project, load_source_board
 from dfm_agent.panel_project import generate_panel_project
 from dfm_agent.panelize import CutType, PanelSpec, solve_grid
-from dfm_agent.validate import compare, validate_file
+from dfm_agent.validate import compare
 
 
 def main() -> int:
@@ -54,7 +53,8 @@ def main() -> int:
     failed = 0
     for idx, (label, path) in enumerate(candidates, 1):
         if not path.exists():
-            print(f"[跳过] 缺少 {label} 的工程文件", file=sys.stderr)
+            failed += 1
+            print(f"[未验收] 缺少 {label} 的工程文件", file=sys.stderr)
             continue
         root = path.parent if path.is_file() else path
         epcb, = root.rglob("*.epcb2")
@@ -64,15 +64,12 @@ def main() -> int:
         generate_panel_project(path, out_dir, res, spec, overwrite=True)
         gen_epcb = out_dir / epcb.relative_to(root)
         cmp_res = compare(epcb, gen_epcb)
-        if cmp_res.available and not cmp_res.clean:
+        if not cmp_res.passed:
             failed += 1
-        delta_txt = (
-            f"**{cmp_res.delta_total:+d}** ({'✅ PASS' if cmp_res.clean else '⛔ FAIL'})"
-            if cmp_res.available else "跳过(无 CLI)"
-        )
+        delta_txt = cmp_res.summary()
         before_after = (
-            f"{cmp_res.before.total} (err {cmp_res.before.errors}) → {cmp_res.after.total} (err {cmp_res.after.errors})"
-            if cmp_res.available else "—"
+            f"{cmp_res.before.status} → {cmp_res.after.status}"
+            if cmp_res.completed else cmp_res.status
         )
         print(
             f"| {label} | {parsed.width_mm:.2f}×{parsed.height_mm:.2f} | "
@@ -94,23 +91,22 @@ def main() -> int:
             sources, mix_out, max_w=100.0, max_h=100.0,
             rail=5.0, spacing=1.6, cut=CutType.STAMP, overwrite=True,
         )
-        v_host = validate_file(sources[0].epcb2_path)
-        v_mix = validate_file(mres.epcb2_path)
-        new_codes = sorted(set(v_mix.codes) - set(v_host.codes))
-        ok_mix = (not v_mix.available) or (v_mix.ok and v_mix.errors == 0 and not new_codes)
-        if not ok_mix:
+        check = compare(sources[0].epcb2_path, mres.epcb2_path)
+        if not check.passed:
             failed += 1
         print()
         print(
             f"3 块真实 `.eprj3` 实体混拼 -> {mres.packing.panel_w:.1f}×{mres.packing.panel_h:.1f}mm "
             f"(≤100×100={mres.packing.within_100x100}, 内嵌库去重={mres.embedded_docs_count}) | "
-            f"官方校验: ok={v_mix.ok} errors={v_mix.errors} 新增错误码={new_codes}"
+            f"官方校验: {check.summary()}"
         )
 
     else:
-        print("[跳过] 三板混拼所需的外部工程不全", file=sys.stderr)
+        failed += 1
+        print("[未验收] 三板混拼所需的外部工程不全", file=sys.stderr)
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())

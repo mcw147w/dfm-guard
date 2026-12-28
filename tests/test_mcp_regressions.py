@@ -128,7 +128,7 @@ def test_stdio_handles_utf8_and_content_lengths_on_non_utf8_pipes():
     assert not pending
 
 
-def test_diff_and_writeback_use_the_scanned_subboard(tmp_path, monkeypatch):
+def test_diff_and_writeback_use_the_scanned_subboard(tmp_path, monkeypatch, simulated_format_pass):
     from dfm_agent.__main__ import main
 
     root = tmp_path / "project"
@@ -191,7 +191,7 @@ def test_writeback_refuses_unknown_or_mismatched_subboard_before_copy(tmp_path):
         assert not (tmp_path / "copy").exists()
 
 
-def test_generate_project_uses_a_representable_grid_and_checks_before_copy(tmp_path):
+def test_generate_project_uses_a_representable_grid_and_checks_before_copy(tmp_path, simulated_format_pass):
     from dfm_agent.epcb2 import parse_epcb2
 
     project = "third_party/aidileide/_fixtures/breath555-clean/breath555.eprj3"
@@ -200,7 +200,12 @@ def test_generate_project_uses_a_representable_grid_and_checks_before_copy(tmp_p
     for invalid in ({"panel_w": 30}, {"cut": "stamp", "spacing": 0.1}, {"source_project": multi}):
         assert _call("panelize_generate_project", {**args, **invalid})["isError"]
         assert not (tmp_path / "panel").exists()
-    _data("panelize_generate_project", args)
+    # 这块样板的铜到板边小于 0.40 mm。默认 V-CUT 必须在复制前拒绝。
+    rejected = _call("panelize_generate_project", args)
+    assert rejected["isError"] and "V-CUT" in rejected["content"][0]["text"]
+    assert not (tmp_path / "panel").exists()
+    _data("panelize_generate_project", {**args, "cut": "stamp"})
     panel = parse_epcb2(tmp_path / "panel/pcb/pcb1.epcb2").panelize
+    assert panel["horizontalStamp"]["on"] and panel["verticalStamp"]["on"]
     # 250×250 mm，扣除两侧工艺边后原朝向仅容纳 3 列。混排的 7 列无法原样写入。
     assert (panel["row"], panel["column"]) == (7, 3)

@@ -1,5 +1,7 @@
 # 混淆矩阵评测报告（分栏：合成基线 vs 真实板官方/人工真值）
 
+> 本文保留历史快照。当前工作副本可复算 16 条，31 条原缓存未绑定，另列 4 条排除记录。分层审计见 [P1 评测说明](P1-BENCHMARK.md)，历史指标不代表未见盲测或独立桌面终判。
+
 > 本文档由 `python scripts/confusion_matrix.py --manifest data/jlcdfm_ground_truth_template.yaml --write-md docs/CONFUSION_MATRIX.md` 自动生成。
 > 验收红线：**板级 mortal FN ≤ `0`**、**规则级 mortal FN ≤ `0`**、**板级 FP Rate < `5.0%`**。
 > **真值来源分三类，逐板标注 `ground_truth_source`**：

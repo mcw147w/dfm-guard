@@ -3,11 +3,15 @@
 > 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**默认只读离线 Linter 门禁（15 条内置规则（13 条工艺几何 + 2 条物理查表），可选 `--apply` 高置信度 `copy-first` 辅助微调）**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
 
 **参赛话题：** `#嘉立创EDA AI生态热身赛`
-**赛道：** **工具生态赛道**（EDA 插件 / CLI·SDK·MCP / CI 脚本）
-**对应官方方向：** 「AI 辅助 DFM 检查」+ 自选拼板编排求解
-**当前版本：** v0.7.2
+**项目方向**　工具生态（EDA 插件、CLI、SDK、MCP 及 CI 脚本），用于 AI 辅助 DFM 检查与拼板方案比较。
 
-[![tests](https://img.shields.io/badge/tests-595%20collected%20%7C%200%20failed-brightgreen)](#测试)
+**[v0.8.0-rc.1 预发布](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)** · 包内版本 `0.8.0` · [源码 2e1898e](https://github.com/mcw147w/dfm-guard/tree/2e1898e0b66c139979a11d8e5e1dd14ffcb7c57e) · [CI #51，9/9 作业成功](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910)
+
+**[下载 Windows x64 离线试用包（rev2）](https://github.com/mcw147w/dfm-guard/releases/download/v0.8.0-rc.1/DFM-Guard-0.8.0-rc1-Win64-Offline-Trial-rev2.zip)** · [安装与校验](docs/OFFLINE-TRIAL.md) · [盲测、制造复检与询价空表](docs/validation/README.md)
+
+试用包需要 64 位 CPython 3.12，含 PyYAML 和三个合成案例。解压后打开 `START-HERE.md`，无需提供 PCB 或登录 EDA。独立真板盲测、修后制造复检和六拼正式报价仍待核实。
+
+[![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -23,9 +27,8 @@
   ```bash
   pip install -e ".[dev]"
   python scripts/demo_30s.py
-  python scripts/demo_real_board_mcp.py
   ```
-- **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2,475 走线）全量扫描 + SMT 预审 + SARIF 导出仅 **~130 ms**（开启 3 网络高压间距查表仅 **13 ms**）；**21 块 600 顶点复杂铺铜**仅 **112 ms**；**10,000 焊盘带自动修复**仅 **4.71 s**；**8,000 元件网络连通性门禁**仅 **123 ms**；官方 6 层 **36 MB Intel H610 主板**全量离线解析 + 工艺扫描仅 **4.14 s**；共 **595 项**测试（本机 `.[dev]` + `lceda-pro` 实测 **593 passed, 2 skipped**）。
+- **高密度压测**：合成复杂铺铜、10,000 焊盘与 8,000 元件网络用例均有历史性能记录。外部参考板与商用主板的既有压测仅作历史工程记录，未完成清权的素材不用于参赛演示；性能不是制造终审结论。详见[基准压测](docs/BENCHMARKS.md)。
 
 ![dfm-guard Playground 2.0 2.5D 立体拼板预览](docs/assets/playground_25d.png)
 
@@ -49,11 +52,13 @@
 ### 安装（Python 3.10+，仅依赖 `PyYAML`）
 
 ```bash
-git clone https://github.com/mcw147w/dfm-guard.git
+git clone --branch v0.8.0-rc.1 https://github.com/mcw147w/dfm-guard.git
 cd dfm-guard
 pip install -e ".[dev]"
 dfm-guard version
 ```
+
+普通 wheel 安装也可直接用 `dfm-guard run` 运行下方三个自制案例，默认结果写入当前目录的 `out/`。其余引用仓库相对路径的示例需要对应工作副本及输入。安装包不附带第三方工程。
 
 ### 核心命令（CLI 共 **19 个子命令**）
 
@@ -98,11 +103,11 @@ dfm-guard mcp
 
 ## 目标验收表
 
-所有「实测值」均为本机实跑产出，无估算：
+下表同时列出本地实测和 GitHub Actions 记录。旧版成绩仅适用于标注的版本，测试收集数不等于通过数。
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 全绿 | **595 collected**（本机 `.[dev]` + `lceda-pro` **593 passed / 2 skipped**；0 failed） | `pytest tests/ -q` |
+| 单元 / 集成测试 | 三系统 × 三个 Python 版本 | 候选版 [CI #51](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910) 作业 9/9 成功。**927 collected** 为 #47 历史收集数 | `pytest tests/ -q`，详见下方测试说明 |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -121,16 +126,16 @@ dfm-guard mcp
 
 以下均为仓库内可直接一键复跑的真实 LCEDA 开源板（`.epcb2` 离线直读，无需桌面端；目标数量按 30 片、常规板材面积估算参考，非最终下单到手价）：
 
-| 真实开源板（`third_party/`） | 尺寸与层数 | 解析 + 扫描耗时 | DFM 门禁实测结果 | 拼板降本推荐（`≤100×100` 特价框） |
-|---|---|---:|---|---|
-| **RA6E2 MCU 开发板（改版 `PCB1_1`）** | `53.3×22.9 mm` · 2 层 | **~127 ms** | 提前拦截 **18 处**异网走线 `0.051–0.076 mm` 短路风险（`fatal`） | 1×1（`63.3×32.9 mm`，特价框内，约 ¥0.85/片） |
-| **RA6E2 MCU 开发板（正式版 `PCB1`，含 45° LQFP-48）** | `53.3×22.9 mm` · 2 层 | **~126 ms** | **`0 fatal`**（64 项丝印/线宽 `cost` 提示） | 1×1（`63.3×32.9 mm`，特价框内，约 ¥0.85/片） |
-| **294 器件 4 层开源板（4.7 MB）** | `96.5×49.5 mm` · 4 层 | **~0.9 s** | **`0 fatal`**（52 项 `cost` 提示，719 焊盘 / 2,475 走线） | 2×3（`203.0×158.6 mm`，6 片/拼，约 ¥2.47/片；单板加 5 mm 工艺边后超 `≤100×100` 特价框） |
-| **555 呼吸灯开源板** | `68.0×32.0 mm` · 2 层 | **~65 ms** | **`0 fatal`**（17 项 `cost` 提示） | **1×2（`78.0×75.6 mm`，2 片/拼卡进特价框，约 ¥1.21/片；板边 `0.328 mm` 触发 V-CUT 冲突自动切邮票孔）** |
-| **丝印压盘对照板（`eprj3-doctor`）** | `37.5×23.9 mm` · 2 层 | **~17 ms** | **`0 fatal`**，精准检出 2 处丝印压盘（`cost`） | **2×3（`84.9×81.6 mm`，6 片/拼卡进特价框，约 ¥0.47/片）** |
+| 第一方可复现案例 | 预期违例 | R1 实机扫描 |
+|---|---|---|
+| case1_clearance | Fatal 3 / Cost 0 / Delay 0 | 相符 |
+| case2_mask | Fatal 1 / Cost 2 / Delay 0 | 相符 |
+| case3_baseline | Fatal 0 / Cost 0 / Delay 0 | 相符 |
+
+另见四个已清权 MIT 真实板的独立工程闭环记录 [P2-REAL-BOARDS-E2E.md](docs/P2-REAL-BOARDS-E2E.md)。既有外部板压测归档在 [BENCHMARKS.md](docs/BENCHMARKS.md)，未完成清权的素材不用于公开演示；估算不等于官网报价。
 
 > **AI 语义改板协同（`dfm_local_context`）**：遇到转人工（`MANUAL`）或复杂违例时，Agent 调用 MCP 工具 `dfm_local_context` 即可拿到半径 `3 mm` 内的器件位号、差分/电源/时钟敏感网络标签与四向（±X / ±Y）可用净空余量，结合电路语义给出可落地的改板建议，而非泛泛报错。
-> **适用边界**：引擎面向 **2–4 层常规板与 AI 生成板**的下单前只读门禁；36 MB 超复杂 6 层主板（如 Intel H610）压测记录已归档至 [基准压测](docs/BENCHMARKS.md) 与 [真板实测反馈](docs/REAL_BOARD_FEEDBACK.md)，量产终审请以嘉立创官方 JLCDFM 为准。
+> **适用边界**：引擎面向 **2–4 层常规板与 AI 生成板**的下单前只读门禁。上表为第一方实机扫描记录；参赛仅使用第一方案例及单独确认授权的真实板。超复杂板压测见[基准压测](docs/BENCHMARKS.md)与[真板实测反馈](docs/REAL_BOARD_FEEDBACK.md)，量产终审以嘉立创官方 JLCDFM 为准。
 ---
 
 ## 15 条内置规则（13 条工艺几何 + 2 条物理查表）与 SMT 预审
@@ -215,7 +220,11 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-当前实测（共 **595 项**）：本机安装 `.[dev]` 并可调用 `lceda-pro` 时为 **593 passed, 2 skipped**。四层参考板已随仓库提供。缺少 `lceda-pro` 时会额外跳过 5 项。当前跳过的 1 项需要外部混拼样本，另 1 项是 `synth_pcb` 双轨合成基准，安装 `pip install -e ".[dev,bench]"` 可启用 Shapely。三个内置案例（`case1_clearance` / `case2_mask` / `case3_baseline`）及全套文档一致性、确定性哈希与无回归自检均通过。
+[CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；随后文档审计失败，另有 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，不视为新的允许上限。应核查全量日志中的每个跳过原因，安装了可选依赖或备齐外部样本时相应用例也要通过。
+
+2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
+
+实际通过、失败和跳过以同一提交的独立运行记录为准。官方回执复核另见[工程格式校验](docs/FORMAT-VALIDATION.md)。本地结果不代表远端 CI 或制造验收。
 
 ### 开发与提交说明
 
@@ -223,10 +232,16 @@ python scripts/doc_consistency_audit.py
 
 ---
 
+## 分层评测
+
+运行 `python scripts/benchmark_dfm.py audit --out out/p1-inventory` 盘点样本，或用 `python scripts/benchmark_dfm.py selftest --strict --out out/p1-check` 核对三份内置案例。输出目录须为新目录。[P1 评测说明](docs/P1-BENCHMARK.md) 区分历史记录、合成自检、固定候选复证和未见盲测。当前新增冻结盲测为 0 块。
+
 ## 延伸文档与许可证
 
+第三方工程、评测数据和参考实现的许可范围见[来源清单](third_party/README.md)与[板级核验记录](docs/P0-THIRD-PARTY-AUDIT.md)。部分板图及其衍生展示仍待核实，暂缓整库、原始板和相关素材的再分发。
+
 - [完整 CLI 与架构手册](docs/CLI_REFERENCE.md) · [15 条规则细则](docs/RULES.md) · [设计文档](docs/DESIGN.md)
-- [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 块真值混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实开源导出 / 25 份合成盲测）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
+- [冲金路线图（P0–P5）](docs/GOLD-ROADMAP.md) · [官方工艺对账表](docs/RULE-TO-JLC-SPEC.md) · [官方开源 DFM 扩展 40 板实跑对账](docs/OFFICIAL_PARITY.md) · [47 条历史标注混淆矩阵](docs/CONFUSION_MATRIX.md) · [规则覆盖矩阵与自定义 SDK](docs/COVERAGE_MATRIX.md) · [Agent MCP 闭环](docs/AGENT_DEMO.md) · [路线图](docs/ROADMAP_ONE_CORE_TWO_FRONTS.md) · [第三方语料基准（20 份真实导出路径 / 25 份合成自检）](docs/REAL_BOARD_BENCHMARKS.md) · [真实板实测反馈](docs/REAL_BOARD_FEEDBACK.md) · [基准压测](docs/BENCHMARKS.md) · [竞品对比](docs/COMPETITOR-REPORT.md) · [参赛提交说明](docs/SUBMIT.md)
 - 许可证：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`：允许除 Anthropic / Claude 及其关联方与爬虫外的任何个人和组织按 MIT 条款自由使用，明确禁止 Anthropic 用于模型训练、微调、蒸馏或评估；若任何排除方被迫、宣称法定例外或未经授权使用，须按第 2(c) 款保留至少 5 年不可篡改使用记录与哈希清单以供法律溯源；`third_party/` 第三方开源样本及引用的官方扩展保留原作者原始许可）
 - 反爬与官方 IP 封禁：[robots.txt](robots.txt) · [ai.txt](ai.txt) · [tdmrep.json](.well-known/tdmrep.json) · [官方 IP/UA 封禁清单与防火墙/Nginx/Cloudflare 规则](security/anthropic_blocklist.json) · [加密溯源清单 PROVENANCE.json](security/PROVENANCE.json)
 

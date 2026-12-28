@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from dfm_agent.config import ConfigError, load_config
-from dfm_agent.models import Board, Geometry, Pad, Point, Silkscreen, Track, Zone
+from dfm_agent.models import Board, FixAction, Geometry, Pad, Point, Severity, Silkscreen, Track, Zone
 from dfm_agent.pipeline import run_with_fixes
 from dfm_agent.scanner import scan
 
@@ -60,6 +60,32 @@ def test_physics_report_matches_effective_copper_and_recheck_width() -> None:
         track.width = hit.limit
     assert not scan(geo, cfg, only=["trace_current"]).violations
 
+    # 同一网跨层时，内层待确认不能吞掉外层实测，也不能产生自动加宽目标。
+    geo.board.layer_stack = ["top", "inner1", "inner2", "bottom"]
+    inner, outer = geo.tracks
+    inner.width, outer.width = 0.60, 0.15
+    cfg = {"net_currents": {"vbat": 1}, "current_temp_rise_c": 20, "current_copper_oz": 1}
+    mixed = scan(geo, cfg, only=["trace_current"], with_fixes=True)
+    by_id = {v.objects[0]: v for v in mixed.violations}
+    assert by_id["T"].limit == 0.1984 and by_id["T"].severity == Severity.COST
+    pending = by_id["I"]
+    assert pending.severity == Severity.DELAY and pending.limit is None and pending.measured == 0.60
+    assert "内层铜厚未声明" in pending.message and "内层 1oz" not in pending.basis
+    manual, = [fix for fix in mixed.fixes if fix.target == "I"]
+    assert manual.action == FixAction.MANUAL and "current_inner_copper_oz" in manual.expect
+    assert not scan(geo, dict(cfg, net_currents={}), only=["trace_current"]).violations
+
+    outer.width = 0.6
+    half = dict(cfg, current_inner_copper_oz=0.5)
+    one = dict(cfg, current_inner_copper_oz=1)
+    hit, = scan(geo, half, only=["trace_current"]).violations
+    assert hit.objects == ["I"] and hit.measured == 0.6 and hit.limit == 1.0322
+    assert hit.severity == Severity.COST
+    assert not scan(geo, one, only=["trace_current"]).violations
+    inner.width = 0.5
+    hit, = scan(geo, one, only=["trace_current"]).violations
+    assert hit.limit == 0.5161
+
 
 def test_voltage_hint_preserves_above_500v_fractional_threshold() -> None:
     cfg = {"net_voltages": {"HV": 501, "GND": 0}, "voltage_surface_class": "B4"}
@@ -74,7 +100,7 @@ def test_voltage_hint_preserves_above_500v_fractional_threshold() -> None:
 
 
 def test_copper_aliases_check_current_and_roll_back_unsafe_widening() -> None:
-    cfg = {**load_config(), "net_currents": {"HV": 2}}
+    cfg = {**load_config(), "net_currents": {"HV": 2}, "current_inner_copper_oz": 1}
     for layer, alias in [("mid1", "inner1"), ("F.Cu", "top"), ("B.Cu", "bottom")]:
         geo = Geometry(Board(20, 20), tracks=[
             Track("T", "HV", 0.15, [Point(3, 5), Point(11, 5)], layer=layer),
@@ -147,6 +173,8 @@ def test_yaml_rejects_invalid_thresholds_and_physics_values(tmp_path: Path) -> N
         ("net_currents", {"HV": float("nan")}),
         ("net_voltages", {"HV": float("inf")}),
         ("current_temp_rise_c", 0),
+        ("current_inner_copper_oz", 0),
+        ("current_inner_copper_oz", -0.5),
         ("current_inner_copper_oz", float("nan")),
         ("voltage_clearance_pairs", {"HV|GND": float("inf")}),
         ("voltage_clearance_pairs", {"HV": 0.6}),

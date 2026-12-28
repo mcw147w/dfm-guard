@@ -1,0 +1,24 @@
+{
+  "base": "9867b4b3e2b2f67bbb5a6e13b8ca2b6892363601",
+  "pins_lf": {
+    "data/p1/inventory.csv": "de94a3b272f54084a20fcaa98013da4bd16ca1f0d2a0d0ace4593c99fe0a85ae",
+    "data/jlcdfm_ground_truth_template.yaml": "53f687e96288e21153a1b774b91f521f6086b718156cc82bc668788baa7aa8b5",
+    "third_party/SOURCES.tsv": "3569d7e92c7f3bcd4e0258353766a40d3faaf32acd36429ca0e3f53eaf4781a8",
+    "data/official_dfm_manifest.yaml": "1a270c63302a83f14f702fe7a9059c541f8d9f341ca78ad17c0d1df4f4883103",
+    "third_party/eext-jlc-order-dfm-checker/dfm-ext.js": "be221ebba96493ad2d98d4549ebfa59d31e7fce9c8648d4593297f6f29639334"
+  },
+  "receipts": {
+    "agenteda": {
+      "DOT_RETEST_COMPARISON.json": "2854d6c4c52b5d262c0f9091dc0a25d3f7e34746e313d8d3ad935c2368fb37b5",
+      "project_inputs.json": "79990aeb9b31b569bd37e0b0e4f288b5d15ccef1d95ee7678f3f85d44e4ece46",
+      "manifest.yaml": "63665df50d4c818e6a0b9484ad59b3ca390f2578023570a94de263a6a2c81e0f",
+      "LICENSE": "735b72b67b7b3d04c8936a98c564685827a6ce3331a00e14971e0ea9bcbc2201"
+    },
+    "specguard": {
+      "DOT_RETEST_COMPARISON.json": "11ab5151c7f47cd6b603471aee45543d84b6b82cb77009da4c0ffd6d51da51d2",
+      "project_inputs.json": "404cc86e0ee85812e131f76aa0c456dafe1adad5c5c4ab136f7943fca71f1833",
+      "manifest.yaml": "5d1f93541c48ffe759c09dc0b0d0021bf979ecd58bcd7124ccdbac820ca8f70e",
+      "LICENSE": "365f841bd36d1fa33b88b1a22287d1c2e347a1ace3937a8731231f831d8cda06"
+    }
+  }
+}

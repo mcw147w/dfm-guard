@@ -58,13 +58,13 @@ $env:PYTHONPATH = "<仓库根>\src"   # 换成你自己的仓库路径
 python -m dfm_agent version
 ```
 
-任一返回 `dfm-guard 0.1.0` 即可继续。
+核对实际输出与目标安装版本是否一致。当前内部候选预期输出 `dfm-guard 0.8.0`。
 
 ### 2.3 三态判定
 
 | 结果 | 含义 | 下一步 |
 |---|---|---|
-| 返回 `dfm-guard 0.1.0` | 就绪 | 走 §3 流程 |
+| 输出与目标安装版本一致 | 就绪 | 走 §3 流程 |
 | `ModuleNotFoundError: No module named 'dfm_agent'` | 未安装且未设 PYTHONPATH | 设 PYTHONPATH 后重试；仍失败走 §5.1 |
 | `dfm_guard` 不是内部或外部命令 | PATH 里没有 Scripts | 改用 `python -m dfm_agent` |
 

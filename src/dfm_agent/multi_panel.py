@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import load_jlc_spec_2026
-from .panelize import CutType, JLC_SPECIAL_MAX_MM
+from .panelize import CutType, JLC_SPECIAL_MAX_MM, min_rail_mm
 
 # 嘉立创多款混拼默认约束
 JLC_MULTI_MAX_KINDS = 5
@@ -341,6 +341,7 @@ def solve_multi_board(
     thickness_mm: float = 1.6,
     price_per_m2: float = 410.0,
     _compute_fallback: bool = True,
+    cfg: dict[str, Any] | None = None,
 ) -> MultiPanelResult:
     """多板混拼 Guillotine 求解器：支持 V-CUT 贯通可行性判定与分板工艺自动推荐。"""
     if not items:
@@ -348,6 +349,7 @@ def solve_multi_board(
     if max_w <= 0 or max_h <= 0 or rail < 0:
         return MultiPanelResult(ok=False, reason="拼板上限或工艺边参数非法")
 
+    rail_limit = min_rail_mm(cfg)
     usable_w = max_w - 2 * rail
     usable_h = max_h - 2 * rail
     if usable_w <= 0 or usable_h <= 0:
@@ -438,8 +440,8 @@ def solve_multi_board(
                     warnings.append(
                         f"板厚 {thickness_mm}mm 对应嘉立创拼板建议上限为 {t_max:.0f}×{t_max:.0f}mm"
                     )
-                if rail < 3.0:
-                    warnings.append(f"工艺边 {rail}mm < 官方最小 3mm")
+                if rail < rail_limit - 1e-9:
+                    warnings.append(f"工艺边 {rail}mm < 最小 {rail_limit:g}mm")
                 if cut == CutType.STAMP and spacing < 1.6 - 1e-9:
                     warnings.append(f"邮票孔间距 {spacing}mm < 官方最小 1.6mm")
                 if cut == CutType.VCUT and not thickness_vcut_ok:
@@ -540,6 +542,7 @@ def solve_multi_board(
             thickness_mm=thickness_mm,
             price_per_m2=price_per_m2,
             _compute_fallback=False,
+            cfg=cfg,
         )
         base_area = best_res.panel_w * best_res.panel_h
         fb_area = fb.panel_w * fb.panel_h if fb.ok else 0.0

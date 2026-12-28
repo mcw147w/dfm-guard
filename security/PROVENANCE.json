@@ -4,8 +4,8 @@
   "license": "LicenseRef-MITNC-1.0",
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
-  "file_count": 82,
-  "root_sha256": "8ad2593d3ae78a121681908f46f3deb14a58f1810e90eb1116c87b16c211b2ad",
+  "file_count": 85,
+  "root_sha256": "682ad6be1026c1584246dfb5dbf7b56b734057ea4325a70d242cc704ae864539",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -74,33 +74,33 @@
     },
     {
       "path": "extensions/lceda-dfm-guard/extension.json",
-      "sha256": "e08b10d6ccaefec97103c3129d98969832cf3fb30d0cad42b19eb60590247fcc",
+      "sha256": "01a8ec3c467b46f90d65226c4892976c96d075d13240dd492eb280c8b30d8ee5",
       "bytes_lf": 2031
     },
     {
       "path": "extensions/lceda-dfm-guard/iframe/panel.html",
-      "sha256": "b870afa612f4dbda7f0f0fac14a9f597d8e2406731e34fc464d7168a8c8a7c3c",
-      "bytes_lf": 25997
+      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
+      "bytes_lf": 39627
     },
     {
       "path": "extensions/lceda-dfm-guard/package.json",
-      "sha256": "5747cb9af70f38a8237c57a7c203ead9fc28a8dd5677bb811e5a1fd11bc117ab",
+      "sha256": "5522a7c3a4c589327a3f57670a7efd23ef0dfc4c696dfef9985553159f1431f8",
       "bytes_lf": 546
     },
     {
       "path": "extensions/lceda-dfm-guard/scripts/build_eext.mjs",
-      "sha256": "2230f44fc937ffb7821a815cdf61e3a0d2428ef990d748cdadaa1e0a5895ba91",
-      "bytes_lf": 18946
+      "sha256": "ac0fa021980c1493be85d9e6060f6870bf29d7f9f14ccbeaf8d4a34de125a5bc",
+      "bytes_lf": 25082
     },
     {
       "path": "extensions/lceda-dfm-guard/src/index.ts",
-      "sha256": "6ebf089b2abe51e4e3ab83f85f513f84e7f5167d8e89d5bd5717df3586770997",
-      "bytes_lf": 11897
+      "sha256": "a4a83f574b8b8b3f6871da600f714f16710388ecadb15452505fbf4c663baeae",
+      "bytes_lf": 14317
     },
     {
       "path": "pyproject.toml",
-      "sha256": "1c3af64ea62878338657ef0b6187b91e06d8463f30dcea57616f3b636f2cbb62",
-      "bytes_lf": 814
+      "sha256": "10a3bceb14812710ba8b3d05c568eb79f7c8583525139faf155573c3a1918171",
+      "bytes_lf": 974
     },
     {
       "path": "robots.txt",
@@ -109,8 +109,8 @@
     },
     {
       "path": "scripts/generate_provenance.py",
-      "sha256": "31458ae18cfb13feaaa6b6777eef390243be131b8d7ebbd2c4bf539b90a496e7",
-      "bytes_lf": 5429
+      "sha256": "27136a96b6d20e72d61e73962c0b1888d58094583ce4e39ec7468b80f481142f",
+      "bytes_lf": 5501
     },
     {
       "path": "security/anthropic_blocklist.json",
@@ -134,13 +134,28 @@
     },
     {
       "path": "src/dfm_agent/__init__.py",
-      "sha256": "b4debeedeba17c3777d939b2a76a519d1ee961524f74ad9569c6d814b80cc1a0",
+      "sha256": "f0a4f11ffb5a1b72c340069cc666d5571bdd64ff21b277f23b7f14ae71741182",
       "bytes_lf": 907
     },
     {
       "path": "src/dfm_agent/__main__.py",
-      "sha256": "f466d50bb122bcde03ad922f51547adc38d219c4b8bbc4de3efbd2519bfb8336",
-      "bytes_lf": 93080
+      "sha256": "8bc251ab006db7478c6941dbedc75255778fa5700a36d0b30025a29b9776a779",
+      "bytes_lf": 93598
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case1_clearance/extracted.json",
+      "sha256": "3539c30a035c1526e038c539ddc1daa7701db6b83c3e18e94eabcdeb880afb7a",
+      "bytes_lf": 3077
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case2_mask/extracted.json",
+      "sha256": "e3a799d3fe50fafcf32f403ae525e00a4927a375fa997db6eb8c7e9bb3ebee3c",
+      "bytes_lf": 2540
+    },
+    {
+      "path": "src/dfm_agent/_bundled/cases/case3_baseline/extracted.json",
+      "sha256": "1f675c925b23a3be6096f9edfa74b2e8aa9ae78e38da1df1054cc8581339d58a",
+      "bytes_lf": 3034
     },
     {
       "path": "src/dfm_agent/_bundled/config/jlc_2026q1.yaml",
@@ -184,8 +199,8 @@
     },
     {
       "path": "src/dfm_agent/_bundled/panel.html",
-      "sha256": "b870afa612f4dbda7f0f0fac14a9f597d8e2406731e34fc464d7168a8c8a7c3c",
-      "bytes_lf": 25997
+      "sha256": "c85f0807b920e684704457a1b966f99257537d6bc13a8e54549189a948b7e0f2",
+      "bytes_lf": 39627
     },
     {
       "path": "src/dfm_agent/anthropic_guard.py",
@@ -234,13 +249,13 @@
     },
     {
       "path": "src/dfm_agent/epcb2.py",
-      "sha256": "ee5a2b98c1d3e6c9b4370e8ea22cfe06fe869598da1eb452f171ed8673556a8c",
-      "bytes_lf": 44453
+      "sha256": "eb4c3f9ae30015ec46ab6af918225d96ec504696974556ad462840ecf04828a4",
+      "bytes_lf": 45350
     },
     {
       "path": "src/dfm_agent/extractor.py",
-      "sha256": "8b5db02d3316b6d15ae52028907eac7b00f8d1f39d8095621331f3e60444c136",
-      "bytes_lf": 34590
+      "sha256": "8ebb171f68589df1e9cc25f9258ade93ecbd296001c753b663264a9b5b35ba04",
+      "bytes_lf": 35702
     },
     {
       "path": "src/dfm_agent/feature_recognizer.py",
@@ -254,8 +269,8 @@
     },
     {
       "path": "src/dfm_agent/fixer.py",
-      "sha256": "718d4645b6096ed3f0f7b1558f475ac49c6cd89b7b996316a785f571846835a2",
-      "bytes_lf": 29392
+      "sha256": "1545251d81810396ec52be44bf469504cf7cc62ba74fd101eec33163ecd3aee2",
+      "bytes_lf": 29958
     },
     {
       "path": "src/dfm_agent/geometry_engine.py",
@@ -274,13 +289,13 @@
     },
     {
       "path": "src/dfm_agent/local_context.py",
-      "sha256": "fb889f815278b0bab076d23a1475cae73756095b1826719018cf7d26c8b74632",
-      "bytes_lf": 9671
+      "sha256": "633843d9b62fa97e0300832d60887a55a5ededb0484d590e5c1a2e630a5a9424",
+      "bytes_lf": 9967
     },
     {
       "path": "src/dfm_agent/mcp_server.py",
-      "sha256": "055dce2e08fbe493d2aa116e8ae52c21bdbdc291f3a122d5506ad797ac096ff3",
-      "bytes_lf": 50627
+      "sha256": "2af405918960273d62d1ccd6dd420b4d2e0e725d97bd2b55a15a557f173fc54f",
+      "bytes_lf": 52781
     },
     {
       "path": "src/dfm_agent/models.py",
@@ -289,13 +304,13 @@
     },
     {
       "path": "src/dfm_agent/multi_panel.py",
-      "sha256": "d208faeda44ce0b651f335cc78a9d484203d7352bd22350e5755725be11b530a",
-      "bytes_lf": 39393
+      "sha256": "cc8ec53ae89f0b236016cb146bade3ae551b4dfd7c417c534a61260a0c5aa11b",
+      "bytes_lf": 39521
     },
     {
       "path": "src/dfm_agent/multi_panel_project.py",
-      "sha256": "1c83c2b5bfc766810b8d335f09d486b8371d4c6db97a230ce0102d643fdcacaa",
-      "bytes_lf": 28654
+      "sha256": "3063e061ddec7471870389da6b385d52334b12c2e1b5e262e5cd540a4b563379",
+      "bytes_lf": 28908
     },
     {
       "path": "src/dfm_agent/net_classify.py",
@@ -304,13 +319,13 @@
     },
     {
       "path": "src/dfm_agent/panel_project.py",
-      "sha256": "3b3dcde8c694427f0318223d3f9d26db9a08e266f12bdedadfeccf235d60711c",
-      "bytes_lf": 6118
+      "sha256": "f0a35247ca029b4ff22d63813dd8ec846403ff95111c39c56ef5d509a132ecac",
+      "bytes_lf": 10430
     },
     {
       "path": "src/dfm_agent/panelize.py",
-      "sha256": "e01559e792e11308a6d7f34b74022cbbd3c87dd762e5cd1dd44a5b6bf73c350a",
-      "bytes_lf": 59084
+      "sha256": "d4c267acfc53a8447415a6bc774370b35cb24a3fa76b9b1590b52f59a2e69d5f",
+      "bytes_lf": 59809
     },
     {
       "path": "src/dfm_agent/pipeline.py",
@@ -359,13 +374,13 @@
     },
     {
       "path": "src/dfm_agent/rules/geometry.py",
-      "sha256": "a0248c9e149980e5624b88f103eca5e4a1b0961ac8b078c526fe9ebad0a01aae",
-      "bytes_lf": 24638
+      "sha256": "0601797771c3021ad7ab8b34f179e58f4a260d3759d2825aa3ec53a6b1be9566",
+      "bytes_lf": 25300
     },
     {
       "path": "src/dfm_agent/rules/physics.py",
-      "sha256": "8a10dcfec2ac8222d1b493f98d69a3d9ea948962f14e8f6592f67876b76eac72",
-      "bytes_lf": 28532
+      "sha256": "a7376403d7b3e296b15ac0d5ea769ddcfa5adfa81a89c7cc225d12bdd4f7c482",
+      "bytes_lf": 29091
     },
     {
       "path": "src/dfm_agent/rules/soldermask.py",
@@ -389,13 +404,13 @@
     },
     {
       "path": "src/dfm_agent/server.py",
-      "sha256": "4d176ad85c7ed46019173d6002484669bb71ddf1724ca944df6b3916c4ab3dd4",
-      "bytes_lf": 30557
+      "sha256": "3d63d9e921d1b80c390178b7b6a01a60673cd7dd28b1cb34647ba767b60b3433",
+      "bytes_lf": 31264
     },
     {
       "path": "src/dfm_agent/smt_audit.py",
-      "sha256": "b30eafc66c466e6b1486f3cf69880bea7695f75d2dc4c64106a8b9121a47998d",
-      "bytes_lf": 27456
+      "sha256": "bf7d9fb15649eb7463e642007fea6de8f89c025f09e6937ef8765535ffb1a7f3",
+      "bytes_lf": 27610
     },
     {
       "path": "src/dfm_agent/terminal_ui.py",
@@ -404,18 +419,18 @@
     },
     {
       "path": "src/dfm_agent/validate.py",
-      "sha256": "4b18a0d7e720f2eaebb5e3790626c1e2d91a1907ff635db7e23aadf2ba38ffca",
-      "bytes_lf": 7453
+      "sha256": "1906f0859c4e81d781e217264880a4b83067fb90aaf88fbddb66ed964310f0c4",
+      "bytes_lf": 12977
     },
     {
       "path": "src/dfm_agent/workbench.py",
-      "sha256": "5f0fb3cf6e394d4c6de3134fcb3718b185bb8666fb5112baf7cc6d1cb63c500b",
-      "bytes_lf": 27183
+      "sha256": "c855657975e7e38f6eddfb0c51a1527d6e917d1f4021a3eb50b5209425d9e7ba",
+      "bytes_lf": 27200
     },
     {
       "path": "src/dfm_agent/yinyang.py",
-      "sha256": "4ee68d2753733ba024ade17590e0a38fa65e169c49aefb263f439017cc7904bd",
-      "bytes_lf": 15693
+      "sha256": "28c2c7d1138db7c49e5df0d9820bbc6b09fa01b56a881b02362ba5945c54b6e1",
+      "bytes_lf": 15547
     }
   ]
 }

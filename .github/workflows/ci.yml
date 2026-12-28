@@ -53,6 +53,12 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Test panel behavior without an editor or bridge
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        run: |
+          node extensions/lceda-dfm-guard/scripts/panel_qty.test.mjs
+          node extensions/lceda-dfm-guard/scripts/panel_states.test.mjs
+
       - name: Build & pack .eext extension (zero-dependency)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: node extensions/lceda-dfm-guard/scripts/build_eext.mjs
