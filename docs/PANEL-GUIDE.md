@@ -38,6 +38,25 @@ python -m dfm_agent panelize --geometry cases/case1_clearance/extracted.json --p
 
 第一次预览中 P06 与 P15 显示冲突。第二次在导出前返回 1。用新的输出路径测试，便于与历史文件区分。缺少事实、存在建议或冲突时，严格模式拒绝导出。参数错误返回 2。结构化结果在 `dfm_check.guide`，每项均有编号、状态和判定说明。`declared` 保留外部提供的值。`pass` 仅表示此次输入满足该项检查。`review`、`advice`、`na` 分别为待核、建议和不适用，均不计入通过。
 
+## 让 AI 导出与预览一致的文件
+
+最省事的方式是在 `panelize_solve` 或 `panelize_yin_yang` 请求中直接给出 `pack_zip_out`。分两次操作时，请把同一份板件、尺寸上限、工艺参数和实测条件传给 `panelize_export_fab_package`。特别注意单板预览默认上限为 250 × 250 mm，独立导出默认 200 × 200 mm，建议始终显式填写。
+
+下例为独立导出的 MCP 参数。铜到切割线只有 0.2 mm，严格模式应返回 `isError: true`，不会新建或覆盖 ZIP。
+
+```json
+{
+  "mode": "yinyang",
+  "geometry_path": "cases/case1_clearance/extracted.json",
+  "panel_w": 100, "panel_h": 100, "rail": 5, "cut": "vcut", "qty": 31,
+  "panel_facts": {"copper_to_cut_mm": 0.2},
+  "strict_panel": true,
+  "zip_out": "out/review-only.zip"
+}
+```
+
+单板与阴阳拼导出都返回 `dfm_check`。解压后看 `FAB_README.txt` 的待核明细，或读 `manifest.json` 中的 `dfm_check`（单板）和 `result.dfm_check`（阴阳拼）。只给宽高时没有源板几何检查。多板混拼暂不支持这套逐项复核，传入 `strict_panel: true` 或 `panel_facts` 会停止操作。请勿把 ZIP 生成成功当作生产签核。
+
 ## 18 项怎样核对
 
 编号沿用[嘉立创拼板指南](https://www.jlc.com/portal/server_guide_4069.html)。分板间隙、板厚与光点距边另参考 [V 割工艺说明](https://www.jlc.com/portal/q7i50227.html)。正反翻面参考[阴阳拼版教程](https://www.jlc.com/portal/server_guide_51482.html)。下表是本项目的判断方法，不能代表厂商签收。

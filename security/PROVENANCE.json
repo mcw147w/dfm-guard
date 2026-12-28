@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 86,
-  "root_sha256": "52157a007b1ac6a006213a96573ea8963351b5e31160343a3b63dcaf610550f2",
+  "root_sha256": "9df0945bc780a0183085515b43967a2e915bf75dc1ac29e10dc7ad382ecf653a",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -139,8 +139,8 @@
     },
     {
       "path": "src/dfm_agent/__main__.py",
-      "sha256": "e6fb875c1d3043fa3da634c1cf1ae44e53b39abd6534c393dd6e7d06a5384ba0",
-      "bytes_lf": 97413
+      "sha256": "045e0bdd3ac56a9d615a00b6d5e4352261cb390f952a830eb00e0347eb64bdaf",
+      "bytes_lf": 97434
     },
     {
       "path": "src/dfm_agent/_bundled/cases/case1_clearance/extracted.json",
@@ -219,8 +219,8 @@
     },
     {
       "path": "src/dfm_agent/cad_export.py",
-      "sha256": "df1b49da54c25de73145f07f23b75f63244c3be304168df7d46fcdb4022b57e7",
-      "bytes_lf": 32011
+      "sha256": "8b4ecc285ec9a7590cf47205073f435c6527b964e0025ee9d5143d6abdbfa9cb",
+      "bytes_lf": 32816
     },
     {
       "path": "src/dfm_agent/clustering.py",
@@ -294,8 +294,8 @@
     },
     {
       "path": "src/dfm_agent/mcp_server.py",
-      "sha256": "9c90fbf72cbe8575a8d0559c0acd6d0bd62e0e170a1cd91806248daafdce9d6c",
-      "bytes_lf": 54326
+      "sha256": "95ddedebc56a41082c92070c314e1fc659cbc699dd9451b8aa3e016311fc0c57",
+      "bytes_lf": 56784
     },
     {
       "path": "src/dfm_agent/models.py",
@@ -319,8 +319,8 @@
     },
     {
       "path": "src/dfm_agent/panel_guide.py",
-      "sha256": "eeaf61bb07357e83233ff489cfd57c9cc7d3bc77a4a1b41b73e0894584c9ea09",
-      "bytes_lf": 10600
+      "sha256": "dfd935a5fc933465c125f2543246c457a4762b94cd6563f474992f95902396f6",
+      "bytes_lf": 10743
     },
     {
       "path": "src/dfm_agent/panel_project.py",

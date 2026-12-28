@@ -52,6 +52,7 @@ from .multi_panel import (
     render_multi_panel_html,
     solve_multi_board,
 )
+from .models import Geometry
 from .multi_panel_project import (
     generate_multi_panel_project,
     load_source_board,
@@ -59,6 +60,8 @@ from .multi_panel_project import (
 from .panel_project import generate_panel_project
 from .panelize import (
     CutType,
+    PackingResult,
+    PanelDfmCheck,
     PanelSpec,
     check_panel_dfm,
     panel_cost,
@@ -246,12 +249,18 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "panelize_export_fab_package",
-            "description": "导出机械规划包 ZIP（供复核，不可直接下单）（含 R12 DXF + RS-274X Gerber .GKO + 离线交互 HTML + 中英文嘉立创工艺说明单 FAB_README.txt + manifest.json），支持 single / yinyang / multi 三种模式。",
+            "description": "导出机械规划包 ZIP（DXF、GKO、DRL、离线 HTML、说明单和清单），不可直接下单。single / yinyang 支持 18 项复核和 strict_panel；multi 只接受混拼参数。请沿用预览的整拼尺寸和工艺参数。",
             "inputSchema": {
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "mode": {"type": "string", "enum": ["single", "yinyang", "multi"], "default": "single"},
                     "zip_out": {"type": "string", "description": "输出工艺包 .zip 路径"},
+                    "geometry_path": {"type": "string", "description": "single/yinyang 的几何快照或 PCB 工程，启用板边检查"},
+                    "project_path": {"type": "string", "description": "single/yinyang 的源工程，与 geometry_path 二选一"},
+                    "panel_facts": FACT_SCHEMA,
+                    "strict_panel": {"type": "boolean", "default": False, "description": "single/yinyang 有待核、建议或冲突时禁止写 ZIP"},
+                    "qty": {"type": "integer", "description": "仅 yinyang，按整拼计算供料与余量。multi 请填写各 boards 项的 qty"},
                     "board_w": {"type": "number", "description": "single/yinyang 模式单板宽 mm"},
                     "board_h": {"type": "number", "description": "single/yinyang 模式单板高 mm"},
                     "boards": {
@@ -415,6 +424,10 @@ def _validate_input(value: Any, schema: dict[str, Any], field: str = "arguments"
         if schema is FACT_SCHEMA:
             validate_facts(value)
             return
+        if schema.get("additionalProperties") is False:
+            unknown = value.keys() - schema.get("properties", {}).keys()
+            if unknown:
+                raise ValueError(f"{field} 不支持参数 {', '.join(sorted(unknown))}")
         for key in schema.get("required", ()):
             if key not in value:
                 raise ValueError(f"{field} 缺少必填参数 {key}")
@@ -533,18 +546,44 @@ def _panel_config(args: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
-def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
-    cfg = _panel_config(args)
+def _panel_input(args: dict[str, Any]) -> tuple[float, float, Geometry | None]:
     geo = None
     if args.get("geometry_path") or args.get("project_path"):
+        if args.get("geometry_path") and args.get("project_path"):
+            raise ValueError("geometry_path 与 project_path 只能指定一个")
         geo = _load_any_geometry(args.get("geometry_path") or args["project_path"])
         bw, bh = geo.board.width, geo.board.height
+        for key, actual in (("board_w", bw), ("board_h", bh)):
+            if key in args and not math.isclose(float(args[key]), actual, abs_tol=1e-6):
+                raise ValueError(f"{key} 与工程尺寸 {actual:g} mm 不一致，请确认板件")
     elif args.get("board_w") and args.get("board_h"):
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
         raise ValueError("必须提供 geometry_path、project_path 或 (board_w, board_h)")
-    if bw <= 0 or bh <= 0:
+    if not all(math.isfinite(x) and x > 0 for x in (bw, bh)):
         raise ValueError(f"单板尺寸必须大于 0（实得 {bw}×{bh} mm）")
+    return bw, bh, geo
+
+
+def _checked_grid(
+    bw: float, bh: float, spec: PanelSpec, geo: Geometry | None,
+    cfg: dict[str, Any], args: dict[str, Any],
+) -> tuple[PackingResult, PanelDfmCheck]:
+    result = solve_grid(bw, bh, spec)
+    check = check_panel_dfm(
+        bw, bh, spec, result=result, geo=geo, thickness_mm=float(args.get("thickness_mm", 1.6)),
+        cfg=cfg, panel_facts=args.get("panel_facts"),
+        vcut_clearance=float(cfg.get("vcut_clearance_mm", 0.4)),
+        route_clearance=float(cfg.get("min_board_edge_margin_mm", 0.2)),
+    )
+    if args.get("strict_panel"):
+        require_clear(check, spec)
+    return result, check
+
+
+def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _panel_config(args)
+    bw, bh, geo = _panel_input(args)
 
     cut = CutType(args.get("cut", "vcut"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
@@ -562,15 +601,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     thickness_mm = float(args.get("thickness_mm", 1.6))
     price = 410.0 if layers <= 2 else 460.0
 
-    result = solve_grid(bw, bh, spec)
-    dfm_chk = check_panel_dfm(
-        bw, bh, spec, result=result, geo=geo, thickness_mm=thickness_mm, cfg=cfg,
-        panel_facts=args.get("panel_facts"),
-        vcut_clearance=float(cfg.get("vcut_clearance_mm", 0.4)),
-        route_clearance=float(cfg.get("min_board_edge_margin_mm", 0.2)),
-    )
-    if args.get("strict_panel"):
-        require_clear(dfm_chk, spec)
+    result, dfm_chk = _checked_grid(bw, bh, spec, geo, cfg, args)
     top_plans = recommend_panel_plans(
         bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
         layers=layers, thickness_mm=thickness_mm, cfg=cfg,
@@ -599,7 +630,7 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
             pack_zip_out = str(export_single_fab_package_zip(
                 result, spec, bw, bh, pack_zip_out,
                 thickness_mm=float(args.get("thickness_mm", 1.6)),
-                layers=layers,
+                layers=layers, dfm_check=dfm_chk,
             ))
 
     return {
@@ -780,14 +811,7 @@ def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
 
 def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     cfg = _panel_config(args)
-    geo = None
-    if args.get("geometry_path") or args.get("project_path"):
-        geo = _load_any_geometry(args.get("geometry_path") or args["project_path"])
-        bw, bh = geo.board.width, geo.board.height
-    elif args.get("board_w") and args.get("board_h"):
-        bw, bh = float(args["board_w"]), float(args["board_h"])
-    else:
-        raise ValueError("必须提供 geometry_path、project_path 或 (board_w, board_h)")
+    bw, bh, geo = _panel_input(args)
 
     cut = CutType(args.get("cut", "vcut"))
     spacing = float(args["spacing"]) if args.get("spacing") is not None else (
@@ -857,6 +881,10 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
     layers = int(args.get("layers", 2))
 
     if mode == "multi":
+        if args.get("strict_panel") or any(
+            key in args for key in ("panel_facts", "geometry_path", "project_path", "board_w", "board_h", "qty")
+        ):
+            raise ValueError("multi 仅支持 boards 混拼参数，不能执行单板的 18 项严格复核")
         raw_boards = args.get("boards") or []
         if not raw_boards:
             raise ValueError("multi 模式必须提供 boards 列表")
@@ -872,27 +900,34 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
         zp = export_multi_fab_package_zip(res, zip_out, thickness_mm=t_mm, layers=layers)
         return {"ok": True, "mode": "multi", "zip_path": str(zp), "panel_w": res.panel_w, "panel_h": res.panel_h}
 
-    bw = float(args.get("board_w", 0))
-    bh = float(args.get("board_h", 0))
-    if bw <= 0 or bh <= 0:
-        raise ValueError("single / yinyang 模式必须提供正数 board_w 与 board_h")
+    if "boards" in args:
+        raise ValueError("只有 multi 模式可填写 boards")
+    if mode == "single" and "qty" in args:
+        raise ValueError("单板数量与报价请用 panelize_solve，并用 pack_zip_out 一并导出")
+    bw, bh, geo = _panel_input(args)
     spec = PanelSpec(max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut)
 
     if mode == "yinyang":
         require_panel_rail(spec.rail, cfg, for_smt=True)
-        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg, geo=geo,
+                            panel_facts=args.get("panel_facts"), qty=int(args.get("qty", 0)))
         if not yy.ok:
             raise ValueError(f"阴阳拼不可行: {yy.reason}")
+        if args.get("strict_panel"):
+            require_clear(yy.dfm_check, spec)
         zp = export_yinyang_fab_package_zip(yy, zip_out, thickness_mm=t_mm, layers=layers)
-        return {"ok": True, "mode": "yinyang", "zip_path": str(zp), "panel_w": yy.panel_w, "panel_h": yy.panel_h, "pairs": yy.pairs}
+        return {"ok": True, "mode": "yinyang", "zip_path": str(zp), "panel_w": yy.panel_w,
+                "panel_h": yy.panel_h, "pairs": yy.pairs, "quantity": yy.quantity,
+                "dfm_check": yy.dfm_check.to_dict() if yy.dfm_check else None}
 
-    res_single = solve_grid(bw, bh, spec)
+    res_single, check = _checked_grid(bw, bh, spec, geo, cfg, args)
     if not res_single.ok:
         raise ValueError(f"单板拼板不可行: {res_single.reason}")
     zp = export_single_fab_package_zip(
-        res_single, spec, bw, bh, zip_out, thickness_mm=t_mm, layers=layers,
+        res_single, spec, bw, bh, zip_out, thickness_mm=t_mm, layers=layers, dfm_check=check,
     )
-    return {"ok": True, "mode": "single", "zip_path": str(zp), "panel_w": res_single.panel_w, "panel_h": res_single.panel_h, "total": res_single.total}
+    return {"ok": True, "mode": "single", "zip_path": str(zp), "panel_w": res_single.panel_w,
+            "panel_h": res_single.panel_h, "total": res_single.total, "dfm_check": check.to_dict()}
 
 
 def _call_dfm_cost_quote(args: dict[str, Any]) -> dict[str, Any]:
@@ -1027,7 +1062,11 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
         if handler is None:
             return _err(-32602, f"未知工具: {name!r}")
         try:
-            _validate_input(arguments, _INPUT_SCHEMAS[name])
+            schema = _INPUT_SCHEMAS[name]
+            _validate_input(arguments, schema)
+            for key in ("panel_facts", "strict_panel"):
+                if key in arguments and key not in schema["properties"]:
+                    raise ValueError(f"{name} 不支持 {key}，已停止操作")
             data = handler(arguments)
             # 查询可以正常返回有效的负面结论。写回和生成必须通过校验门禁。
             is_error = False

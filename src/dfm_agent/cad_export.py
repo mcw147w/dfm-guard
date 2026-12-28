@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from .multi_panel import MultiPanelResult, render_multi_panel_html
-from .panelize import PackingResult, PanelSpec
+from .panel_guide import summary as guide_summary
+from .panelize import PackingResult, PanelDfmCheck, PanelSpec
 from .yinyang import YinYangResult, render_yin_yang_html
 
 
@@ -610,8 +611,10 @@ def render_fab_readme(
     extras = extra_notes or []
     lines = [
         "======================================================================",
-        "  dfm-guard · 嘉立创板厂下单工艺说明单 / JLCPCB Fabrication Spec Sheet",
+        "  dfm-guard · 嘉立创拼板工艺参考 / JLCPCB Panel Planning Notes",
         "======================================================================",
+        "仅供机械规划和复核。缺少完整铜层、阻焊、丝印等生产文件，不可直接下单。",
+        "Planning only. Production Gerbers and manufacturer review are required.",
         "",
         f"拼板模式 / Panel Mode      : {mode}",
         f"整板外框 / Outer Size      : {panel_w:.2f} x {panel_h:.2f} mm",
@@ -629,7 +632,7 @@ def render_fab_readme(
         "  - panel.gko       : RS-274X Gerber 机械边框/V-CUT/定位孔参考层（单位 mm）",
         "  - panel.drl       : Excellon 2 公制钻孔文件（Ø2.0mm 定位孔 + STAMP 模式 Ø0.60mm 邮票孔（中心距 0.95mm））",
         "  - panel.html      : 离线交互式 SVG 工艺核对工作台（浏览器直接打开）",
-        "  - manifest.json   : 结构化工艺参数清单（供 CI / 下单脚本读取）",
+        "  - manifest.json   : 结构化工艺参数与文件摘要",
         "  - FAB_README.txt  : 本工艺说明单",
     ]
     if extras:
@@ -642,9 +645,6 @@ def render_fab_readme(
         lines.append("工艺提醒与风险项 / Process Warnings:")
         for w in warns:
             lines.append(f"  [!] {w}")
-    else:
-        lines.append("")
-        lines.append("工艺校核状态 / DFM Status: PASS（未发现工艺边/板厚/V-CUT 硬冲突）")
     lines.append("")
     return "\n".join(lines)
 
@@ -685,6 +685,20 @@ def _write_fab_zip(
     return zp
 
 
+def _review_notes(check: PanelDfmCheck | None) -> list[str]:
+    if not check or not check.guide:
+        return ["未附 18 项复核结果，请另行检查工艺与板边。"]
+    notes = [guide_summary(check.guide)]
+    if not check.geometry_checked:
+        notes.append("没有源板几何数据，未检查板边图元。")
+    notes.extend(f"{item['id']} {item['title']} · {item['detail']}"
+                 for item in check.guide["items"] if item["status"] not in ("pass", "na"))
+    notes.extend(check.size_issues)
+    if check.conflicts:
+        notes.append(f"板边共 {len(check.conflicts)} 项冲突，详见 panel.html 和 manifest.json。")
+    return notes
+
+
 def export_single_fab_package_zip(
     res: PackingResult,
     spec: PanelSpec,
@@ -696,14 +710,17 @@ def export_single_fab_package_zip(
     layers: int = 2,
     warnings: list[str] | None = None,
     html_text: str | None = None,
+    dfm_check: PanelDfmCheck | None = None,
 ) -> Path:
-    """打包单板拼板一键下单工艺包 ZIP。"""
+    """打包单板机械规划文件，并保留生成时的复核结果。"""
     from .reporter import render_panel_html
 
     dxf_s = export_panel_dxf(res, spec)
     gko_s = export_panel_gerber_gko(res, spec)
     drl_s = export_panel_drill_drl(res, spec)
-    html_s = html_text if html_text is not None else render_panel_html(board_w, board_h, res, spec)
+    html_s = html_text if html_text is not None else render_panel_html(
+        board_w, board_h, res, spec, dfm_check=dfm_check,
+    )
     within_100 = res.panel_w <= 100.0 + 1e-6 and res.panel_h <= 100.0 + 1e-6
     readme_s = render_fab_readme(
         mode=f"Single-Board Panel ({board_w:.1f}x{board_h:.1f} mm)",
@@ -717,6 +734,7 @@ def export_single_fab_package_zip(
         utilization=res.utilization,
         within_100x100=within_100,
         warnings=warnings,
+        extra_notes=_review_notes(dfm_check),
     )
     manifest = {
         "mode": "single",
@@ -729,6 +747,7 @@ def export_single_fab_package_zip(
         "thickness_mm": thickness_mm,
         "layers": layers,
         "total_units": res.total,
+        "dfm_check": dfm_check.to_dict() if dfm_check else None,
         "utilization": round(res.utilization, 4),
         "within_100x100": within_100,
         "warnings": list(warnings or []),
@@ -746,7 +765,7 @@ def export_yinyang_fab_package_zip(
     thickness_mm: float = 1.6,
     layers: int = 2,
 ) -> Path:
-    """打包双面 SMT 阴阳拼一键下单工艺包 ZIP。"""
+    """打包双面 SMT 阴阳拼机械规划文件。"""
     dxf_s = export_yinyang_dxf(res)
     gko_s = export_yinyang_gerber_gko(res)
     drl_s = export_yinyang_drill_drl(res)
@@ -755,8 +774,7 @@ def export_yinyang_fab_package_zip(
     extras = [
         f"双面阴阳拼配对 / Yin-Yang Pairs: {res.pairs} 对 ({res.total_units} 片, TOP/BOTTOM 严格 1:1 镜像)",
         f"对称翻转轴 / Symmetry Axis: {res.symmetry_axis}",
-        "仅板位与机械规划。未生成完整铜层、阻焊、贴装或钢网，不可直接投产。",
-        "Planning only. No production copper, mask, pick-and-place or stencil layers.",
+        *_review_notes(res.dfm_check),
         "请按 manifest.json 中的 mate 和 transform 复核每对翻面、内层映射、定位与器件干涉。",
         f"共用钢网假设 / Potential tooling difference: 少 {sv.get('stencils_saved', 1)} 张钢网 + 1 次换线 (约 ¥{sv.get('saving_cny', 0):.0f})",
     ]
@@ -793,7 +811,7 @@ def export_multi_fab_package_zip(
     thickness_mm: float = 1.6,
     layers: int = 2,
 ) -> Path:
-    """打包多板混拼一键下单工艺包 ZIP。"""
+    """打包多板混拼机械规划文件。"""
     dxf_s = export_multi_panel_dxf(res)
     gko_s = export_multi_panel_gerber_gko(res)
     drl_s = export_multi_panel_drill_drl(res)

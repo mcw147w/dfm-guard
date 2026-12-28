@@ -49,6 +49,8 @@ def validate_facts(data: Any) -> dict[str, Any]:
             raise ValueError(f"panel_facts.{k} 类型或数值无效")
     if data.get("has_holes_or_slots") is False and "hole_to_cut_mm" in data:
         raise ValueError("无安装孔或槽时不应提供 hole_to_cut_mm")
+    if data.get("bevel") is False and "bevel_length_mm" in data:
+        raise ValueError("无金手指斜边时不应提供 bevel_length_mm")
     return data
 
 

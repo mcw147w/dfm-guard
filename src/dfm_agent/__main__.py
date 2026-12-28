@@ -1580,7 +1580,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             fab_zip_path = str(export_single_fab_package_zip(
                 result, spec, bw, bh, args.pack_zip,
                 thickness_mm=thickness_mm, layers=args.layer,
-                warnings=problems, html_text=h_txt,
+                warnings=problems, html_text=h_txt, dfm_check=dfm_check,
             ))
 
     if args.generate and result.ok:
