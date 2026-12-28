@@ -32,7 +32,7 @@ from typing import Any
 from .epcb2 import parse_epcb2, to_geometry_dict
 from .extractor import ExtractError, from_dict
 from .panelize import (CutType, PackingResult, PanelSpec, _make_uniform_packing,
-                       check_panel_dfm, to_panelize_record)
+                       check_panel_dfm, require_panel_rail, to_panelize_record)
 
 
 class PanelGenError(RuntimeError):
@@ -140,7 +140,7 @@ def patch_panelize(epcb2_path: Path, record: dict) -> int:
 
 
 def _check_grid(board: Path, result: PackingResult, spec: PanelSpec, thickness_mm: float,
-                cfg: dict[str, Any] | None = None) -> None:
+                cfg: dict[str, Any] | None = None, *, mirror_axis: str | None = None) -> None:
     """调用同一组几何规则检查真正要写入的阵列，不信任求解器的 ok 标记。"""
     if any(type(n) not in (int, float) or not math.isfinite(n) for n in
            (spec.max_w, spec.max_h, spec.rail, spec.spacing, thickness_mm)):
@@ -163,6 +163,13 @@ def _check_grid(board: Path, result: PackingResult, spec: PanelSpec, thickness_m
         geo = from_dict(to_geometry_dict(parsed))
     except (ExtractError, ValueError, TypeError, OverflowError) as exc:
         raise PanelGenError(f"无法解析写回源板: {exc}") from exc
+    if mirror_axis is not None:
+        if len(parsed.layer_stack) != 2:
+            raise PanelGenError("阴阳拼工程写回仅支持双层板，多层板需另核内层映射")
+        try:
+            require_panel_rail(spec.rail, cfg, for_smt=True)
+        except ValueError as exc:
+            raise PanelGenError(str(exc)) from exc
     w, h = geo.board.width, geo.board.height
     if any(type(r.count) is not int or r.count < 1
            or abs(r.board_w - w) > 0.0001 or abs(r.board_h - h) > 0.0001
@@ -184,6 +191,8 @@ def generate_panel_project(source_project: str | Path,
                            result: PackingResult,
                            spec: PanelSpec,
                            overwrite: bool = False, *,
+                           all_objects: bool = False,
+                           mirror_axis: str | None = None,
                            thickness_mm: float = 1.6,
                            cfg: dict[str, Any] | None = None) -> Path:
     """从单板工程生成拼板工程（copy-first）。
@@ -194,6 +203,8 @@ def generate_panel_project(source_project: str | Path,
         result: 拼板求解结果
         spec: 拼板规格
         overwrite: 是否允许覆盖已存在的输出目录
+        all_objects: 在副本的规则阵列中显示单元的全部对象
+        mirror_axis: vertical 翻偶数列，horizontal 翻偶数行。默认同向。
         thickness_mm: 使用与拼板求解一致的板厚假设，默认 1.6 mm
 
     Returns:
@@ -215,11 +226,24 @@ def generate_panel_project(source_project: str | Path,
         raise PanelGenError("拼板写回需要明确的 .eprj3 工程且仅含一张 .epcb2")
     if not result.ok or not result.rows or type(result.total) is not int or result.total < 1:
         raise PanelGenError("拼板结果为不可行，无法生成")
-    # PANELIZE 没有逐行旋转、列数选择字段。不能把混排按最大列数写回。
+    # 偶行/偶列的翻面不支持任意混排，不能按最大列数强行写回。
     if any(row.rotated or row.count != result.rows[0].count for row in result.rows):
         raise PanelGenError("PANELIZE 仅支持原板朝向的规则阵列，请用 allow_rotate=False 重新求解")
-    _check_grid(boards[0], result, spec, thickness_mm, cfg)
-    content = _render_panelize(boards[0], to_panelize_record(result, spec))
+    if mirror_axis is not None:
+        if mirror_axis not in ("vertical", "horizontal") or not all_objects:
+            raise PanelGenError("阴阳拼需要有效的翻转轴和全部对象")
+        count = result.max_cols if mirror_axis == "vertical" else result.row_count
+        if count % 2:
+            raise PanelGenError("翻面方向的板位数必须是偶数")
+    _check_grid(boards[0], result, spec, thickness_mm, cfg, mirror_axis=mirror_axis)
+    if type(all_objects) is not bool:
+        raise PanelGenError("all_objects 必须为布尔值")
+    record = to_panelize_record(result, spec, mirror_axis=mirror_axis)
+    # 显式清除历史翻面与旋转设置，避免同向写回意外沿用源板的阴阳拼。
+    record.update(onlyOutline=not all_objects, mirrorBoard=mirror_axis is not None,
+                  mirrorEvenCol=mirror_axis == "vertical", mirrorEvenRow=mirror_axis == "horizontal",
+                  evenColRotation=0, evenRowRotation=0)
+    content = _render_panelize(boards[0], record)
     if out.exists():
         if not overwrite:
             raise PanelGenError(f"输出目录已存在: {out}（用 overwrite=True 覆盖）")

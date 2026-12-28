@@ -1,0 +1,625 @@
+{
+  "same": {
+    "pcb_sha256": "4cec5770237e3bc662c6d152e078a17f6839e8e547377b11a1d8798872ea8d97",
+    "input_sha256": "7e287a5a0f6f369947f80c184c79354510f2ae82f46316ca49a19828fdc5213e",
+    "source_lines": 884,
+    "changed": [
+      "PANELIZE"
+    ],
+    "axis": null,
+    "format": {
+      "before": [
+        0,
+        0,
+        1
+      ],
+      "after": [
+        0,
+        0,
+        1
+      ],
+      "note": "REF_UNVERIFIABLE"
+    },
+    "canvas_sha256": "933d7974f5fbdc118f72ca5f81712c6972f6ab39f0d3ecf092ffb7300e3ba6da",
+    "preview_sha256": "ca8296d3116d700baaf9e3eac8f969b76ad7efe4cbb00a0c6116a2d14b0270b0",
+    "cam_zip_sha256": "a94236596e1df554d2fda839fd9216a044cce9328cf2257fe0b21d727ea57ed2",
+    "columns": 2,
+    "rows": 3,
+    "outline_mm": [
+      -4.99999,
+      -4.99999,
+      79.16799,
+      90.34399
+    ],
+    "mark_to_edge_mm": [
+      3.9,
+      3.9,
+      3.9,
+      3.9
+    ],
+    "marks_mm": [
+      [
+        10.00001,
+        86.44399
+      ],
+      [
+        64.16799,
+        86.44399
+      ],
+      [
+        15.00001,
+        -1.09999
+      ],
+      [
+        59.16799,
+        -1.09999
+      ]
+    ],
+    "tooling_NPTH_mm": [
+      [
+        5.0,
+        87.844
+      ],
+      [
+        69.168,
+        87.844
+      ],
+      [
+        10.0,
+        -2.5
+      ],
+      [
+        64.168,
+        -2.5
+      ]
+    ],
+    "mark_flip_max_mm": null,
+    "tooling_flip_max_mm": null,
+    "flashed_apertures": {
+      "GTL": "C,1.0",
+      "GBL": "C,1.0",
+      "GTS": "C,2.0",
+      "GBS": "C,2.0",
+      "GTP": "C,1.0",
+      "GBP": "C,1.0"
+    },
+    "flashes_by_cell": {
+      "GTL": [
+        [
+          44,
+          44
+        ],
+        [
+          44,
+          44
+        ],
+        [
+          44,
+          44
+        ]
+      ],
+      "GBL": [
+        [
+          14,
+          14
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          14,
+          14
+        ]
+      ],
+      "GTP": [
+        [
+          22,
+          22
+        ],
+        [
+          22,
+          22
+        ],
+        [
+          22,
+          22
+        ]
+      ],
+      "GBP": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "drill_counts": {
+      "Drill_PTH_Through.DRL": 84,
+      "Drill_NPTH_Through.DRL": 28,
+      "Drill_PTH_Through_Via.DRL": 24
+    },
+    "note": "Rows top to bottom. Fiducial flashes in GTP/GBP require stencil review. No production sign-off."
+  },
+  "c100": {
+    "pcb_sha256": "5bf7ae9cb5f1343a866eaf783678824cf447ac95c65113bc4d44e42eaaed5581",
+    "input_sha256": "7e287a5a0f6f369947f80c184c79354510f2ae82f46316ca49a19828fdc5213e",
+    "source_lines": 884,
+    "changed": [
+      "PANELIZE"
+    ],
+    "axis": "vertical",
+    "format": {
+      "before": [
+        0,
+        0,
+        1
+      ],
+      "after": [
+        0,
+        0,
+        1
+      ],
+      "note": "REF_UNVERIFIABLE"
+    },
+    "canvas_sha256": "4224b29caff312b4844e13c14c81dea997d8faa42f46843703bdcf010287bb88",
+    "preview_sha256": "fb4e4c11573dba385cc4e23edcd0be1770547c7c9ac65c7957a1b478bad44c46",
+    "cam_zip_sha256": "897091ba16cb569ca639f3eddf35ce1d9e83d57020ba076416c9e2906793da00",
+    "columns": 2,
+    "rows": 3,
+    "outline_mm": [
+      -4.99999,
+      -4.99999,
+      79.16799,
+      90.34399
+    ],
+    "mark_to_edge_mm": [
+      3.9,
+      3.9,
+      3.9,
+      3.9
+    ],
+    "marks_mm": [
+      [
+        10.00001,
+        86.44399
+      ],
+      [
+        64.16799,
+        86.44399
+      ],
+      [
+        15.00001,
+        -1.09999
+      ],
+      [
+        59.16799,
+        -1.09999
+      ]
+    ],
+    "tooling_NPTH_mm": [
+      [
+        5.0,
+        87.844
+      ],
+      [
+        69.168,
+        87.844
+      ],
+      [
+        10.0,
+        -2.5
+      ],
+      [
+        64.168,
+        -2.5
+      ]
+    ],
+    "mark_flip_max_mm": 0.0,
+    "tooling_flip_max_mm": 0.0,
+    "flashed_apertures": {
+      "GTL": "C,1.0",
+      "GBL": "C,1.0",
+      "GTS": "C,2.0",
+      "GBS": "C,2.0",
+      "GTP": "C,1.0",
+      "GBP": "C,1.0"
+    },
+    "flashes_by_cell": {
+      "GTL": [
+        [
+          44,
+          14
+        ],
+        [
+          44,
+          14
+        ],
+        [
+          44,
+          14
+        ]
+      ],
+      "GBL": [
+        [
+          14,
+          44
+        ],
+        [
+          14,
+          44
+        ],
+        [
+          14,
+          44
+        ]
+      ],
+      "GTP": [
+        [
+          22,
+          0
+        ],
+        [
+          22,
+          0
+        ],
+        [
+          22,
+          0
+        ]
+      ],
+      "GBP": [
+        [
+          0,
+          22
+        ],
+        [
+          0,
+          22
+        ],
+        [
+          0,
+          22
+        ]
+      ]
+    },
+    "drill_counts": {
+      "Drill_PTH_Through.DRL": 84,
+      "Drill_NPTH_Through.DRL": 28,
+      "Drill_PTH_Through_Via.DRL": 24
+    },
+    "note": "Rows top to bottom. Fiducial flashes in GTP/GBP require stencil review. No production sign-off.",
+    "copper": {
+      "top_mm2": 2740.087490266,
+      "bottom_mm2": 2740.087493732,
+      "symmetric_difference_mm2": 3.466e-06,
+      "axis": "vertical",
+      "symmetric_difference_percent": 1.265e-07,
+      "points": {
+        "GTL/GBL Pad": {
+          "top": 174,
+          "bottom": 174,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTL/GBL Via": {
+          "top": 24,
+          "bottom": 24,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTL/GBL Track": {
+          "top": 378,
+          "bottom": 378,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTO/GBO Text": {
+          "top": 3303,
+          "bottom": 3303,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTO/GBO PolygonModel": {
+          "top": 684,
+          "bottom": 684,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTS/GBS Pad": {
+          "top": 174,
+          "bottom": 174,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTP/GBP Pad": {
+          "top": 66,
+          "bottom": 66,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTP/GBP PolygonModel": {
+          "top": 312,
+          "bottom": 312,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        }
+      }
+    },
+    "coordinate_counts": {
+      "top": 5115,
+      "bottom": 5115,
+      "shift_1_unit": 0,
+      "unmatched_top": 0,
+      "unmatched_bottom": 0
+    }
+  },
+  "c130": {
+    "pcb_sha256": "02e619c46a342b14ba5978f73c51cd72510eff77d63eeee34d00345448bc6e8d",
+    "input_sha256": "7e287a5a0f6f369947f80c184c79354510f2ae82f46316ca49a19828fdc5213e",
+    "source_lines": 884,
+    "changed": [
+      "PANELIZE"
+    ],
+    "axis": "horizontal",
+    "format": {
+      "before": [
+        0,
+        0,
+        1
+      ],
+      "after": [
+        0,
+        0,
+        1
+      ],
+      "note": "REF_UNVERIFIABLE"
+    },
+    "canvas_sha256": "be51cb68a17d9275fb80a7262ce9258b071be45227ba07c143ff3dd6ba0398e8",
+    "preview_sha256": "f6bee554777a188910302ec633dbf401d397bd1d99ae6cd183c330d93d97c082",
+    "cam_zip_sha256": "5ebda59e3039b0b0451999d953f088f4213f8067d31ea1747a7abcd7fefd97f2",
+    "columns": 3,
+    "rows": 4,
+    "outline_mm": [
+      -4.99999,
+      -4.99999,
+      116.25199,
+      118.79199
+    ],
+    "mark_to_edge_mm": [
+      3.9,
+      3.9,
+      3.9,
+      3.9
+    ],
+    "marks_mm": [
+      [
+        10.00001,
+        114.89199
+      ],
+      [
+        96.25199,
+        114.89199
+      ],
+      [
+        10.00001,
+        -1.09999
+      ],
+      [
+        96.25199,
+        -1.09999
+      ]
+    ],
+    "tooling_NPTH_mm": [
+      [
+        5.00001,
+        116.29199
+      ],
+      [
+        101.25199,
+        116.29199
+      ],
+      [
+        5.00001,
+        -2.49999
+      ],
+      [
+        101.25199,
+        -2.49999
+      ]
+    ],
+    "mark_flip_max_mm": 0.0,
+    "tooling_flip_max_mm": 0.0,
+    "flashed_apertures": {
+      "GTL": "C,1.0",
+      "GBL": "C,1.0",
+      "GTS": "C,2.0",
+      "GBS": "C,2.0",
+      "GTP": "C,1.0",
+      "GBP": "C,1.0"
+    },
+    "flashes_by_cell": {
+      "GTL": [
+        [
+          14,
+          14,
+          14
+        ],
+        [
+          44,
+          44,
+          44
+        ],
+        [
+          14,
+          14,
+          14
+        ],
+        [
+          44,
+          44,
+          44
+        ]
+      ],
+      "GBL": [
+        [
+          44,
+          44,
+          44
+        ],
+        [
+          14,
+          14,
+          14
+        ],
+        [
+          44,
+          44,
+          44
+        ],
+        [
+          14,
+          14,
+          14
+        ]
+      ],
+      "GTP": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          22,
+          22
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          22,
+          22
+        ]
+      ],
+      "GBP": [
+        [
+          22,
+          22,
+          22
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          22,
+          22
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "drill_counts": {
+      "Drill_PTH_Through.DRL": 168,
+      "Drill_NPTH_Through.DRL": 52,
+      "Drill_PTH_Through_Via.DRL": 48
+    },
+    "note": "Rows top to bottom. Fiducial flashes in GTP/GBP require stencil review. No production sign-off.",
+    "copper": {
+      "top_mm2": 5480.174987464,
+      "bottom_mm2": 5480.174987464,
+      "symmetric_difference_mm2": 0.0,
+      "axis": "horizontal",
+      "symmetric_difference_percent": 0.0,
+      "points": {
+        "GTL/GBL Pad": {
+          "top": 348,
+          "bottom": 348,
+          "shift_1_unit": 24,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTL/GBL Via": {
+          "top": 48,
+          "bottom": 48,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTL/GBL Track": {
+          "top": 756,
+          "bottom": 756,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTO/GBO Text": {
+          "top": 6606,
+          "bottom": 6606,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTO/GBO PolygonModel": {
+          "top": 1368,
+          "bottom": 1368,
+          "shift_1_unit": 96,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTS/GBS Pad": {
+          "top": 348,
+          "bottom": 348,
+          "shift_1_unit": 24,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTP/GBP Pad": {
+          "top": 132,
+          "bottom": 132,
+          "shift_1_unit": 24,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        },
+        "GTP/GBP PolygonModel": {
+          "top": 624,
+          "bottom": 624,
+          "shift_1_unit": 0,
+          "unmatched_top": 0,
+          "unmatched_bottom": 0
+        }
+      }
+    },
+    "coordinate_counts": {
+      "top": 10230,
+      "bottom": 10230,
+      "shift_1_unit": 168,
+      "unmatched_top": 0,
+      "unmatched_bottom": 0
+    }
+  }
+}

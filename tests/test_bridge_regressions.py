@@ -137,6 +137,38 @@ def test_concurrent_audit_writers_keep_one_complete_chain(tmp_path):
         assert sorted(json.loads(row)["details"]["id"] for row in records) == list(range(64))
 
 
+def test_rejected_chunk_can_arrive_after_error_is_sent(monkeypatch):
+    """客户端发完分块长度后，错误回执与剩下的数据可能正好在路上交错。"""
+    monkeypatch.setattr(server, "MAX_REQUEST_BODY_BYTES", 16)
+    sent = threading.Event()
+    send = server._BridgeHandler._send_bytes
+
+    def on_send(handler, status, ctype, raw):
+        send(handler, status, ctype, raw)
+        sent.set()
+
+    monkeypatch.setattr(server._BridgeHandler, "_send_bytes", on_send)
+    with server.create_server(port=0) as srv:
+        worker = threading.Thread(target=srv.serve_forever, daemon=True)
+        worker.start()
+        conn = HTTPConnection(*srv.server_address, timeout=5)
+        try:
+            conn.putrequest("POST", "/api/scan")
+            conn.putheader("Transfer-Encoding", "chunked")
+            conn.endheaders()
+            conn.send(b"1000\r\n")
+            assert sent.wait(timeout=3)
+            conn.send(b"x" * 4096 + b"\r\n0\r\n\r\n")
+            response = conn.getresponse()
+            assert response.status == 413 and response.will_close
+            assert response.headers["X-License-Policy"]
+            assert json.loads(response.read())["ok"] is False
+        finally:
+            conn.close()
+            srv.shutdown()
+            worker.join(timeout=5)
+
+
 def test_policy_headers_preserve_bridge_preflight_and_post(monkeypatch):
     data = json.dumps({"geometry_path": "cases/case1_clearance/extracted.json", "note": "真板"},
                       ensure_ascii=False).encode()

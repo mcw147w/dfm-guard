@@ -268,10 +268,14 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="板材单价 元/㎡（默认按层数取官网价）")
     pz.add_argument("--auto-safe", action="store_true",
                     help="当检测到 V-CUT 冲突或按量更优时，自动采用 TOP-1 安全推荐方案")
+    pz.add_argument("--panel-facts", metavar="JSON", help="拼板实测条件 JSON 文件，未知项目留空不填")
+    pz.add_argument("--strict-panel", action="store_true", help="18 项含待核、建议或冲突时停止导出，返回 1")
     pz.add_argument("--yin-yang", action="store_true",
-                    help="启用双面 SMT 阴阳拼模式（TOP/BOTTOM 1:1 镜像成对，省 1 张钢网与 1 次换线）")
+                    help="双面 SMT 阴阳拼，逐位镜像配对。双层工程可用 --generate 与 --all-objects 写入副本")
     pz.add_argument("--generate", metavar="DIR", default=None,
                     help="生成拼板工程到 DIR（会复制原工程，不改原作）")
+    pz.add_argument("--all-objects", action="store_true",
+                    help="仅与 --generate 同用，在阵列副本中显示全部对象（默认仅显示外框）")
     pz.add_argument("--overwrite", action="store_true",
                     help="生成前是否允许覆盖已存在的输出目录")
     pz.add_argument("--no-validate", action="store_true",
@@ -1337,21 +1341,38 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"[参数错误] {exc}", file=sys.stderr)
         return 2
-    if args.generate and (not args.project or args.yin_yang):
+    from .panel_guide import require_clear, summary, validate_facts
+    import math
+    try:
+        facts = validate_facts(json.loads(Path(args.panel_facts).read_text(encoding="utf-8-sig"))) if args.panel_facts else {}
+        if not all(math.isfinite(x) and x > 0 for x in (args.panel_w, args.panel_h, args.thickness)):
+            raise ValueError("拼板尺寸和板厚须为有限正数")
+        if args.spacing is not None and (not math.isfinite(args.spacing) or args.spacing < 0):
+            raise ValueError("间距须为有限非负数")
+        if args.qty < 0:
+            raise ValueError("需求数量不能为负")
+        if args.yin_yang and any((args.dxf, args.gerber, args.drill, args.pack_zip)):
+            from .panelize import require_panel_rail
+            require_panel_rail(args.rail, cfg, for_smt=True)
+    except (OSError, ValueError) as exc:
+        print(f"[参数错误] {exc}", file=sys.stderr)
+        return 2
+    if args.all_objects and not args.generate:
+        print("[参数错误] --all-objects 必须与 --generate 同用", file=sys.stderr)
+        return 2
+    if args.generate and args.yin_yang and not args.all_objects:
+        print("[参数错误] 阴阳拼工程须显式指定 --project、--generate 和 --all-objects", file=sys.stderr)
+        return 2
+    if args.generate and not args.project:
         print("[参数错误] --generate 仅支持 --project 的规则阵列", file=sys.stderr)
         return 2
     geo = None
-    # 若提供了离线几何快照，直接加载完整几何以启用板边 DFM 联动预检；否则走快速板框路径
+    # Use the same offline-first geometry for projects and snapshots. Reading
+    # only the envelope here would hide a measured edge conflict in strict mode.
     try:
-        if args.geometry:
-            from .extractor import load_geometry
-            geo = load_geometry(snapshot=args.geometry, exe=args.exe)
-            bw, bh = geo.board.width, geo.board.height
-        else:
-            from .extractor import load_board_size
-            bw, bh, _ = load_board_size(
-                project=args.project, snapshot=args.geometry, exe=args.exe
-            )
+        from .extractor import load_geometry
+        geo = load_geometry(snapshot=args.geometry or args.project, exe=args.exe)
+        bw, bh = geo.board.width, geo.board.height
     except ExtractError as exc:
         print(f"[提取失败] {exc}", file=sys.stderr)
         return 3
@@ -1377,7 +1398,6 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     )
 
     if args.generate:
-        import math
         if (not all(math.isfinite(x) for x in (spec.max_w, spec.max_h, spec.rail, spec.spacing, args.thickness))
                 or args.thickness <= 0 or spec.spacing < 0 or spec.validate(cfg)):
             print("[参数错误] 写回尺寸、间距、工艺边或板厚无效", file=sys.stderr)
@@ -1386,13 +1406,38 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     if getattr(args, "yin_yang", False):
         from .yinyang import render_yin_yang_html, solve_yin_yang
         t_mm = float(getattr(args, "thickness", 1.6) or 1.6)
-        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg, geo=geo,
+                            panel_facts=facts, qty=args.qty)
+        if args.strict_panel:
+            try:
+                require_clear(yy.dfm_check, spec)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
         yy_html = None
         yy_dxf = None
         yy_gerber = None
         yy_drill = None
         yy_zip = None
-        if yy.ok:
+        generated = validation = None
+        if yy.ok and args.generate:
+            from .panel_project import PanelGenError, generate_panel_project
+            from .validate import compare
+            source = Path(args.project)
+            try:
+                generated = generate_panel_project(
+                    source, args.generate, yy.native_grid(spec), spec, all_objects=True,
+                    mirror_axis=yy.symmetry_axis, thickness_mm=t_mm, cfg=cfg, overwrite=args.overwrite,
+                )
+            except (PanelGenError, ValueError, OSError) as exc:
+                print(f"[阴阳拼工程生成失败] {exc}", file=sys.stderr)
+                return 1
+            if not args.no_validate:
+                root = source.parent if source.is_file() else source
+                original = next(root.rglob("*.epcb2"))
+                validation = compare(original, Path(args.generate) / original.relative_to(root), exe=args.exe)
+        valid = validation is None or validation.passed
+        if yy.ok and valid:
             if getattr(args, "html", None):
                 hp = Path(args.html)
                 hp.parent.mkdir(parents=True, exist_ok=True)
@@ -1419,15 +1464,27 @@ def cmd_panelize(args: argparse.Namespace) -> int:
             payload["gerber_export"] = yy_gerber
             payload["drill_export"] = yy_drill
             payload["fab_package_zip"] = yy_zip
+            if args.generate:
+                payload.update(ok=yy.ok and valid, generated=str(generated) if generated else None,
+                               validation_skipped=bool(generated and args.no_validate),
+                               generated_validation=validation.to_dict() if validation else None)
             print(json.dumps(payload, ensure_ascii=False, indent=2))
-            return 0 if yy.ok else 1
+            return 0 if yy.ok and valid else 1
         if not yy.ok:
             print(f"[阴阳拼失败] {yy.reason}", file=sys.stderr)
             return 1
+        if generated:
+            print(f"  阴阳拼工程副本 {generated}")
+            print("  " + (validation.summary() if validation else "未校验"))
+            if not valid:
+                return 1
         sv = yy.smt_savings
         print(f"双面 SMT 阴阳拼结果: {yy.panel_w:.1f} × {yy.panel_h:.1f} mm ({yy.pairs} 对 / {yy.total_units} 片)")
         print(f"  整板利用率: {yy.utilization * 100:.1f}%  |  对称翻转轴: {yy.symmetry_axis}")
-        print(f"  💰 SMT 降本: 省 {sv['stencils_saved']} 张钢网 + 1 次换线 = 约 ¥{sv['saving_cny']:.0f}（换线工时 -{sv['changeover_reduction_pct']:.0f}%）")
+        print(f"  共用钢网的假设差额 ¥{sv['saving_cny']:.0f}，以厂方复核与实际报价为准")
+        if yy.quantity:
+            print(f"  需求 {args.qty} 片，整拼 {yy.quantity['panels']} 张，合计 {yy.quantity['delivered']} 片")
+        print("  " + summary(yy.dfm_check.guide))
         for w in yy.warnings:
             print(f"  ⚠ {w}")
         if yy_html:
@@ -1439,7 +1496,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         if yy_drill:
             print(f"  🔩 Excellon NC 钻孔文件: {yy_drill}")
         if yy_zip:
-            print(f"  📦 一键板厂下单工艺包 ZIP: {yy_zip}")
+            print(f"  📦 阴阳拼机械规划包（非完整生产文件）: {yy_zip}")
         return 0
 
     price = args.price
@@ -1478,8 +1535,14 @@ def cmd_panelize(args: argparse.Namespace) -> int:
     dfm_check = check_panel_dfm(
         bw, bh, spec, result=result, geo=geo,
         vcut_clearance=vcut_clr, route_clearance=route_clr, cfg=cfg,
-        thickness_mm=thickness_mm,
+        thickness_mm=thickness_mm, panel_facts=facts,
     )
+    if args.strict_panel:
+        try:
+            require_clear(dfm_check, spec)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
 
     cost = panel_cost(result, bw, bh, max(1, args.qty or 1), spec, price) if result.ok else None
     qty_cmp = None
@@ -1526,6 +1589,7 @@ def cmd_panelize(args: argparse.Namespace) -> int:
         try:
             gen_path = generate_panel_project(
                 src, args.generate, result, spec, thickness_mm=args.thickness, cfg=cfg,
+                all_objects=args.all_objects,
                 overwrite=getattr(args, "overwrite", False),
             )
         except PanelGenError as exc:
@@ -1590,6 +1654,8 @@ def cmd_panelize(args: argparse.Namespace) -> int:
                             dfm_check=dfm_check, top_plans=top_plans,
                             term=term))
 
+    if dfm_check.guide:
+        print("  " + summary(dfm_check.guide))
     if problems:
         for p in problems:
             print(f"  ⚠ 规格问题: {p}")

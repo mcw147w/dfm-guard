@@ -18,7 +18,6 @@ import io
 import json
 import math
 import sys
-from itertools import groupby
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
@@ -60,9 +59,7 @@ from .multi_panel_project import (
 from .panel_project import generate_panel_project
 from .panelize import (
     CutType,
-    PackingResult,
     PanelSpec,
-    Row,
     check_panel_dfm,
     panel_cost,
     plan_smt_craft_rails,
@@ -77,6 +74,7 @@ from .scanner import available_rules, scan
 from .validate import compare as validate_compare
 from .validate import validate_file
 from .yinyang import render_yin_yang_html, solve_yin_yang
+from .panel_guide import FACT_SCHEMA, require_clear, validate_facts
 
 PROTOCOL_VERSION = "2024-11-05"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -156,6 +154,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "panel_facts": FACT_SCHEMA,
+                    "strict_panel": {"type": "boolean", "description": "18 项中存在待核、建议或冲突时停止。"},
                     "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3，启用板边 DFM 联动）"},
                     "project_path": {"type": "string", "description": ".eprj3 / .epcb2 工程路径（静态快速读板框）"},
                     "board_w": {"type": "number", "description": "直接指定单板宽 mm（可选）"},
@@ -174,7 +174,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
                     "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
-                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：导出机械规划 ZIP，缺少完整生产层，不能直接下单"},
                 },
             },
         },
@@ -210,17 +210,20 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "dxf_out": {"type": "string", "description": "可选：写出 AutoCAD R12 ASCII DXF 工程图路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 机械层路径"},
                     "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
-                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：导出机械规划 ZIP，缺少完整生产层，不能直接下单"},
                 },
                 "required": ["boards"],
             },
         },
         {
             "name": "panelize_yin_yang",
-            "description": "双面 SMT 阴阳拼求解：严格生成 1:1 TOP/BOTTOM 镜像成对排布，量化钢网与换线节省，可选导出交互 SVG、TOP/BOTTOM 分层 DXF、Gerber .GKO 与板厂下单工艺包 ZIP。",
+            "description": "双面 SMT 阴阳拼求解：严格生成 1:1 TOP/BOTTOM 镜像成对排布，估算共用钢网的假设差额，可导出 SVG、分层 DXF、Gerber 外框与规划包，未生成完整生产层。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "panel_facts": FACT_SCHEMA,
+                    "strict_panel": {"type": "boolean", "description": "18 项中存在待核、建议或冲突时停止。"},
+                    "qty": {"type": "integer", "description": "需求片数，计算整拼数和余量"},
                     "geometry_path": {"type": "string", "description": "PCB 路径（支持 .json / .epcb2 / .eprj3，启用板边 DFM 联动）"},
                     "project_path": {"type": "string", "description": ".eprj3 / .epcb2 工程路径（静态快速读板框）"},
                     "board_w": {"type": "number", "description": "单板宽 mm（可选）"},
@@ -237,13 +240,13 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "dxf_out": {"type": "string", "description": "可选：写出 TOP_BOARDS/BOTTOM_BOARDS 分层 R12 DXF 路径"},
                     "gerber_out": {"type": "string", "description": "可选：写出 RS-274X Gerber .GKO 路径"},
                     "drill_out": {"type": "string", "description": "可选：写出 Excellon 2 公制 NC 钻孔文件 .DRL 路径"},
-                    "pack_zip_out": {"type": "string", "description": "可选：一键打包板厂下单工艺包 ZIP 路径"},
+                    "pack_zip_out": {"type": "string", "description": "可选：导出机械规划 ZIP，缺少完整生产层，不能直接下单"},
                 },
             },
         },
         {
             "name": "panelize_export_fab_package",
-            "description": "一键导出板厂下单工艺包 ZIP（含 R12 DXF + RS-274X Gerber .GKO + 离线交互 HTML + 中英文嘉立创工艺说明单 FAB_README.txt + manifest.json），支持 single / yinyang / multi 三种模式。",
+            "description": "导出机械规划包 ZIP（供复核，不可直接下单）（含 R12 DXF + RS-274X Gerber .GKO + 离线交互 HTML + 中英文嘉立创工艺说明单 FAB_README.txt + manifest.json），支持 single / yinyang / multi 三种模式。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -279,10 +282,14 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "panelize_generate_project",
-            "description": "复制仅含一张 .epcb2 的 .eprj3 工程，按原板朝向写入规则阵列 PANELIZE 并自动运行官方 lceda-pro format validate 校验。",
+            "description": "复制单 PCB 工程，写入同向或双层阴阳拼 PANELIZE，并自动运行官方 lceda-pro format validate 校验。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "all_objects": {"type": "boolean", "default": False, "description": "在阵列副本中显示全部对象"},
+                    "yin_yang": {"type": "boolean", "default": False, "description": "双层板逐行或逐列交替翻面，需 all_objects=true"},
+                    "panel_facts": FACT_SCHEMA,
+                    "strict_panel": {"type": "boolean", "default": False, "description": "待核、建议或冲突时停止写回"},
                     "source_project": {"type": "string"},
                     "out_dir": {"type": "string"},
                     "panel_w": {"type": "number", "default": 250.0},
@@ -405,6 +412,9 @@ def _validate_input(value: Any, schema: dict[str, Any], field: str = "arguments"
     if kind == "object":
         if not isinstance(value, dict):
             raise ValueError(f"{field} 必须为对象")
+        if schema is FACT_SCHEMA:
+            validate_facts(value)
+            return
         for key in schema.get("required", ()):
             if key not in value:
                 raise ValueError(f"{field} 缺少必填参数 {key}")
@@ -526,16 +536,9 @@ def _panel_config(args: dict[str, Any]) -> dict[str, Any]:
 def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     cfg = _panel_config(args)
     geo = None
-    if args.get("geometry_path"):
-        geo = _load_any_geometry(args["geometry_path"])
+    if args.get("geometry_path") or args.get("project_path"):
+        geo = _load_any_geometry(args.get("geometry_path") or args["project_path"])
         bw, bh = geo.board.width, geo.board.height
-    elif args.get("project_path"):
-        pp = _resolve_input_path(args["project_path"])
-        if pp.is_file() and pp.suffix.lower() == ".epcb2":
-            geo = _load_any_geometry(str(pp))
-            bw, bh = geo.board.width, geo.board.height
-        else:
-            bw, bh, _ = load_board_size(project=str(pp))
     elif args.get("board_w") and args.get("board_h"):
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
@@ -562,7 +565,12 @@ def _call_panelize_solve(args: dict[str, Any]) -> dict[str, Any]:
     result = solve_grid(bw, bh, spec)
     dfm_chk = check_panel_dfm(
         bw, bh, spec, result=result, geo=geo, thickness_mm=thickness_mm, cfg=cfg,
+        panel_facts=args.get("panel_facts"),
+        vcut_clearance=float(cfg.get("vcut_clearance_mm", 0.4)),
+        route_clearance=float(cfg.get("min_board_edge_margin_mm", 0.2)),
     )
+    if args.get("strict_panel"):
+        require_clear(dfm_chk, spec)
     top_plans = recommend_panel_plans(
         bw, bh, spec, need_qty=qty, price_per_m2=price, geo=geo,
         layers=layers, thickness_mm=thickness_mm, cfg=cfg,
@@ -689,19 +697,36 @@ def _call_panelize_generate_project(args: dict[str, Any]) -> dict[str, Any]:
         issues.append("间距不能为负")
     if issues:
         raise ValueError("，".join(issues))
-    res = solve_grid(bw, bh, spec)
-    if not res.ok:
-        raise ValueError(f"单板拼板不可行: {res.reason}")
+    thickness = args.get("thickness_mm", 1.6)
+    facts = args.get("panel_facts")
+    yy = None
+    if args.get("yin_yang"):
+        if not args.get("all_objects"):
+            raise ValueError("阴阳拼写回须显式指定 all_objects=true")
+        yy = solve_yin_yang(bw, bh, spec, thickness_mm=thickness, cfg=cfg,
+                            geo=_load_any_geometry(src), panel_facts=facts)
+        res = yy.native_grid(spec)
+        check = yy.dfm_check
+    else:
+        res = solve_grid(bw, bh, spec)
+        if not res.ok:
+            raise ValueError(f"单板拼板不可行: {res.reason}")
+        check = check_panel_dfm(bw, bh, spec, result=res, geo=_load_any_geometry(src),
+                                thickness_mm=thickness, cfg=cfg, panel_facts=facts)
+    if args.get("strict_panel"):
+        require_clear(check, spec)
     gen_path = generate_panel_project(
         str(src), out_dir, res, spec, overwrite=bool(args.get("overwrite", False)), cfg=cfg,
-        thickness_mm=args.get("thickness_mm", 1.6),
+        all_objects=args.get("all_objects", False), mirror_axis=yy.symmetry_axis if yy else None,
+        thickness_mm=thickness,
     )
     src_root = src.parent if src.is_file() else src
     boards = list(src_root.rglob("*.epcb2"))
     orig_epcb = boards[0] if len(boards) == 1 else None
     gen_epcb = Path(out_dir) / orig_epcb.relative_to(src_root) if orig_epcb else None
     val = validate_compare(orig_epcb, gen_epcb).to_dict()
-    return {"generated": str(gen_path), "validation": val}
+    return {"generated": str(gen_path), "validation": val, "dfm_check": check.to_dict(),
+            "symmetry_axis": yy.symmetry_axis if yy else None}
 
 
 def _call_panelize_merge_projects(args: dict[str, Any]) -> dict[str, Any]:
@@ -756,16 +781,9 @@ def _call_validate_epcb2(args: dict[str, Any]) -> dict[str, Any]:
 def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     cfg = _panel_config(args)
     geo = None
-    if args.get("geometry_path"):
-        geo = _load_any_geometry(args["geometry_path"])
+    if args.get("geometry_path") or args.get("project_path"):
+        geo = _load_any_geometry(args.get("geometry_path") or args["project_path"])
         bw, bh = geo.board.width, geo.board.height
-    elif args.get("project_path"):
-        pp = _resolve_input_path(args["project_path"])
-        if pp.is_file() and pp.suffix.lower() == ".epcb2":
-            geo = _load_any_geometry(str(pp))
-            bw, bh = geo.board.width, geo.board.height
-        else:
-            bw, bh, _ = load_board_size(project=str(pp))
     elif args.get("board_w") and args.get("board_h"):
         bw, bh = float(args["board_w"]), float(args["board_h"])
     else:
@@ -784,15 +802,12 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
     )
     t_mm = float(args.get("thickness_mm", 1.6))
     layers = int(args.get("layers", 2))
-    yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
-
-    # 阴阳拼会裁掉未配对的列或行，以最终落位的子板检查切线与板边。
-    rows = []
-    for _, slots in groupby(yy.slots, key=lambda slot: slot.row):
-        row = list(slots)
-        rows.append(Row(row[0].rotated, len(row), row[0].w, row[0].h))
-    layout = PackingResult(ok=yy.ok, rows=rows, total=yy.total_units, panel_w=yy.panel_w, panel_h=yy.panel_h)
-    dfm_check = check_panel_dfm(bw, bh, spec, result=layout, geo=geo, thickness_mm=t_mm, cfg=cfg)
+    if any(args.get(k) for k in ("dxf_out", "gerber_out", "drill_out", "pack_zip_out")):
+        require_panel_rail(spec.rail, cfg, for_smt=True)
+    yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg, geo=geo,
+                        panel_facts=args.get("panel_facts"), qty=int(args.get("qty", 0)))
+    if args.get("strict_panel"):
+        require_clear(yy.dfm_check, spec)
 
     html_out = args.get("html_out")
     dxf_out = args.get("dxf_out")
@@ -817,7 +832,6 @@ def _call_panelize_yin_yang(args: dict[str, Any]) -> dict[str, Any]:
             ))
 
     out = yy.to_dict()
-    out["dfm_check"] = dfm_check.to_dict()
     out["html_report"] = html_out if yy.ok else None
     out["dxf_export"] = dxf_out if yy.ok else None
     out["gerber_export"] = gerber_out if yy.ok else None
@@ -865,6 +879,7 @@ def _call_panelize_export_fab_package(args: dict[str, Any]) -> dict[str, Any]:
     spec = PanelSpec(max_w=pw, max_h=ph, rail=rail, spacing=spacing, cut=cut)
 
     if mode == "yinyang":
+        require_panel_rail(spec.rail, cfg, for_smt=True)
         yy = solve_yin_yang(bw, bh, spec, thickness_mm=t_mm, cfg=cfg)
         if not yy.ok:
             raise ValueError(f"阴阳拼不可行: {yy.reason}")

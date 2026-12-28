@@ -755,7 +755,10 @@ def export_yinyang_fab_package_zip(
     extras = [
         f"双面阴阳拼配对 / Yin-Yang Pairs: {res.pairs} 对 ({res.total_units} 片, TOP/BOTTOM 严格 1:1 镜像)",
         f"对称翻转轴 / Symmetry Axis: {res.symmetry_axis}",
-        f"SMT 省钢网估算 / Tooling Saving: 省 {sv.get('stencils_saved', 1)} 张钢网 + 1 次换线 (约 ¥{sv.get('saving_cny', 0):.0f})",
+        "仅板位与机械规划。未生成完整铜层、阻焊、贴装或钢网，不可直接投产。",
+        "Planning only. No production copper, mask, pick-and-place or stencil layers.",
+        "请按 manifest.json 中的 mate 和 transform 复核每对翻面、内层映射、定位与器件干涉。",
+        f"共用钢网假设 / Potential tooling difference: 少 {sv.get('stencils_saved', 1)} 张钢网 + 1 次换线 (约 ¥{sv.get('saving_cny', 0):.0f})",
     ]
     readme_s = render_fab_readme(
         mode="Yin-Yang Double-Sided SMT Panel (双面阴阳拼)",

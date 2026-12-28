@@ -710,6 +710,8 @@ def render_panel_html(
     title: str = "dfm-guard · 拼板编排与工艺联动报告",
 ) -> str:
     """生成零外部依赖的单文件拼板 HTML 报告（含内联 SVG 工程图、DFM 联动预检与 TOP-3 方案缩略图对比）。"""
+    from .panel_guide import render_guide
+    guide = getattr(dfm_check, "guide", {})
     svg_main = render_panel_svg(board_w, board_h, result, spec, dfm_check=dfm_check, max_px=520)
 
     within_100 = (
@@ -723,12 +725,14 @@ def render_panel_html(
 
     if dfm_check is None:
         dfm_status, dfm_col = "未启用", "#6b7785"
+    elif guide and guide["counts"]["fail"]:
+        dfm_status, dfm_col = "存在工艺冲突", "#d32f2f"
     elif not dfm_check.stamp_safe:
         dfm_status, dfm_col = "露铜风险", "#d32f2f"
-    elif not dfm_check.vcut_safe:
+    elif spec.cut.value == "vcut" and not dfm_check.vcut_safe:
         dfm_status, dfm_col = "建议切邮票孔", "#f57c00"
     else:
-        dfm_status, dfm_col = "工艺合规", "#2e7d32"
+        dfm_status, dfm_col = ("需复核", "#a45110") if not guide or guide["needs_review"] else ("所列项符合", "#2e7d32")
 
     cards = [
         ("单板装载", f"{result.total} 片/板" if result.ok else "0", "#1f2328"),
@@ -926,6 +930,7 @@ def render_panel_html(
     </section>
   </div>
 
+  {render_guide(guide)}
   {plans_html}
 
   <div class="foot">

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -118,6 +119,35 @@ class TestMultiPanelProjectMerge:
         html_txt = render_multi_panel_html(res.packing)
         assert 'class="layer-dfm"' in html_txt
         assert "hide-dfm" in html_txt
+
+
+def test_preserve_empty_records_and_remap_structured_net_ids(tmp_path):
+    boards = []
+    for name in ("DemoA", "DemoB"):
+        project = _make_mini_board(tmp_path, name, 1200, 850)
+        pcb = project.parent / "pcb/PCB1.epcb2"
+        with pcb.open("a", encoding="utf-8", newline="\n") as f:
+            for ticket, (kind, key, payload) in enumerate([
+                ("RULE_SELECTOR", ["NET", ""], ""),
+                ("PRIMITIVE", "EXPLICIT", "{}"),
+                ("NET", "VCC", '{"retLine":true}'),
+                ("NET", "", ""),
+            ], 9):
+                head = {"type": kind, "ticket": ticket, "id": json.dumps([kind, key])}
+                f.write("|\n" + json.dumps(head) + "||" + payload)
+            f.write("|")
+        boards.append(load_source_board(project))
+    merged = generate_multi_panel_project(boards, tmp_path / "mixed")
+    records = []
+    for line in merged.epcb2_path.read_text(encoding="utf-8").splitlines():
+        head, raw = line.removesuffix("|").split("||", 1)
+        records.append((json.loads(head), raw))
+    assert [r for h, r in records if h["type"] == "RULE_SELECTOR"] == [""]
+    assert [r for h, r in records if h["type"] == "PRIMITIVE"] == ["{}"]
+    nets = [(json.loads(h["id"]), r) for h, r in records if h["type"] == "NET"]
+    assert len(nets) == 3 and (["NET", ""], "") in nets
+    assert {k[1] for k, r in nets if r} == {"B1_VCC", "B2_VCC"}
+    assert {json.loads(r)["padNet"] for h, r in records if h["type"] == "PAD_NET"} == {"B1_VCC", "B2_VCC"}
 
 
 REAL_BOARDS = Path(__file__).resolve().parents[1] / ".cowork-temp" / "real_boards"

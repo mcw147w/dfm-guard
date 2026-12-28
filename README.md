@@ -1,9 +1,30 @@
-# dfm-guard · AI 画板后的 PCB 制造门禁（嘉立创 DFM 预检与拼板降本引擎）
+# DFM Guard · PCB 打样前检查与拼板
 
-> 面向**工具生态赛道**的 **AI/CI 设计端确定性 pre-flight 护栏（提交前第一道网，不替代嘉立创官方 JLCDFM / CAM 终判）**：**默认只读离线 Linter 门禁（15 条内置规则（13 条工艺几何 + 2 条物理查表），可选 `--apply` 高置信度 `copy-first` 辅助微调）**，配合 **单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路、半孔边禁 V-CUT 与 `<0.40mm` 板边 DFM 冲突联动）与 **离线 `.epcb2` 全展开 & 零依赖 stdio MCP Server**，所有 `.epcb2` 写入均由官方 `lceda-pro format validate` 校验零新增错误。
+**两根铜线都离焊盘太近，为什么一根能收窄，另一根必须改道？** 在公开 I/O 板上，DFM Guard 找出 7 处问题，只在副本上改动 1 条走线和 3 处丝印。复扫还剩 3 处，其中 1 处致命风险交给工程师处理。[查看原始记录与复现步骤](docs/P2-REAL-BOARDS-E2E.md)
 
-**参赛话题：** `#嘉立创EDA AI生态热身赛`
-**项目方向**　工具生态（EDA 插件、CLI、SDK、MCP 及 CI 脚本），用于 AI 辅助 DFM 检查与拼板方案比较。
+面向 PCB 工程师、AI 画板助手和 CI。默认离线只读，覆盖 **15 条内置规则**，可通过 CLI、MCP 和嘉立创 EDA 扩展调用。无需模型或 API 密钥即可运行。制造终审仍需 JLCDFM 和板厂确认。
+
+**#嘉立创EDA AI生态热身赛** · 工具生态赛道　|　[评审导览](docs/OVERVIEW.md) · [目标验收表](#目标验收表) · [Windows 离线试用](docs/OFFLINE-TRIAL.md) · [CI 状态](https://github.com/mcw147w/dfm-guard/actions/workflows/ci.yml?query=branch%3Amain)
+
+| 想了解什么 | 已有结果 | 直接查看 |
+| --- | --- | --- |
+| 哪些地方不该自动改 | B 板有 6 处致命问题，全部保留人工处理，提供局部拓扑 | [公开板 A–D](docs/P2-REAL-BOARDS-E2E.md) |
+| 需求从 30 片变为 31 片 | 每张 6 片，所需整拼从 5 张增至 6 张，多出 5 片 | [阴阳拼板与 18 项复核](docs/PANEL-GUIDE.md) |
+| 导出的板是否真的翻面 | C 板竖轴六拼、横轴十二拼有编辑器原图和分层 CAM 数据 | [对照图及工艺限制](docs/validation/render/README.md) |
+| AI 能否准确复述结果 | 四家模型在公开三题上的历史严格 stdio 结果为 3/3、3/3、3/3、2/3 | [逐题结果与失败原因](docs/MODEL-TRIALS.md) |
+
+### 在本机打开工作台
+
+使用 Python 3.10+，在终端执行以下命令。浏览器将打开本地页面。三组公开样例随仓库提供，无需上传自己的工程。要写回 C 板还需指定样板和官方 CLI。
+
+```bash
+git clone https://github.com/mcw147w/dfm-guard.git
+cd dfm-guard
+python -m pip install -e .
+python scripts/screen_demo/client.py
+```
+
+**版本区别**　主分支包含原生阴阳拼写回、18 项复核和本地工作台。下方预发布包早于这些改动，适合离线体验基础扫描。
 
 **[v0.8.0-rc.1 预发布](https://github.com/mcw147w/dfm-guard/releases/tag/v0.8.0-rc.1)** · 包内版本 `0.8.0` · [源码 2e1898e](https://github.com/mcw147w/dfm-guard/tree/2e1898e0b66c139979a11d8e5e1dd14ffcb7c57e) · [CI #51，9/9 作业成功](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910)
 
@@ -11,7 +32,7 @@
 
 试用包需要 64 位 CPython 3.12，含 PyYAML 和三个合成案例。解压后打开 `START-HERE.md`，无需提供 PCB 或登录 EDA。独立真板盲测、修后制造复检和六拼正式报价仍待核实。
 
-[![tests](https://img.shields.io/badge/tests-927%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-977%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -52,7 +73,7 @@
 ### 安装（Python 3.10+，仅依赖 `PyYAML`）
 
 ```bash
-git clone --branch v0.8.0-rc.1 https://github.com/mcw147w/dfm-guard.git
+git clone https://github.com/mcw147w/dfm-guard.git
 cd dfm-guard
 pip install -e ".[dev]"
 dfm-guard version
@@ -107,7 +128,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 三系统 × 三个 Python 版本 | 候选版 [CI #51](https://github.com/mcw147w/dfm-guard/actions/runs/51897605910) 作业 9/9 成功。**927 collected** 为 #47 历史收集数 | `pytest tests/ -q`，详见下方测试说明 |
+| 单元 / 集成测试 | 历史开发分支 | **977 collected**，当前提交结果请查 GitHub Actions | `python -m pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | **70+ commits**（GitHub 完整提交历史可验；浅克隆仅见近期提交） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -220,7 +241,9 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-[CI #47（ac090de）](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中执行 pytest 的 7 个任务均为 **927 collected**，**921 passed, 6 skipped**，0 失败；随后文档审计失败，另有 2 个 macOS 任务因未获取 runner 而取消。6 项跳过原因未逐项记录，不视为新的允许上限。应核查全量日志中的每个跳过原因，安装了可选依赖或备齐外部样本时相应用例也要通过。
+[历史分支 e7ab54b](https://github.com/mcw147w/dfm-guard/tree/e7ab54b) 记录 **977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。
+
+历史 [CI #47](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中运行 pytest 的 7 个任务分别通过 921 项、跳过 6 项，之后文档审计失败，另有两个 macOS 作业取消。该记录只属于对应历史提交。
 
 2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 

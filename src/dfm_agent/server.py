@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import math
 import re
+import socket
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,7 +39,9 @@ from .multi_panel import (
     solve_multi_board,
 )
 from .panel_project import generate_panel_project
-from .panelize import CutType, PanelSpec, _make_uniform_packing, recommend_panel_plans, require_panel_rail
+from .panel_guide import require_clear
+from .panelize import (CutType, PanelSpec, _make_uniform_packing, check_panel_dfm,
+                       recommend_panel_plans, require_panel_rail)
 from .pipeline import apply_fixes, run_with_fixes
 from .reporter import render_panel_svg
 from .scanner import available_rules, scan
@@ -446,7 +450,10 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             if not all(math.isfinite(n) and n >= 0 for n in (spacing, rail)):
                 raise ValueError("spacing 和 rail 必须为非负有限数")
             cut = CutType(payload.get("cut", "stamp" if spacing else "vcut"))
-            board = load_geometry(snapshot=boards[0]).board
+            if cols * rows > 100_000:
+                raise ValueError("板位超过 100000，请核实数量")
+            geometry = load_geometry(snapshot=boards[0])
+            board = geometry.board
             if board.width <= 0 or board.height <= 0:
                 raise ValueError("无法确定单板尺寸")
             spec = PanelSpec(
@@ -459,8 +466,22 @@ def handle_api_request(method: str, path: str, body: dict[str, Any] | None = Non
             if issues:
                 raise ValueError("，".join(issues))
             packing = _make_uniform_packing(board.width, board.height, rows, cols, False, spec)
+            axis = payload.get("mirror_axis")
+            if axis not in (None, "vertical", "horizontal") or "yin_yang" in payload:
+                raise ValueError("指定行列的翻面请用 mirror_axis=vertical 或 horizontal")
+            thickness = payload.get("thickness_mm", 1.6)
+            strict = payload.get("strict_panel", False)
+            if type(strict) is not bool:
+                raise ValueError("strict_panel 必须为布尔值")
+            if strict or "panel_facts" in payload:
+                check = check_panel_dfm(board.width, board.height, spec, result=packing,
+                                        geo=geometry, thickness_mm=thickness, cfg=cfg,
+                                        mirrored=axis is not None, panel_facts=payload.get("panel_facts"))
+                if strict:
+                    require_clear(check, spec)
             result = generate_panel_project(
-                pp, dest, packing, spec, thickness_mm=payload.get("thickness_mm", 1.6), cfg=cfg,
+                pp, dest, packing, spec, thickness_mm=thickness, cfg=cfg, mirror_axis=axis,
+                all_objects=payload.get("all_objects", False),
             )
             from .validate import compare
             validation = compare(boards[0], dest / boards[0].relative_to(root))
@@ -596,20 +617,39 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                 raise ValueError("分块数据不完整")
             body.extend(part)
 
+    def _reject_body(self, status: HTTPStatus, message: str) -> None:
+        """先送达错误回执，再限时、限量丢弃在途数据，避免 Windows 直接复位连接。"""
+        self.close_connection = True
+        self._send_bytes(*_json_resp(status, {"ok": False, "error": message}))
+        self.wfile.flush()
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + 0.1
+            remaining = 64 * 1024
+            while remaining:
+                timeout = deadline - time.monotonic()
+                if timeout <= 0:
+                    break
+                self.connection.settimeout(timeout)
+                chunk = self.connection.recv(min(remaining, 8192))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            # 对端已关闭或排空预算已到，不再读取或解析任何请求。
+            pass
+
     def do_POST(self) -> None:  # noqa: N802
         if self._enforce_anthropic_policy():
             return
         try:
             raw_body = self._read_request_body()
         except ValueError as exc:
-            self.close_connection = True
-            self._send_bytes(*_json_resp(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)}))
+            self._reject_body(HTTPStatus.BAD_REQUEST, str(exc))
             return
         except OverflowError:
-            self.close_connection = True
-            self._send_bytes(*_json_resp(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {
-                "ok": False, "error": f"请求体超过上限（最大 {MAX_REQUEST_BODY_BYTES // (1024 * 1024)} MiB）",
-            }))
+            self._reject_body(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                              f"请求体超过上限（最大 {MAX_REQUEST_BODY_BYTES // (1024 * 1024)} MiB）")
             return
 
         if not raw_body.strip():
