@@ -7,7 +7,7 @@
 **对应官方方向：** 自选拼板编排求解 + 「AI 辅助 DFM 检查」
 主分支包内版本 `0.8.0`。阴阳拼写回和工艺复核晚于预发布包 `v0.8.0-rc.1`。
 
-[![tests](https://img.shields.io/badge/tests-977%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-996%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#安装)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](../LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表)
@@ -16,7 +16,7 @@
 > **30 秒看懂价值**：**单板/多板混拼 Guillotine 求解**（耦合 `≤100×100mm` 特价框、V-CUT 贯通刀路判定与 `<0.40mm` 边沿铜皮标红） + **15 条嘉立创工艺预检（13 工艺几何 + 2 物理查表）& 成本交期量化** + **安全子集写回 `.epcb2`**（5 块真实开源 `.eprj3` 工程与 3 块混拼合并均过官方 `lceda-pro format validate` **增量 +0**）。
 >
 > - **零安装在线体验**：开启 GitHub Pages（`demo/`）即可浏览器直开 [交互式 SVG 拼板工作台 & 2.5D Playground](demo/index.html)
-> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（977 项，运行条件见测试说明）
+> - **3 行命令跑通**：`pip install -e ".[dev]"` → `dfm-guard panelize --geometry cases/case1_clearance/extracted.json --qty 30 --html out/panel.html` → `pytest tests/ -q`（996 项，运行条件见测试说明）
 > - **高密度真板极限压测**：官方 4 层参考板（719 焊盘 / 380 过孔 / 2475 走线）`scan --smt-audit --sarif` 全量耗时仅 **119 ms**，并一键导出 `dfm.sarif` 与 `panel_fab.zip` 生产包。
 > - **工业级离线真板全展开**：离线解析内嵌封装库与 6 层铜层隔离；复杂板历史性能记录见[真板实测反馈](REAL_BOARD_FEEDBACK.md)及[基准压测](BENCHMARKS.md)。未清权素材不用于参赛演示，历史耗时及扫描结果不代表制造终审。
 
@@ -655,7 +655,7 @@ python -m pytest tests/test_cases.py tests/test_expectations.py -v
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 独立分支 Windows | **977 collected**，详见测试说明 | `python -m pytest tests/ -q` |
+| 单元 / 集成测试 | Windows Python 3.12.10 | **996 collected**，详见测试说明 | `python -m pytest tests/ -q` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表） | `dfm-guard rules` |
 | 案例 1 检出数 | 3 条 | **3 条**（致命 3 / 加价 0） | `dfm-guard run case1_clearance` |
 | 案例 2 检出数 | 3 条 | **3 条**（致命 1 / 加价 2） | `dfm-guard run case2_mask` |
@@ -921,7 +921,7 @@ jlc-dfm-agent/
 │       ├── extracted.json             # 719 焊盘 / 380 过孔 / 2475 走线 / 74 网络
 │       └── expected/violations.json    # 对齐嘉立创 LDI 1:1 工艺后 0 误报
 │
-├── tests/                             # 977 项 pytest
+├── tests/                             # 996 项 pytest
 │   ├── test_geometry.py               # 22 项：形状距离 / 板边 / 候选对
 │   ├── test_rules.py                  # 26 项：15 条规则边界值（另附 test_adversarial_jlc_spec.py 对抗回归集）
 │   ├── test_cases.py                  # 15 项：三案例端到端 + 可复现性
@@ -1192,7 +1192,7 @@ python scripts/ci.py
 
 | # | 门禁 | 检查什么 |
 |---|---|---|
-| 1 | 全量单测 | 977 项 |
+| 1 | 全量单测 | 996 项 |
 | 2 | 对抗自审 | 14 项（含「假修复」「确定性」「copy-first」等） |
 | 3 | 文档-代码一致性 | README 里每个数字/命令/阈值都必须能对上代码 |
 | 4 | 内置案例预期值 | 3 个案例的 expect.json |
@@ -1208,7 +1208,7 @@ $env:PYTHONPATH = "$PWD\src"
 python -m pytest tests/ -q
 ```
 
-历史分支 e7ab54b 记录 **977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。 历史 CI #47 中的七项测试作业各通过 921 项、跳过 6 项，后续文档审计失败，另有两项 macOS 任务取消。
+Windows Python 3.12.10 实测 **996 collected**，**994 passed, 2 skipped**。两项跳过分别因未安装 Shapely、缺少外部多板工程样本。 历史 CI #47 中的七项测试作业各通过 921 项、跳过 6 项，后续文档审计失败，另有两项 macOS 任务取消。
 
 2026-12-25 的 [CI #49（0a3a568）](https://github.com/mcw147w/dfm-guard/actions/runs/51695209235) 九个 Windows、Ubuntu、macOS × Python 3.10–3.12 作业全部成功，0 失败、0 取消。R1 本地 Node 完整模拟 86/86、溯源 85/85；#49 每项 pytest 通过/跳过原因仍以同提交日志为准，不把 #47 的计数冒充 #49。
 
@@ -1249,7 +1249,7 @@ python scripts/benchmark.py
 
 - **嘉立创 / 立创EDA**：公开的板厂工艺参数页与 SMT 工艺能力文档是整个阈值表的依据来源；嘉立创EDA专业版的 `lceda-pro` CLI 与 `eda.*` API 是 `.eprj3` 直读路径的基础。
 - **PyYAML**（MIT）：工艺配置解析。
-- **pytest**（MIT）：977 项测试的框架。
+- **pytest**（MIT）：996 项测试的框架。
 - 每一个被板厂退过单、排队等过交期的硬件工程师——这个工具的存在理由就是让「点下单」少一点赌运气。
 
 ---

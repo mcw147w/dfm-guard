@@ -13,7 +13,9 @@ import math
 
 from typing import Any
 
-from ..geometry_engine import Circle, pad_shape, shape_aabb, shape_distance, shape_to_segment, via_pad_shape
+from ..geometry_engine import (
+    Capsule, Circle, Rect, Shape, pad_shape, shape_aabb, shape_distance, shape_to_segment, via_pad_shape,
+)
 from ..models import (
     Geometry,
     Point,
@@ -87,6 +89,37 @@ def _segment_to_pad_distance(p1: Point, p2: Point, pad: Any, aabb: tuple[float, 
 def _point_to_pad_distance(pt: Point, pad: Any, aabb: tuple[float, float, float, float], pshape: Any = None) -> float:
     sh = pshape if pshape is not None else pad_shape(pad)
     return shape_distance(sh, Circle(pt.x, pt.y, 0.0))
+
+
+def _pad_focus(a: Point, b: Point, pad: Any, shape: Shape, distance: float) -> Point:
+    """在已确定最小间距的线段上取热点。仅用于定位，不重判间距。"""
+    dx, dy = b.x - a.x, b.y - a.y
+    length2 = dx * dx + dy * dy
+    if not length2:
+        return a
+
+    # 先试焊盘中心的投影，穿心时直接落在中心。矩形擦角时试四角投影。
+    candidates = [Point(pad.x, pad.y)]
+    if isinstance(shape, Rect):
+        candidates.extend(shape.corners())
+    elif isinstance(shape, Capsule):
+        candidates.extend((shape.p1, shape.p2))
+    for p in candidates:
+        t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2
+        q = a if t <= 0 else b if t >= 1 else Point(a.x + t * dx, a.y + t * dy)
+        if shape_distance(shape, Circle(q.x, q.y, 0.0)) <= distance + 1e-9:
+            return q
+
+    # 任意凹多边形也适用。保留仍含极小点的半段，不假设点距单峰。
+    for _ in range(36):
+        if a.dist(b) <= 1e-7:
+            break
+        mid = Point((a.x + b.x) / 2, (a.y + b.y) / 2)
+        if shape_to_segment(shape, a, mid) <= distance + 1e-9:
+            b = mid
+        else:
+            a = mid
+    return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
 
 
 @register
@@ -251,17 +284,19 @@ class ClearanceTrack(Rule):
                     ):
                         continue
                     best = float("inf")
+                    nearest = 0
                     if len(t.pts) == 1:
                         best = _point_to_pad_distance(t.pts[0], pad, box, psh)
                     else:
                         for k in range(len(t.pts) - 1):
-                            best = min(
-                                best,
-                                _segment_to_pad_distance(t.pts[k], t.pts[k + 1], pad, box, psh),
-                            )
+                            d = _segment_to_pad_distance(t.pts[k], t.pts[k + 1], pad, box, psh)
+                            if d < best:
+                                best, nearest = d, k
                     gap = best - hw
                     if gap >= limit_t2p - _CLEARANCE_EPS:
                         continue
+                    focus = (t.pts[0] if len(t.pts) == 1 else
+                             _pad_focus(t.pts[nearest], t.pts[nearest + 1], pad, psh, best))
                     if best <= 1e-9:
                         hint = f"走线 {t.id} 中心线触及异网焊盘 {pad.id}，收窄无法消除短路，请绕开焊盘并复查连通性"
                     elif can_narrow(t, gap, limit_t2p):
@@ -275,7 +310,7 @@ class ClearanceTrack(Rule):
                             [t.id, pad.id],
                             cfg,
                             location=t.pts[0] if t.pts else Point(0, 0),
-                            focus_location=Point(pad.x, pad.y),
+                            focus_location=focus,
                             measured=gap,
                             limit=limit_t2p,
                             fix_hint=hint,

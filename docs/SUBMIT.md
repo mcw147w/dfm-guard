@@ -139,7 +139,7 @@
 | 修复带置信度 | ✅ | 1.0 / 0.9 / 0.85 / 0.8 / 0.0 五档，语义明确 |
 | 修复改深拷贝 | ✅ | 不动原对象，`before` 结果不被污染 |
 | 复验能识别回归 | ✅ | `regressions` 单独列出 |
-| 测试覆盖 | Windows 独立分支 | 977 项，补齐可选条件后全量通过 |
+| 测试覆盖 | Windows Python 3.12.10 | 996 项，994 通过，2 跳过 |
 | 边界取向有理由 | ✅ | 等于下限判通过（板厂说「最小 0.15」意味着 0.15 能做） |
 | **诚实列限制** | ✅ | README 与设计文档如实披露离线边界、不替代官方云终审、物理查表非热/SI 仿真等已知限制 |
 | 不静默通过 | ✅ | CLI 失败抛错、配置失败抛错、规则失败产出违例 |
@@ -308,7 +308,7 @@ git ls-files | Select-String -Pattern "^(out/|\.venv/|__pycache__)"   # 应该�
 |---|---|
 | 15 条内置规则（13 工艺几何 + 2 物理查表）与 7 套内置工艺预设 | `dfm-guard rules` · `docs/IPC2221_CROSSCHECK.md` · `docs/IPC2221B_CLEARANCE_CROSSCHECK.md` |
 | 3 个必备复现案例与确定性输出 | `dfm-guard run case{1,2,3}_*`（2026-12-23 实跑一致：3/3 致命、3/1 致命 2 加价、0 条） |
-| 自动化回归 | 历史分支 e7ab54b 记录 **977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。 旧版 GitHub Actions 结果不能转用于本分支。 |
+| 自动化回归 | Windows Python 3.12.10 实测 **996 collected**，**994 passed, 2 skipped**。两项跳过分别因未安装 Shapely、缺少外部多板工程样本。 旧版 GitHub Actions 结果不能转用于本分支。 |
 | 原生 `.eext` 安装与轻桥 | v0.7.3 R1 候选（SHA-256 前缀 `82077b25`），2026-12-24/25 LCEDA Pro 4.1.140 实机导入，第一方三例 Fatal/Cost/Delay 分别为 3/0/0、1/2/0、0/0/0，断桥提示、旧结果清除、手动重连不自动扫描及直接恢复提示已观察。复杂交错只在 Node 模拟中验证；实际加载内部字节未独立核验，不将早期真板定位等同本次 R1。 |
 | 47 条历史标注分栏对账（6 合成/参考 + 39 官方开源扩展 + 2 人工） | `docs/CONFUSION_MATRIX.md` · `data/official_dfm/results/`；本地复算 16，缺缓存 31；未复算不得计为通过或独立盲测 |
 | 副本修复、防断网/防毁阻抗保护与官方 `format validate` | `scripts/self_audit.py` · `tests/test_official_validation.py` |

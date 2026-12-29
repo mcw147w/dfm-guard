@@ -41,7 +41,7 @@ python scripts/screen_demo/client.py
 
 试用包需要 64 位 CPython 3.12，含 PyYAML 和三个合成案例。解压后打开 `START-HERE.md`，无需提供 PCB 或登录 EDA。独立真板盲测、修后制造复检和六拼正式报价仍待核实。
 
-[![tests](https://img.shields.io/badge/tests-977%20collected-blue)](#测试)
+[![tests](https://img.shields.io/badge/tests-996%20collected-blue)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](#快速上手)
 [![license](https://img.shields.io/badge/license-MITNC--1.0%20(No%20Claude)-blue)](LICENSE)
 [![rules](https://img.shields.io/badge/rules-15-orange)](#15-条内置规则13-条工艺几何--2-条物理查表与-smt-预审)
@@ -137,7 +137,7 @@ dfm-guard mcp
 
 | 指标 | 目标值 | 实测值 | 验证方式 |
 |---|---|---|---|
-| 单元 / 集成测试 | 历史开发分支 | **977 collected**，当前提交结果请查 GitHub Actions | `python -m pytest tests/ -q` |
+| 单元 / 集成测试 | Windows Python 3.12.10 | **996 collected**，当前提交结果请查 GitHub Actions | `python -m pytest tests/ -q` |
 | 连续开发记录 | 真实连续 Commit | [按时间查看提交记录](https://github.com/mcw147w/dfm-guard/commits/main/)（浅克隆仅含部分历史） | `git rev-list --count HEAD` |
 | 工艺规则数量 | ≥ 10 条 | **15 条**（13 工艺几何 + 2 物理查表；+ **7 套内置工艺预设**：`jlc_default` / `jlc_4layer` / `jlc_6layer` / `jlc_hdi` / `jlc_2oz` / `jlc_black_mask` / `jlc_2026q1`（季度锁定快照）） | `dfm-guard rules` |
 | 案例 1 检出与修复 | 3 条 / 零致命残留 | **3 条（致命 3）→ 修复后 0 条**（100% 自动，0 回归） | `dfm-guard run case1_clearance --apply` |
@@ -250,7 +250,7 @@ python scripts/self_audit.py
 python scripts/doc_consistency_audit.py
 ```
 
-[历史分支 e7ab54b](https://github.com/mcw147w/dfm-guard/tree/e7ab54b) 记录 **977 collected**。Windows 常规环境实测 **975 passed, 2 skipped**。补齐 Shapely 与两份外部混拼样板后，使用官方校验器全量运行，977 项全部通过。
+Windows Python 3.12.10 实测 **996 collected**，**994 passed, 2 skipped**。两项跳过分别因未安装 Shapely、缺少外部多板工程样本。 [历史分支 e7ab54b](https://github.com/mcw147w/dfm-guard/tree/e7ab54b) 补齐可选条件后通过了当时的全部 977 个用例。
 
 历史 [CI #47](https://github.com/mcw147w/dfm-guard/actions/runs/51574206657) 中运行 pytest 的 7 个任务分别通过 921 项、跳过 6 项，之后文档审计失败，另有两个 macOS 作业取消。该记录只属于对应历史提交。
 

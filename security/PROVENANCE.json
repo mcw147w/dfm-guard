@@ -5,7 +5,7 @@
   "canary": "DFMGUARD-MITNC10-CANARY-9F4A2C7E-MCW147W",
   "normalization": "crlf-to-lf",
   "file_count": 86,
-  "root_sha256": "8ed416756db205b35a5fde51c4abd2b4c62c6ef97e4eb631becad8e1417aef43",
+  "root_sha256": "550a3b1c4172a109671424043b309751b0e41882f40ab3cb37c15f9879f09a27",
   "files": [
     {
       "path": ".well-known/tdmrep.json",
@@ -394,8 +394,8 @@
     },
     {
       "path": "src/dfm_agent/rules/track_clearance.py",
-      "sha256": "271d1fee6913d3894e3e51aae178bb2bbe4fc83275eb55eb45dd938118dea3df",
-      "bytes_lf": 15929
+      "sha256": "d3e23ef72620201d68e887be47955a5269e2afa8e855170a0f0d50acf49c147a",
+      "bytes_lf": 17355
     },
     {
       "path": "src/dfm_agent/sarif.py",

@@ -5,7 +5,7 @@
 
 ## 一、录制前 30 秒环境检查
 
-历史分支 `e7ab54b` 的 Windows 常规环境记录为 **977 collected**，其中 **975 passed, 2 skipped**。当前版本以录制时的实际输出为准，不沿用历史通过数。
+Windows Python 3.12.10 实测 **996 collected**，**994 passed, 2 skipped**。两项跳过分别因未安装 Shapely、缺少外部多板工程样本。 录制时以实际输出为准，收集数和通过数应分别说明。
 
 ```bash
 dfm-guard version                                # 预期 dfm-guard 0.8.0
